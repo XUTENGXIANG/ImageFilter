@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 use serde::Serialize;
 use std::path::{Component, Path, PathBuf};
 
@@ -154,6 +154,23 @@ fn build_dest_path(
     (dest_path, file_name)
 }
 
+/// EXIF 日期串 → (年, 月, 日)。**非 ASCII 一律拒绝**。
+///
+/// 这个字符串来自 EXIF 的 `display_value()`, 不保证是 ASCII。按字节切
+/// (`&s[0..4]`) 时若索引落在多字节字符中间就是 panic —— 而它在导入时逐张执行,
+/// 一张坏 EXIF 就能让那张照片导入失败, 且错误信息不可读。抽成纯函数是为了让
+/// "非 ASCII 不被切" 有一条单测钉住, 而不是只靠调用处记得。
+fn parse_exif_date(date_str: &str) -> Option<(String, String, String)> {
+    if !date_str.is_ascii() || date_str.len() < 10 {
+        return None;
+    }
+    Some((
+        date_str[0..4].to_string(),
+        date_str[5..7].to_string(),
+        date_str[8..10].to_string(),
+    ))
+}
+
 fn get_exif_info(path: &Path) -> (String, String, String, String) {
     let mut year = "0000".to_string();
     let mut month = "00".to_string();
@@ -165,10 +182,10 @@ fn get_exif_info(path: &Path) -> (String, String, String, String) {
         &[exif::Tag::DateTimeOriginal, exif::Tag::DateTime],
     )
     .unwrap_or_default();
-    if date_str.len() >= 10 {
-        year = date_str[0..4].to_string();
-        month = date_str[5..7].to_string();
-        day = date_str[8..10].to_string();
+    if let Some((y, m, d)) = parse_exif_date(&date_str) {
+        year = y;
+        month = m;
+        day = d;
     }
 
     if let Some(model) = crate::exif_common::first_text_field(path, &[exif::Tag::Model]) {
@@ -180,14 +197,43 @@ fn get_exif_info(path: &Path) -> (String, String, String, String) {
 
 /// Remove characters illegal in Windows paths
 fn sanitize_path(s: &str) -> String {
-    s.chars()
+    let cleaned = s
+        .chars()
         .map(|c| match c {
             '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' => '_',
             _ => c,
         })
         .collect::<String>()
         .trim()
-        .replace(' ', "_")
+        .replace(' ', "_");
+    if is_reserved_device_name(&cleaned) {
+        // `CON` / `NUL` 这类名字在**任意扩展名下**都不可用(`CON.jpg` 一样打不开),
+        // 模板里填进去只会在复制阶段失败, 错误信息还很难懂。加前缀避开。
+        format!("_{}", cleaned)
+    } else {
+        cleaned
+    }
+}
+
+/// Windows 保留设备名（大小写不敏感, 对任意扩展名生效）。
+fn is_reserved_device_name(name: &str) -> bool {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_uppercase();
+    if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") {
+        return true;
+    }
+    // COM1-9 / LPT1-9: 先确认是纯 ASCII 再按字节切, 否则多字节字符会 panic
+    if stem.len() == 4 && stem.is_ascii() {
+        let prefix = &stem[..3];
+        if (prefix == "COM" || prefix == "LPT") && stem.as_bytes()[3].is_ascii_digit() {
+            return true;
+        }
+    }
+    false
 }
 
 /// 清洗"文件夹模板"的替换结果: 按 `/` 或 `\` 拆段, 每段单独清洗后用 `/` 重新连接。
@@ -268,9 +314,12 @@ fn copy_sidecar(
         return Err("边车目标越出归档目录".into());
     }
     if dest.exists() {
-        let sh = file_md5(&src).unwrap_or_default();
-        let dh = file_md5(&dest).unwrap_or_default();
-        if !sh.is_empty() && sh == dh {
+        // 读失败 ≠ 内容不同。老写法用 `unwrap_or_default()` 把 IO 错误压成空串,
+        // 于是"权限不足 / 文件被占用"会被报成"归档中已有同名 .xmp(内容不同)",
+        // 用户会去找一个并不存在的差异。
+        let sh = file_md5(&src).map_err(|e| format!("读取源边车失败: {}", e))?;
+        let dh = file_md5(&dest).map_err(|e| format!("读取归档边车失败: {}", e))?;
+        if sh == dh {
             return Ok(None);
         }
         return Err("归档中已有同名 .xmp(内容不同), 未覆盖".into());
@@ -279,9 +328,9 @@ fn copy_sidecar(
         std::fs::create_dir_all(parent).map_err(|e| format!("创建目录失败: {}", e))?;
     }
     std::fs::copy(&src, &dest).map_err(|e| format!("边车复制失败: {}", e))?;
-    let sh = file_md5(&src).unwrap_or_default();
-    let dh = file_md5(&dest).unwrap_or_default();
-    if sh.is_empty() || sh != dh {
+    let sh = file_md5(&src).map_err(|e| format!("读取源边车失败: {}", e))?;
+    let dh = file_md5(&dest).map_err(|e| format!("读取归档边车失败: {}", e))?;
+    if sh != dh {
         return Err("边车校验失败".into());
     }
     Ok(Some(dest))
@@ -914,5 +963,37 @@ mod tests {
         assert!(steps3.is_empty(), "跳过时不该报步骤(否则会出现两行校验中)");
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// EXIF 日期解析: 非 ASCII **必须返回 None 而不是 panic**。
+    ///
+    /// 旧实现直接 `&date_str[0..4]`, 当日期字段被写坏(含中文/多字节字符)时索引会落在
+    /// 字符中间 —— 那是 panic, 而且发生在导入的逐张循环里。
+    #[test]
+    fn exif_date_parsing_rejects_non_ascii_instead_of_panicking() {
+        assert_eq!(
+            parse_exif_date("2026:08:10 12:00:00"),
+            Some(("2026".into(), "08".into(), "10".into()))
+        );
+        assert_eq!(
+            parse_exif_date("2026年08月10日 12:00:00"),
+            None,
+            "非 ASCII 日期不能按字节切"
+        );
+        assert_eq!(parse_exif_date("2026:08"), None, "长度不足");
+        assert_eq!(parse_exif_date(""), None);
+    }
+
+    /// Windows 保留设备名: 任意扩展名下都不可用, 提前加前缀, 而不是让复制阶段失败。
+    #[test]
+    fn reserved_device_names_get_an_underscore_prefix() {
+        assert_eq!(sanitize_path("CON"), "_CON");
+        assert_eq!(sanitize_path("nul.jpg"), "_nul.jpg");
+        assert_eq!(sanitize_path("COM1"), "_COM1");
+        assert_eq!(sanitize_path("LPT9.arw"), "_LPT9.arw");
+        // 不是保留名的一律不许动
+        assert_eq!(sanitize_path("CONAN"), "CONAN");
+        assert_eq!(sanitize_path("COM10"), "COM10");
+        assert_eq!(sanitize_path("Canon EOS R5"), "Canon_EOS_R5");
     }
 }

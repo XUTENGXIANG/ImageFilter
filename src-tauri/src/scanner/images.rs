@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 use super::RAW_EXTENSIONS;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -22,6 +22,208 @@ fn cache_hash(file_path: &str, mtime_secs: u64) -> u64 {
     file_path.hash(&mut h);
     mtime_secs.hash(&mut h);
     h.finish()
+}
+
+// ------------------------------------------------------------ DNG 格式探测
+
+/// 判断这张 DNG 是否用 JPEG XL（Compression = 52546）压缩。
+///
+/// 只读文件头 2MB：IFD0 与 SubIFD 的目录项都在文件前部，像素数据在很后面。
+/// 任何解析异常一律返回 `false` —— 宁可让用户看到 rawler 的原始错误，
+/// 也不要因为探测代码自己出错而误报「格式不支持」。
+fn is_jxl_dng(path: &std::path::Path) -> bool {
+    use std::io::Read;
+    const COMPRESSION_JXL: u32 = 52546;
+    const TAG_COMPRESSION: u16 = 259;
+    const TAG_SUBIFDS: u16 = 330;
+
+    let Ok(f) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut buf = Vec::with_capacity(256 * 1024);
+    if f.take(2 * 1024 * 1024).read_to_end(&mut buf).is_err() || buf.len() < 8 {
+        return false;
+    }
+    let le = match &buf[..2] {
+        b"II" => true,
+        b"MM" => false,
+        _ => return false,
+    };
+    if tiff_u16(&buf, le, 2) != Some(42) {
+        return false;
+    }
+    let Some(ifd0) = tiff_u32(&buf, le, 4).map(|v| v as usize) else {
+        return false;
+    };
+
+    let mut ifds = vec![ifd0];
+    if let Some(subs) = tiff_ifd_values(&buf, le, ifd0, TAG_SUBIFDS) {
+        ifds.extend(subs.iter().map(|&v| v as usize));
+    }
+
+    // **只看像素数最大的那张子图**。有些文件主图是普通 JPEG 压缩、却附带
+    // JXL 压缩的小预览（实测 DSC07400-已增强-降噪.dng 就是这样），那种文件
+    // rawler 能正常出图，不该被判成「不支持」。
+    let mut biggest: Option<(u64, u32)> = None;
+    for off in ifds {
+        let (Some(w), Some(h)) = (
+            tiff_ifd_values(&buf, le, off, 256).and_then(|v| v.first().copied()),
+            tiff_ifd_values(&buf, le, off, 257).and_then(|v| v.first().copied()),
+        ) else {
+            continue;
+        };
+        let comp = tiff_ifd_values(&buf, le, off, TAG_COMPRESSION)
+            .and_then(|v| v.first().copied())
+            .unwrap_or(1);
+        let px = w as u64 * h as u64;
+        if biggest.map(|(b, _)| px > b).unwrap_or(true) {
+            biggest = Some((px, comp));
+        }
+    }
+    biggest.map(|(_, c)| c == COMPRESSION_JXL).unwrap_or(false)
+}
+
+fn tiff_u16(buf: &[u8], le: bool, off: usize) -> Option<u16> {
+    let b = buf.get(off..off + 2)?;
+    Some(if le {
+        u16::from_le_bytes([b[0], b[1]])
+    } else {
+        u16::from_be_bytes([b[0], b[1]])
+    })
+}
+
+fn tiff_u32(buf: &[u8], le: bool, off: usize) -> Option<u32> {
+    let b = buf.get(off..off + 4)?;
+    Some(if le {
+        u32::from_le_bytes([b[0], b[1], b[2], b[3]])
+    } else {
+        u32::from_be_bytes([b[0], b[1], b[2], b[3]])
+    })
+}
+
+/// 读 IFD 里某个 tag 的全部整数值（只支持 SHORT / LONG）。
+fn tiff_ifd_values(buf: &[u8], le: bool, ifd_off: usize, tag: u16) -> Option<Vec<u32>> {
+    let n = tiff_u16(buf, le, ifd_off)? as usize;
+    if n == 0 || n > 512 {
+        return None;
+    }
+    for i in 0..n {
+        let p = ifd_off + 2 + i * 12;
+        if tiff_u16(buf, le, p)? != tag {
+            continue;
+        }
+        let typ = tiff_u16(buf, le, p + 2)?;
+        let count = tiff_u32(buf, le, p + 4)? as usize;
+        let width = match typ {
+            3 => 2, // SHORT
+            4 => 4, // LONG
+            _ => return None,
+        };
+        let start = if width * count <= 4 {
+            p + 8
+        } else {
+            tiff_u32(buf, le, p + 8)? as usize
+        };
+        let mut out = Vec::new();
+        for k in 0..count.min(64) {
+            let v = if width == 2 {
+                tiff_u16(buf, le, start + k * 2)? as u32
+            } else {
+                tiff_u32(buf, le, start + k * 4)?
+            };
+            out.push(v);
+        }
+        return Some(out);
+    }
+    None
+}
+
+/// 缓存临时文件名序号: 同一键可能被两个请求同时写(查看器 + 预加载),
+/// 各自的 tmp 名必须不同, 否则后一个 `create` 会覆盖前一个正在写的文件。
+static CACHE_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// 缓存写入的**原子**路径: 先写同目录 `.xxx.tmp` 再 `rename`。
+///
+/// 为什么必须这样: 原来的写法直接 `fs::write(cache_path)` / `img.save(cache_path)`,
+/// 进程被杀 / 断电 / 任务被丢弃时会在**目标文件名**下留下半截 JPEG, 而命中判断只看
+/// `exists()` —— 于是坏图被永久复用 (历史事故: `preview_v3` 里那个 `ff d8 ff 7d`
+/// 开头的文件, 当时的处置是升到 v4 目录, 那是清症状不是修根因)。
+///
+/// `std::fs::rename` 在 Windows 上走 `MoveFileExW(MOVEFILE_REPLACE_EXISTING)`,
+/// 同目录内替换是原子的; 跨卷才会失败, 而这里 tmp 与目标必然同目录。
+fn cache_tmp_path(path: &std::path::Path) -> std::path::PathBuf {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "cache".into());
+    let seq = CACHE_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    path.with_file_name(format!(".{}.{}.tmp", name, seq))
+}
+
+/// 把已编码好的字节原子写入缓存路径。
+fn write_cache_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    let tmp = cache_tmp_path(path);
+    std::fs::write(&tmp, bytes).map_err(|e| format!("Write: {}", e))?;
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("Rename: {}", e));
+    }
+    Ok(())
+}
+
+/// 把图片按指定质量编码并原子写入缓存。
+fn save_jpeg_atomic(
+    img: &image::DynamicImage,
+    path: &std::path::Path,
+    quality: u8,
+) -> Result<(), String> {
+    let tmp = cache_tmp_path(path);
+    let written = (|| -> Result<(), String> {
+        let file = std::fs::File::create(&tmp).map_err(|e| format!("Create: {}", e))?;
+        encode_jpeg_quality(img, &file, quality)?;
+        // 落盘后再 rename: 否则断电可能留下"名字对、内容空"的条目
+        file.sync_all().map_err(|e| format!("Sync: {}", e))?;
+        Ok(())
+    })();
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    if let Err(e) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("Rename: {}", e));
+    }
+    Ok(())
+}
+
+/// 缓存条目是否是一个**完整**的 JPEG。
+///
+/// 判定成本刻意压到 O(1), 因为它要在每次命中时跑:
+///   1. `image_dimensions` 能解析出宽高 (只读文件头);
+///   2. 文件末尾两字节是 `FF D9`。
+///
+/// 光看第 1 条不够 —— SOF 段在文件前部, 半截文件照样能报出合法尺寸, 这正是原来
+/// `is_full_res_cache` 挡不住截断文件的原因。缓存文件全由本项目自己编码或从
+/// 源内嵌 JPEG 精确切出 (切点就是 EOI), 所以"末尾必须是 `FF D9`"是成立的。
+fn cache_is_complete_jpeg(path: &std::path::Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    if image::image_dimensions(path).is_err() {
+        return false;
+    }
+    let Ok(mut f) = std::fs::File::open(path) else {
+        return false;
+    };
+    let Ok(len) = f.metadata().map(|m| m.len()) else {
+        return false;
+    };
+    if len < 4 || f.seek(SeekFrom::End(-2)).is_err() {
+        return false;
+    }
+    let mut tail = [0u8; 2];
+    if f.read_exact(&mut tail).is_err() {
+        return false;
+    }
+    tail == [0xFF, 0xD9]
 }
 
 /// 缩放到长边不超过 `max_edge`。**只降不升** —— 放大只会把插值糊出来的像素
@@ -54,21 +256,13 @@ fn save_full_res_image(
         return Err("decode returned low resolution".into());
     }
     let img = resize_max_edge(img, 5000);
-    img.save(cache_path).map_err(|e| format!("Save: {}", e))
-}
-
-fn save_jpeg_quality(
-    img: &image::DynamicImage,
-    path: &std::path::Path,
-    quality: u8,
-) -> Result<(), String> {
-    let file = std::fs::File::create(path).map_err(|e| format!("Create: {}", e))?;
-    encode_jpeg_quality(img, file, quality)
+    save_jpeg_atomic(&img, cache_path, 75)
 }
 
 /// 把 JPEG 编进任意 `Write`（服务端要编进内存, 而不是落盘）。
 /// 抽出来的目的只有一个: **编码参数只允许有一处**——否则服务端另写一套,
 /// 就会出现"手机上的预览比电脑上的缩略图还糙"这种找不到原因的差异。
+/// 落盘场景一律走 [`save_jpeg_atomic`]，不要在这里自己 `File::create`。
 pub(crate) fn encode_jpeg_quality<W: std::io::Write>(
     img: &image::DynamicImage,
     w: W,
@@ -122,7 +316,11 @@ pub async fn get_thumbnail_path(
     file_path: String,
     max_size: u32,
 ) -> Result<String, String> {
-    thumb_single(&file_path, max_size)
+    // 单张缩略图也会掉进 RAW 全解码(内嵌预览不可用时), 那是纯同步 IO + CPU。
+    // batch 版本早就包了 spawn_blocking, 单张这条一直漏着。
+    tokio::task::spawn_blocking(move || thumb_single(&file_path, max_size))
+        .await
+        .map_err(|e| format!("Join: {}", e))?
 }
 
 /// 快速预览: RAW 提取内嵌最大 JPEG（秒开）; 非RAW 直接原路径
@@ -150,24 +348,34 @@ pub async fn get_preview_image(file_path: String) -> Result<String, String> {
     let cache_path = cache_dir.join(format!("{:016x}_prev.jpg", cache_hash(&file_path, mtime)));
 
     if cache_path.exists() {
-        return Ok(cache_path.to_string_lossy().to_string());
-    }
-
-    if let Some(bytes) = extract_largest_preview_bytes(src) {
-        let orientation = crate::exif_common::orientation(src);
-        if orientation.is_none() || orientation == Some(1) {
-            if std::fs::write(&cache_path, &bytes).is_ok() {
-                return Ok(cache_path.to_string_lossy().to_string());
-            }
-        } else if let Ok(img) = image::load_from_memory(&bytes) {
-            let oriented = apply_exif_orientation(src, img);
-            if save_jpeg_quality(&oriented, &cache_path, 92).is_ok() {
-                return Ok(cache_path.to_string_lossy().to_string());
-            }
+        // 不只看 exists: 半截 JPEG 也会 exists, 而它是**永久**坏图(命中判断只看存在性)。
+        // 校验不过就删掉重建, 与 full_v3 的 is_full_res_cache 语义一致。
+        if cache_is_complete_jpeg(&cache_path) {
+            return Ok(cache_path.to_string_lossy().to_string());
         }
+        let _ = std::fs::remove_file(&cache_path);
     }
 
-    Err("No preview available".into())
+    // 提取内嵌 JPEG 是同步文件 IO(整文件读取 + 逐字节扫描 SOI/EOI), 必须离开
+    // tokio worker —— 50MB RAW 在这条路径上扫一遍是几十到几百毫秒的量级。
+    let src_owned = src.to_path_buf();
+    let cache_owned = cache_path.clone();
+    let built = tokio::task::spawn_blocking(move || -> Result<(), String> {
+        let bytes =
+            extract_largest_preview_bytes(&src_owned).ok_or("No preview available")?;
+        let orientation = crate::exif_common::orientation(&src_owned);
+        if orientation.is_none() || orientation == Some(1) {
+            write_cache_atomic(&cache_owned, &bytes)
+        } else {
+            let img = image::load_from_memory(&bytes).map_err(|e| format!("Decode: {}", e))?;
+            let oriented = apply_exif_orientation(&src_owned, img);
+            save_jpeg_atomic(&oriented, &cache_owned, 92)
+        }
+    })
+    .await
+    .map_err(|e| format!("Join: {}", e))?;
+
+    built.map(|_| cache_path.to_string_lossy().to_string())
 }
 
 /// **debug 构建专用的 DNG 分支计时器**(G2)。
@@ -231,7 +439,9 @@ pub async fn get_full_image(file_path: String) -> Result<String, String> {
     let cache_path = cache_dir.join(&cache_name);
 
     if cache_path.exists() {
-        if is_full_res_cache(&cache_path) {
+        // `is_full_res_cache` 只解析 SOF(位于文件前部), 半截文件照样能通过;
+        // 必须再验一次"末尾是 EOI", 否则坏条目会被永久复用。
+        if is_full_res_cache(&cache_path) && cache_is_complete_jpeg(&cache_path) {
             return Ok(cache_path.to_string_lossy().to_string());
         }
         let _ = std::fs::remove_file(&cache_path);
@@ -288,7 +498,7 @@ pub async fn get_full_image(file_path: String) -> Result<String, String> {
                     if !is_full_res_image(&img) {
                         return None;
                     }
-                    img.save(&cc).ok()?;
+                    save_jpeg_atomic(&img, &cc, 75).ok()?;
                     Some(cc.to_string_lossy().to_string())
                 })
             })
@@ -299,44 +509,82 @@ pub async fn get_full_image(file_path: String) -> Result<String, String> {
                 return Ok(cache_path_clone.to_string_lossy().to_string());
             }
         }
-        tokio::task::spawn_blocking(move || {
-            let img = decode_raw_slow(&src_path)?;
+        let fp = src_path.clone();
+        let cc = cache_path_clone.clone();
+        let fallback: Result<(), String> = tokio::task::spawn_blocking(move || {
+            let img = decode_raw_slow(std::path::Path::new(&fp))?;
             if !is_full_res_image(&img) {
                 return Err("DNG full decode returned low resolution".into());
             }
             // 全图缓存是给桌面 `<img>` 直接读的: 必须在**这里**把 RAW 的方向烧进像素,
             // 否则 CSS 没有 EXIF Orientation 可依赖, 竖图会开成横的。
-            let img = apply_exif_orientation(std::path::Path::new(&src_path), img);
+            let img = apply_exif_orientation(std::path::Path::new(&fp), img);
             let img = resize_max_edge(img, 5000);
-            img.save(&cache_path_clone).map_err(|e| format!("Save: {}", e))?;
-            Ok::<(), String>(())
+            save_jpeg_atomic(&img, &cc, 75)
         })
         .await
-        .map_err(|e| format!("Join: {}", e))??;
-        return Ok(cache_path.to_string_lossy().to_string());
+        .map_err(|e| format!("Join: {}", e))?;
+
+        return match fallback {
+            Ok(()) => Ok(cache_path.to_string_lossy().to_string()),
+            Err(e) => {
+                // 四条链全空时, 如果这张 DNG 是 JPEG XL 压缩的, 说清楚原因。
+                // 这类文件目前**没有任何可用解码器**: rawler(dnglab) 明确拒绝,
+                // tinydng 只吃未压缩, WIC 本机也不认, 纯 Rust 的 jxl-oxide 虽能
+                // 解出 tile 却只得到常数灰度图(实测每个 tile 均值都是 0.7281,
+                // 三通道完全相同 —— 色度数据没被重建)。与其抛一个
+                // "RAW: Failed to decode image, possibly corrupt image" 让用户怀疑
+                // 文件坏了, 不如直说格式不支持。
+                if is_jxl_dng(&src_path) {
+                    Err(
+                        "该 DNG 使用 JPEG XL 压缩（Lightroom 的 HDR / 全景合成），当前版本还不支持预览"
+                            .into(),
+                    )
+                } else {
+                    Err(e)
+                }
+            }
+        };
     }
 
-    if let Some((w, h, bytes)) = extract_largest_preview_full(&src_path) {
-        if w.max(h) >= 3000 {
+    // 内嵌 JPEG 提取是同步文件 IO(整文件读取 + 逐字节扫 SOI/EOI), 移出 tokio worker。
+    // 这里原来是**唯一**在 async 上下文里整文件映射再逐字节遍历的地方: 50MB RAW
+    // 会占住一个 worker, 且映射期间拔卡会在访问失效页时直接 access violation
+    // (那不是 panic, `catch_unwind` 抓不到, 整个进程会没)。
+    let preview_built = {
+        let fp = src_path.clone();
+        let cc = cache_path_clone.clone();
+        tokio::task::spawn_blocking(move || -> Option<()> {
+            let (w, h, bytes) = extract_largest_preview_full(&fp)?;
+            if w.max(h) < 3000 {
+                return None;
+            }
             // 内嵌 JPEG **不一定**带 EXIF Orientation: 有的相机只在 RAW 容器的 TIFF 里
             // 写方向。直接逐字节拷贝会让桌面 `<img>` 的 `image-orientation: from-image`
             // 无从下手 —— 竖图横着显示。所以 Orientation != 1 时先解出来、烧进像素、
             // 再以 q95 写回缓存; 只有方向本来就是 1/缺失时才保留逐字节拷贝。
-            let orientation = crate::exif_common::orientation(&src_path);
+            let orientation = crate::exif_common::orientation(&fp);
             if orientation.is_none() || orientation == Some(1) {
-                if std::fs::write(&cache_path_clone, &bytes).is_ok() {
-                    return Ok(cache_path_clone.to_string_lossy().to_string());
-                }
-            } else if let Ok(img) = image::load_from_memory(&bytes) {
-                let img = apply_exif_orientation(&src_path, img);
+                write_cache_atomic(&cc, &bytes).ok()?;
+            } else {
+                let img = image::load_from_memory(&bytes).ok()?;
+                let img = apply_exif_orientation(&fp, img);
                 let img = resize_max_edge(img, 5000);
                 // 全图缓存是 1:1 验焦用的, 不能掉回默认 q75; q95 与源内嵌 JPEG 的
                 // 画质差距在屏幕上不可见, 却能把方向一次校正干净。
-                if is_full_res_image(&img) && save_jpeg_quality(&img, &cache_path_clone, 95).is_ok() {
-                    return Ok(cache_path_clone.to_string_lossy().to_string());
+                if !is_full_res_image(&img) {
+                    return None;
                 }
+                save_jpeg_atomic(&img, &cc, 95).ok()?;
             }
-        }
+            Some(())
+        })
+        .await
+        .ok()
+        .flatten()
+    };
+    if preview_built.is_some() {
+        return Ok(cache_path_clone.to_string_lossy().to_string());
     }
 
     if my_id != FULL_TASK_ID.load(Ordering::SeqCst) {
@@ -355,7 +603,7 @@ pub async fn get_full_image(file_path: String) -> Result<String, String> {
             if let Some(img) = crate::win_wic::decode_raw_wic(&fp) {
                 let img = resize_max_edge(img, 5000);
                 let img = apply_exif_orientation(std::path::Path::new(&fp), img);
-                if is_full_res_image(&img) && img.save(&cc).is_ok() {
+                if is_full_res_image(&img) && save_jpeg_atomic(&img, &cc, 75).is_ok() {
                     return Some(cc.to_string_lossy().to_string());
                 }
             }
@@ -377,7 +625,7 @@ pub async fn get_full_image(file_path: String) -> Result<String, String> {
         // 与 DNG 分支同理: 方向必须烧进缓存像素, 桌面端没有第二道 EXIF 校正。
         let img = apply_exif_orientation(std::path::Path::new(&src_path), img);
         let img = resize_max_edge(img, 5000);
-        img.save(&cache_path_clone).map_err(|e| format!("Save: {}", e))?;
+        save_jpeg_atomic(&img, &cache_path_clone, 75)?;
         Ok::<(), String>(())
     })
     .await
@@ -386,13 +634,17 @@ pub async fn get_full_image(file_path: String) -> Result<String, String> {
     Ok(cache_path.to_string_lossy().to_string())
 }
 
-/// 提取RAW中分辨率最大的内嵌JPEG（返回尺寸+原始字节, mmap零解码）
+/// 提取RAW中分辨率最大的内嵌JPEG（返回尺寸+原始字节, 不解码）
 /// 内层 EOI 扫描有 16MB 上限, 无 EOI 时跳过该 SOI 签名, 避免坏文件 O(n²)
 const MAX_JPEG_LOOKAHEAD: usize = 16 * 1024 * 1024;
 fn extract_largest_preview_full(path: &std::path::Path) -> Option<(u32, u32, Vec<u8>)> {
-    let file = std::fs::File::open(path).ok()?;
-    let map = unsafe { memmap2::Mmap::map(&file).ok()? };
-    let data = &map[..];
+    // **不用 mmap**。原来这里是 `memmap2::Mmap::map` 整个 RAW 再逐字节遍历,
+    // 而本应用的主场景就是"插着卡读文件": 用户在扫描期间拔卡 / 读卡器松动 / 文件被
+    // 外部截断时, 访问已失效的映射页在 Windows 上是 access violation —— 进程直接终止,
+    // 不是 panic, 没有任何 Rust 层的 catch 能拦住。`fs::read` 失败只会返回 Err。
+    // 代价是一次 50MB 量级的读入(几十毫秒), 换来的是"拔卡不会让应用消失"。
+    let data = std::fs::read(path).ok()?;
+    let data = &data[..];
 
     let mut best: Option<(u32, u32, usize, usize)> = None;
     let mut i = 0;
@@ -556,12 +808,16 @@ fn thumb_single(file_path: &str, max_size: u32) -> Result<String, String> {
     let cache_path = cache_dir.join(&cache_name);
 
     if cache_path.exists() {
-        return Ok(cache_path.to_string_lossy().to_string());
+        // 与预览/全图同一套: 只看 exists 会把半截 JPEG 当成可用缩略图永久复用
+        if cache_is_complete_jpeg(&cache_path) {
+            return Ok(cache_path.to_string_lossy().to_string());
+        }
+        let _ = std::fs::remove_file(&cache_path);
     }
 
     #[cfg(target_os = "windows")]
     if let Some(img) = crate::win_wic::thumbnail_from_shell(file_path, max_size) {
-        if img.save(&cache_path).is_ok() {
+        if save_jpeg_atomic(&img, &cache_path, 75).is_ok() {
             return Ok(cache_path.to_string_lossy().to_string());
         }
     }
@@ -571,7 +827,7 @@ fn thumb_single(file_path: &str, max_size: u32) -> Result<String, String> {
     if matches!(ext.as_str(), "mp4" | "mov" | "avi" | "mkv") {
         if let Some(img) = extract_video_frame(src) {
             let thumb = img.thumbnail(max_size, max_size);
-            thumb.save(&cache_path).map_err(|e| format!("Save: {}", e))?;
+            save_jpeg_atomic(&thumb, &cache_path, 75).map_err(|e| format!("Save: {}", e))?;
             return Ok(cache_path.to_string_lossy().to_string());
         }
         return Err("No video thumbnail available".into());
@@ -586,7 +842,7 @@ fn thumb_single(file_path: &str, max_size: u32) -> Result<String, String> {
     };
 
     let thumb = apply_exif_orientation(src, img.thumbnail(max_size, max_size));
-    thumb.save(&cache_path).map_err(|e| format!("Save: {}", e))?;
+    save_jpeg_atomic(&thumb, &cache_path, 75).map_err(|e| format!("Save: {}", e))?;
 
     Ok(cache_path.to_string_lossy().to_string())
 }
@@ -603,30 +859,17 @@ fn decode_jpeg_fast(path: &std::path::Path) -> Result<image::DynamicImage, Strin
 }
 
 /// Extract embedded JPEG preview from RAW file — near-instant vs full sensor decode
-/// 只保留最后 64 个候选(内嵌图通常靠后, 且可防止恶意文件的假 SOI 撑爆 Vec)
+///
+/// 复用 [`extract_largest_preview_full`] 的严格选取（按 JPEG 段结构解析 SOF、以 EOI
+/// 为边界、取面积最大者），而不是旧的"扫出最多 64 个 SOI 候选逐个全量解码"：
+/// 后者的候选里大半是照片数据里偶然出现的 `FF D8 FF`，一个坏 RAW 会因此解 64 次、
+/// 单张缩略图卡住几十秒，而它就在批量缩略图的热路径上。
 fn extract_raw_preview(path: &std::path::Path) -> Result<image::DynamicImage, String> {
-    let data = std::fs::read(path).map_err(|e| format!("Read RAW: {}", e))?;
-
-    const MAX_CANDIDATES: usize = 64;
-    let mut jpeg_candidates: Vec<usize> = Vec::new();
-    let mut i = 0;
-    while i < data.len().saturating_sub(3) {
-        if data[i] == 0xFF && data[i + 1] == 0xD8 && data[i + 2] == 0xFF {
-            jpeg_candidates.push(i);
-            if jpeg_candidates.len() > MAX_CANDIDATES {
-                jpeg_candidates.remove(0); // 只保留靠后的候选
-            }
-        }
-        i += 1;
-    }
-
-    for &start in jpeg_candidates.iter().rev() {
-        let jpeg_data = &data[start..];
-        if let Ok(img) = image::load_from_memory(jpeg_data) {
+    if let Some((_, _, bytes)) = extract_largest_preview_full(path) {
+        if let Ok(img) = image::load_from_memory(&bytes) {
             return Ok(img);
         }
     }
-
     decode_raw_slow(path)
 }
 
@@ -712,6 +955,44 @@ fn cache_dir() -> Option<std::path::PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 构造一个最小 DNG/TIFF：只有 ImageWidth / ImageLength / Compression 三个条目。
+    fn tiny_tiff(w: u16, h: u16, compression: u16) -> Vec<u8> {
+        let mut v = Vec::new();
+        v.extend_from_slice(b"II");
+        v.extend_from_slice(&42u16.to_le_bytes());
+        v.extend_from_slice(&8u32.to_le_bytes());
+        v.extend_from_slice(&3u16.to_le_bytes());
+        for (tag, val) in [(256u16, w), (257, h), (259, compression)] {
+            v.extend_from_slice(&tag.to_le_bytes());
+            v.extend_from_slice(&3u16.to_le_bytes()); // SHORT
+            v.extend_from_slice(&1u32.to_le_bytes());
+            v.extend_from_slice(&val.to_le_bytes());
+            v.extend_from_slice(&[0, 0]); // 内联值补齐 4 字节
+        }
+        v.extend_from_slice(&0u32.to_le_bytes());
+        v
+    }
+
+    #[test]
+    fn is_jxl_dng_detects_master_image_compression() {
+        // 52546 = DNG 1.7 的 JPEG XL；7 = JPEG。
+        let dir = std::env::temp_dir().join("image_filter_jxl_probe");
+        std::fs::create_dir_all(&dir).unwrap();
+        let jxl = dir.join("jxl.dng");
+        let plain = dir.join("plain.dng");
+        std::fs::write(&jxl, tiny_tiff(6000, 4000, 52546)).unwrap();
+        std::fs::write(&plain, tiny_tiff(6000, 4000, 7)).unwrap();
+
+        assert!(is_jxl_dng(&jxl));
+        assert!(!is_jxl_dng(&plain));
+        // 非 TIFF 文件不能误判
+        let junk = dir.join("junk.dng");
+        std::fs::write(&junk, b"not a tiff at all").unwrap();
+        assert!(!is_jxl_dng(&junk));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn jpeg_dimensions_reads_encoded_jpeg() {
@@ -854,5 +1135,75 @@ mod tests {
         println!(
             "\n结论提示: 若某扩展名的「最大长边」或「>=2048 张数」偏低, 该格式在手机上放大到 1:1 会不够看, 需要走 full=1。"
         );
+    }
+
+    /// 缓存完整性: **半截 JPEG 必须被拒**。
+    ///
+    /// 这条守的是历史事故的根因 —— 旧代码命中判断只看 `exists()`, 于是崩溃/断电留下的
+    /// 半截文件会被永久复用(查看器空白、分析器静默跳过), 当时的处置是升缓存目录版本。
+    #[test]
+    fn cache_is_complete_jpeg_rejects_truncated_file() {
+        let dir = std::env::temp_dir().join(format!("imgfilt-cache-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let img = image::RgbImage::from_fn(64, 48, |x, y| image::Rgb([x as u8, y as u8, 0]));
+        let mut buf: Vec<u8> = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, 85)
+            .encode_image(&img)
+            .expect("编码 JPEG 失败");
+
+        let full = dir.join("full.jpg");
+        std::fs::write(&full, &buf).unwrap();
+        assert!(cache_is_complete_jpeg(&full), "完整 JPEG 必须通过");
+
+        // 砍掉末尾 EOI: **尺寸照样解析得出来**(SOF 在文件前部), 这正是
+        // `is_full_res_cache` 单独挡不住截断文件的原因。
+        let truncated = dir.join("truncated.jpg");
+        std::fs::write(&truncated, &buf[..buf.len() - 2]).unwrap();
+        assert!(
+            image::image_dimensions(&truncated).is_ok(),
+            "前提: 截断文件仍能解析出尺寸"
+        );
+        assert!(
+            !cache_is_complete_jpeg(&truncated),
+            "截断文件不能算完整缓存"
+        );
+
+        let empty = dir.join("empty.jpg");
+        std::fs::write(&empty, b"").unwrap();
+        assert!(!cache_is_complete_jpeg(&empty), "空文件不能算完整缓存");
+
+        let missing = dir.join("nope.jpg");
+        assert!(!cache_is_complete_jpeg(&missing), "不存在的文件不能算完整缓存");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 原子写: 成功后目标内容正确, 且**不残留** `.tmp`。
+    ///
+    /// 残留临时文件不会影响功能, 但它会一直堆在缓存目录里; 更要紧的是这条测试把
+    /// "写 tmp → rename" 的顺序固定下来, 防止有人为了省事改回直接写目标路径。
+    #[test]
+    fn write_cache_atomic_leaves_no_tmp_behind() {
+        let dir = std::env::temp_dir().join(format!("imgfilt-atomic-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("out.jpg");
+
+        write_cache_atomic(&target, b"hello").unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"hello");
+
+        // 覆盖写也要成立(rename 在 Windows 上替换已存在文件)
+        write_cache_atomic(&target, b"second").unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"second");
+
+        let leftovers: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .filter(|n| n.ends_with(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "残留了临时文件: {:?}", leftovers);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

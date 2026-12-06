@@ -490,3 +490,111 @@ SIMD 缩放 + 双闸门 + 全图缓存。用户验收“差不多了挺快的”
 - 截图默认用合成 DEMO 数据；用户明确授权的真实截图除外。
 - 遗留：Android 正式 APK 需要配置签名 secrets 后重跑；`A:\ImageFilter-README-Demo`
   的合成图目录可删；旧截图要彻底清除需要重写历史，暂不做。
+
+## 十六、2026-11-09 · 只读审查后的一轮修复（崩溃 / 坏缓存 / panic）
+
+> 起点是"审查代码不要改动"。审查结论里有两条会直接造成用户可见的最坏结果
+> （进程消失、永久坏图），另外两条是正确性问题。以下四项按严重度顺序修完。
+
+### 16.1 改了什么
+
+| # | 问题 | 位置 | 处置 |
+|---|---|---|---|
+| 1 | **用 `mmap` 映射整份 RAW 再逐字节扫 SOI/EOI**：扫描期间拔卡 / 读卡器松动 / 文件被截断时，访问失效映射页在 Windows 上是 access violation，不是 panic，`catch_unwind` 拦不住，整个进程消失。而且它在 async 命令体内同步跑（50MB 量级），违反"阻塞 IO 必须 `spawn_blocking`" | `scanner/images.rs` `extract_largest_preview_full` | 改 `std::fs::read`；`get_preview_image` / `get_full_image` / `get_thumbnail_path` 的提取全部移入 `spawn_blocking` |
+| 2 | **缓存非原子写 + 命中只看 `exists()`**：崩溃/断电留下半截 JPEG，之后被永久复用（查看器空白、分析器静默跳过）。`is_full_res_cache` 挡不住，因为它只解析 SOF（文件前部） | `scanner/images.rs` | 新增 `write_cache_atomic` / `save_jpeg_atomic`（tmp + rename + `sync_all`）与 `cache_is_complete_jpeg`（尺寸可解析 **且** 末尾是 `FF D9`）；thumb / preview / full 三处命中判断全部接上 |
+| 3 | **EXIF 日期按字节切**：`&date_str[0..4]`，日期字段含非 ASCII 时索引落在字符中间 → panic（导入逐张执行） | `importer.rs` `get_exif_info` | 抽出纯函数 `parse_exif_date`，非 ASCII 直接返回 `None`，并加单测 |
+| 4 | **坏 RAW 缩略图卡几十秒**：扫出最多 64 个 `FF D8 FF` 候选逐个全量解码，候选里大半是照片数据里的偶发字节 | `scanner/images.rs` `extract_raw_preview` | 复用 `extract_largest_preview_full` 的严格选取（段结构 + EOI 边界 + 取面积最大），只解一次 |
+
+顺带修掉的两处小的：`copy_sidecar` 把 IO 失败（权限/占用）报成"内容不同，未覆盖"，
+改为真实错误；`sanitize_path` 不处理 Windows 保留设备名（`CON` / `NUL` / `COM1`…），
+现在加 `_` 前缀。前端 `detect_drives` 每 5 秒无条件 `setDrives`，改为比较后再 set。
+
+### 16.2 刻意没做的
+
+- **不升缓存目录版本**（`thumbnails_v2` / `preview_v4` / `full_v3` 原样）。这次的
+  命中校验能识别并删除旧坏条目，不需要再靠"升版本 + 让用户重建"来清症状。
+- 不动 `rawler` 内部的 mmap：那是第三方实现，本层无法介入。我们至少不再自己制造
+  这条崩溃路径。
+- 不引入前端测试框架（`vitest`）。前端零测试是既有缺口，但加一套测试基建是独立任务，
+  不该混在这轮修复里。
+
+### 16.3 验证
+
+- `cargo test --lib`：**205 passed / 0 failed / 4 ignored**（原 201，新增 4 条：
+  截断缓存被拒、原子写不残留 tmp、非 ASCII 日期不 panic、保留设备名加前缀）。
+- `cargo test --test server_contract`：**65 passed**。
+- `cargo check --lib`：仅既存警告 `importer.rs copy_one is never used`（只被测试调用）。
+- `npx tsc --noEmit` 与 `npx vite build` 均通过（chunk >500kB 的体积警告是既存的）。
+
+### 16.4 仍未处理（按优先级）
+
+1. `detect_drives` 5 秒轮询本身（这次只消掉了它的重渲染代价，没动频率）。
+2. 前端零测试。
+3. 文档里的数字仍是旧的：`generate_handler` 现在注册 30+ 条，交接文档写 21；
+   `App.tsx` / `useScanner.ts` / `lib.rs` 的行数也都过时。
+4. macOS 整链仍未实机验证。
+
+## 十七、JPEG XL 压缩的 DNG：查清了，但解不了（2026-11-09）
+
+### 17.1 起因
+
+跑 `npx tauri dev` 时日志里出现 4 组
+`[preview] dng branch=rawler/tinydng/wic ok=false`，三条解码链全失败。
+用 `F:/照片`（SD 卡）下 173 个 DNG 逐个跑 rawler 验证：**15 个失败**。
+
+| 数量 | 错误 |
+|---|---|
+| 10 | `Unsupported compression method: JPEGXL, storage: Tiles`（3ms 失败） |
+| 4 | rawler `analyze.rs:247` assertion panic，但 `decode_file` 兜住了，能出图 |
+| 1 | `DSC02826-HDR 全景图.dng`（176MB）>50000px 保护 panic，彻底失败 |
+
+根因：Lightroom 14+ 的「HDR / 全景图」合成把主图和**所有**预览子图
+（1024 / 2048 / 512）都压成 DNG 1.7 的 JPEG XL（`Compression = 52546`）。
+普通「已增强-降噪」DNG 是 16-bit CFA + lossless JPEG，rawler 正常，不受影响。
+
+### 17.2 试过什么
+
+1. **`jxl-oxide` 0.12.6**：DNG 里每个 tile 是裸 JXL codestream（`ff 0a` 开头），
+   能解。6000×4000 主图 150 个 tile 里 **129 过、21 挂**
+   （`invalid Rct transform` / `ANS stream verification failed` / `EOF`）。
+   而同一文件 2048×1365 子图 **35/35 全过**。
+2. **`ps-jxl-oxide` 0.13.2**（pathscale fork）：失败数一模一样，不是版本 bug。
+3. 改成「从大到小逐级降级」后能稳定出 2048×1365 的图，**但颜色全错**。
+
+### 17.3 为什么最终放弃
+
+排查色彩时发现：`jxl-oxide` 解出来的**每个 tile 都是常数灰度**
+（均值 0.7281，`max|R-G| = 0.0000`，三通道完全相同）。
+JXL 头里 `xyb_encoded: true`，说明色度（X/Z）根本没被重建出来。
+
+顺带修掉的两个理解错误（有普适价值）：
+- **DNG 的 `ColorMatrix1` 是 XYZ→相机**，不是相机→XYZ，直接用会导致整幅品红，
+  必须先 3×3 求逆。
+- 求逆后仍不够：`ColorMatrix1` 对应 `CalibrationIlluminant1`（这批 Sony 文件是
+  17 = 标准光源 A），而 sRGB 矩阵假设 D50。**必须做行归一化**（除以行和），
+  否则中性灰偏色（实测 G 行算出负系数）。
+
+这两步是对的，但输入数据本身就是灰的，再正确的矩阵也救不回来。
+
+### 17.4 落在代码里的东西
+
+- 新增 `is_jxl_dng()`（`scanner/images.rs`）：只读文件头 2MB，看**像素数最大的
+  子图**的 `Compression` 是否为 52546。
+- `get_full_image` 的 DNG 分支四条链全失败时，如果是 JXL，返回
+  「该 DNG 使用 JPEG XL 压缩（Lightroom 的 HDR / 全景合成），当前版本还不支持预览」，
+  而不是 `RAW: Failed to decode image, possibly corrupt image`。
+- 没有留下任何 JXL 解码代码，`Cargo.toml` / `Cargo.lock` 与改动前一致。
+- 缩略图不受影响：`extract_raw_preview` 会退到 IFD0 的 256px 内嵌 JPEG，
+  网格里能看见构图，只是糊。
+
+### 17.5 真要解决的话
+
+需要 libjxl 绑定（`jpegxl-rs` + 预编译 libjxl）或 Adobe DNG SDK，
+两者都会给 Windows/macOS 双平台的构建引入 C/C++ 依赖链。
+这是独立任务，不该搭在这轮修复里。
+
+### 17.6 验证
+
+- `cargo test --lib`：**206 passed / 0 failed / 4 ignored**（新增 `is_jxl_dng` 单测：
+  JXL 判 true、普通 JPEG 压缩判 false、非 TIFF 不误判）。
+- `cargo check --lib`：仅既存 `copy_one` 未使用警告。
