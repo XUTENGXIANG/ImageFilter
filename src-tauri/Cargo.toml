@@ -2,7 +2,7 @@
 name = "image-filter"
 version = "1.3.0"
 edition = "2021"
-license = "MIT"
+license = "AGPL-3.0-or-later"
 
 [lib]
 name = "image_filter_lib"

@@ -12,7 +12,7 @@
 
 - **工具链装在用户目录，不碰系统目录、不需要管理员**：JDK → `%LOCALAPPDATA%\Programs\jdk-21`，Android SDK → `%LOCALAPPDATA%\Android\Sdk`，Gradle → `%LOCALAPPDATA%\Programs\gradle-8.11.1`。
 - **所有下载必须有官方校验值**（见 Task 0 的 URL/校验表）。校验不过就删档换来源，**绝不解压**未经校验的包。
-- **本仓库的铁律照旧**：源码文件头两行 `// Copyright (c) 2026 XUTENGXIANG` + `// SPDX-License-Identifier: MIT`（Kotlin 用 `//`，XML 用 `<!-- -->`）；注释与提交信息用**中文**；conventional commits；只 `git add` 明确路径。
+- **本仓库的铁律照旧**：源码文件头两行 `// Copyright (c) 2026 XUTENGXIANG` + `// SPDX-License-Identifier: AGPL-3.0-or-later`（Kotlin 用 `//`，XML 用 `<!-- -->`）；注释与提交信息用**中文**；conventional commits；只 `git add` 明确路径。
 - **桌面端一行都不许改**。本计划只新增 `android/` 与 `docs/`。
 - **minSdk = 26 / targetSdk = 35 / compileSdk = 35**。理由：硬件位图要 26，AndroidKeyStore 的 AES-GCM 要 23，Coil 3 要 21；26 在 2026 年覆盖绝大多数在用机型。
 - **不引 `androidx.security.crypto`**（`EncryptedSharedPreferences` 已不再推荐）——凭据用 **AndroidKeyStore + AES/GCM** 自己包一层。
@@ -315,7 +315,7 @@ kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", versi
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 pluginManagement {
     repositories {
         // 国内镜像优先: dl.google.com / repo1.maven.org 在境内不稳定, 会把构建卡在下载上。
@@ -349,7 +349,7 @@ include(":app")
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.kotlin.android) apply false
@@ -375,7 +375,7 @@ kotlin.code.style=official
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -439,7 +439,7 @@ dependencies {
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Copyright (c) 2026 XUTENGXIANG / SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 XUTENGXIANG / SPDX-License-Identifier: AGPL-3.0-or-later -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!-- 只要网络。**不要加存储权限** —— 本 App 的所有照片都在电脑上, 手机不落原始文件。 -->
@@ -476,7 +476,7 @@ dependencies {
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Copyright (c) 2026 XUTENGXIANG / SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 XUTENGXIANG / SPDX-License-Identifier: AGPL-3.0-or-later -->
 <resources>
     <style name="Theme.ImageFilterMobile" parent="android:Theme.Material.NoActionBar" />
 </resources>
@@ -486,7 +486,7 @@ dependencies {
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile
 
 import android.os.Bundle
@@ -512,7 +512,7 @@ class MainActivity : ComponentActivity() {
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile
 
 import org.junit.Assert.assertEquals
@@ -614,7 +614,7 @@ git commit -m "feat(android): Gradle 骨架(Kotlin 2.0 + Compose + 阿里云镜�
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile
 
 import com.imagefilter.mobile.data.Json
@@ -662,7 +662,7 @@ class DtoTest {
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile
 
 import com.imagefilter.mobile.data.ApiError
@@ -702,7 +702,7 @@ class ApiErrorTest {
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile
 
 import com.imagefilter.mobile.data.ApiClient
@@ -787,7 +787,7 @@ Expected: 编译失败（`data.Json` / `ScannedPhotoDto` / `ApiClient` 都不存
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile.data
 
 import kotlinx.serialization.Serializable
@@ -875,7 +875,7 @@ data class DecisionReadDto(val path: String = "", val rating: Int? = null, val l
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile.data
 
 import kotlinx.serialization.Serializable
@@ -916,7 +916,7 @@ object ApiError {
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile.data
 
 import okhttp3.OkHttpClient
@@ -947,7 +947,7 @@ fun buildHttpClient(token: String?): OkHttpClient = OkHttpClient.Builder()
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile.data
 
 import kotlinx.coroutines.Dispatchers
@@ -1074,7 +1074,7 @@ git commit -m "feat(android): DTO/ApiClient/闭集错误码映射(MockWebServer 
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile.data
 
 import android.content.Context
@@ -1149,7 +1149,7 @@ class SecretStore(private val context: Context) {
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile.data
 
 import android.content.Context

@@ -136,7 +136,7 @@ git commit -m "feat(android): 扫码配对(zxing, 保留手输退路)"
 
 ```rust
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! 本机"可能可用的访问地址"探测 —— 只做推荐, 不做保证。
 //!
 //! 为什么值得做: 手机端拿不到电脑的网卡信息, 而"填哪个地址"是跨网使用里最容易劝退
@@ -275,7 +275,7 @@ M1′ 的 manifest **故意没有声明 `android:icon`**——当时项目里没
    - `android/app/src/main/res/values/ic_launcher_background.xml`：**必须包在 `<resources>` 根元素里**（`res/values` 下的文件都要有它，漏掉会编译失败）：
      ```xml
      <?xml version="1.0" encoding="utf-8"?>
-     <!-- Copyright (c) 2026 XUTENGXIANG / SPDX-License-Identifier: MIT -->
+     <!-- Copyright (c) 2026 XUTENGXIANG / SPDX-License-Identifier: AGPL-3.0-or-later -->
      <resources>
          <color name="ic_launcher_background">#101014</color>
      </resources>

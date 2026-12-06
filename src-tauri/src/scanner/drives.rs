@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 #[cfg(target_os = "windows")]
 use inspect_path::inspect_path;
 use serde::Serialize;

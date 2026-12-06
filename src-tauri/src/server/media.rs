@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! 缩略图与预览的字节化。
 //!
 //! 缓存逻辑**一行都不重写**: `get_thumbnail_path` / `get_preview_image` /

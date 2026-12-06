@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // ═══════════════════════════════════════════════════════════════════
 // Phase 7 · Lightroom Classic 衔接的纯逻辑层(零 React / 零 Tauri 依赖)
 //

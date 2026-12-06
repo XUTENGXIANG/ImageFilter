@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 /// <reference types="vite/client" />
 
 /** 构建期由 vite.config.ts 的 define 注入: package.json 的 version。

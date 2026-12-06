@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! 手机「同步」请求的**确认门**状态机。纯内存 + 注入时钟，没有 HTTP / Tauri 类型。
 //!
 //! 与 `pairing.rs` 同一条分工：手机先 `POST /api/v1/sync/request`，桌面端弹窗，

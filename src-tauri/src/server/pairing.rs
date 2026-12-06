@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! 局域网配对状态机。**纯内存 + 注入时钟**, 里面没有任何 HTTP / Tauri / 网络类型。
 //!
 //! 为什么单独一层(而不是把状态塞进 `routes.rs` 的处理器里): 这一节的全部规则都是

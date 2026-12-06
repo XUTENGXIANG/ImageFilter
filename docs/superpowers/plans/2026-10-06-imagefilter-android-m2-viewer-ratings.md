@@ -58,7 +58,7 @@
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile
 
 import com.imagefilter.mobile.ui.ViewerMode
@@ -112,7 +112,7 @@ Expected: 编译失败（`ui.ViewerMode` 等不存在）。
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile.ui
 
 /** 查看器的视图状态。缩放 1f = 原始适配屏幕。 */
@@ -209,7 +209,7 @@ git commit -m "feat(android): 查看器(transformable 缩放/平移 + 手势规�
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile
 
 import com.imagefilter.mobile.ui.Decision
@@ -287,7 +287,7 @@ cd A:\tenent\android
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile.ui
 
 import com.imagefilter.mobile.data.ApiClient
@@ -413,7 +413,7 @@ git commit -m "feat(android): 星级/色标写入(乐观更新 + 失败可见) +
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile
 
 import com.imagefilter.mobile.data.ScannedPhotoDto

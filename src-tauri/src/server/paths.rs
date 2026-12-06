@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! **共享根白名单** —— 本设计唯一的安全红线。
 //!
 //! 服务默认关闭、token 强制, 但这些还不够: 没有白名单, 任何拿到 token 的人

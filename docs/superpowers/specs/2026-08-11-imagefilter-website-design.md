@@ -107,7 +107,7 @@ mock 模块导出与软件代码相同的 API 形状：
 | Screenshots | **3D Carousel 界面轮播**（React Bits——倾斜卡片排列、hover 展开、自动播放），展示软件界面截图（主界面/查看器/筛选；现有 screenshot.png 起步，后续补图） |
 | Workflow | 三步：插卡自动识别 → 秒级预览 + 星级筛选 → 一键导入归档 |
 | Download | v1.0.0 + 安装包卡片（setup.exe 推荐 / zh-CN.msi / macOS universal.dmg）+ GitHub Releases 链接 |
-| Footer | GitHub 仓库 · MIT · 版权 |
+| Footer | GitHub 仓库 · AGPL-3.0 · 版权 |
 
 文案复用 README 中文 + 新译英文。
 

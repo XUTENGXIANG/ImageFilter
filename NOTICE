@@ -1,0 +1,81 @@
+ImageFilter — 版权与第三方组件声明
+ImageFilter — Copyright and Third-Party Notices
+
+================================================================
+1. 本项目版权与授权 / Project Copyright and License
+================================================================
+
+    ImageFilter
+    Copyright (C) 2026 XUTENGXIANG
+
+本程序是自由软件：你可以依据自由软件基金会发布的 GNU Affero 通用公共许可证
+（第 3 版或你选择的任何更新版本）条款，重新发布和/或修改它。
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+
+完整许可证文本见 LICENSE / LICENSE.txt，或访问：
+    https://www.gnu.org/licenses/agpl-3.0.html
+
+本程序以「希望它有用」为目的发布，但**不提供任何担保**，甚至不提供适销性或
+特定用途适用性的默示担保。详见 GNU Affero 通用公共许可证。
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option) any
+later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+
+--- 历史许可说明 / Historical licensing note -------------------
+
+截至 v1.3.0（含）的**已发布版本**曾以 MIT 许可证发布，该授权对已获得那些版本
+的人持续有效、不可撤回。其 MIT 全文存档于 `docs/archive/LICENSE-MIT-1.3.0.txt`。
+**自本版本起，本仓库不再提供 MIT 授权选项，新版本仅按 AGPL-3.0-or-later 授权。**
+
+Releases up to and including v1.3.0 were published under the MIT License. That
+grant remains valid and irrevocable for those who received those versions; the
+text is archived at `docs/archive/LICENSE-MIT-1.3.0.txt`. **From this release
+onward the repository no longer offers MIT as an option — new versions are
+licensed under AGPL-3.0-or-later only.**
+
+================================================================
+2. 对应源代码 / Corresponding Source
+================================================================
+
+AGPL 第 13 条要求：若你修改本程序并让用户通过网络与之交互，必须向这些用户
+提供对应源代码。本项目在任何情况下都通过以下地址提供完整源码：
+
+    https://github.com/XUTENGXIANG/ImageFilter
+
+构建方式见仓库 README 的「开发」一节。发行版随附的二进制是其对应源代码的可
+构建产物。
+
+Under AGPL section 13, if you modify this program and let users interact with it
+remotely over a network, you must offer those users the Corresponding Source.
+The complete source for this project is always available at the URL above.
+
+================================================================
+3. 第三方组件 / Third-Party Components
+================================================================
+
+本项目包含以下第三方代码，其原始版权与许可证声明保留在对应源文件中：
+
+3.1 TinyDNGLoader — src-tauri/third_party/tinydng/tiny_dng_loader.h
+    MIT License
+    Copyright (c) 2016 - Present, Syoyo Fujita and many contributors.
+
+3.2 stb_image — src-tauri/third_party/tinydng/stb_image.h
+    Dual-licensed: MIT License / Public Domain (choose whichever you prefer)
+    Copyright (c) 2017 Sean Barrett
+
+3.3 其余依赖（Rust crates、npm 包）
+    完整依赖清单与版本锁定见 Cargo.lock 与 package-lock.json。各依赖的原始许可证
+    随其源码分发，可通过上述锁文件复原。
+
+上述组件均为与 AGPL-3.0 兼容的许可证（MIT / Apache-2.0 / BSD / ISC 等）。依据
+GPL 第 13 条与 AGPL 第 13 条，它们可与本程序组合为单一组合作品分发，组合作品
+整体受 AGPL-3.0 约束。
+
+================================================================

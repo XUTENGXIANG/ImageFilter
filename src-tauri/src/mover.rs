@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! 移动照片到另一个文件夹（手机端的"分类归档"）。
 //!
 //! 三条纪律（规格 §5.2 的"移动"一节），每一条都有测试盯着:

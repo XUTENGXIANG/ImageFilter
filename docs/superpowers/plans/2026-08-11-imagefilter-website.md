@@ -408,7 +408,7 @@ git add -A && git commit -m "task6: Screenshots 3D轮播 + Features 卡片(CardS
 **Interfaces:**
 - `Workflow` — 三步横排（插卡识别 → 预览筛选 → 导入归档），数字徽标 + 图标 + 文案，滚动进场动画
 - `Download` — 版本 v1.0.0 + 3 张安装包卡片（Windows setup.exe 推荐 / Windows MSI / macOS universal.dmg），每卡文件名 + 说明 + SpecularButton 下载按钮（直链 GitHub Releases 具体资产 URL）+ "查看 GitHub Releases" 链接
-- `Footer` — GitHub 仓库链接 + MIT 许可 + © 2026
+- `Footer` — GitHub 仓库链接 + AGPL-3.0 许可 + © 2026
 
 **codex 提示词要点：**
 - 下载链接直链：`https://github.com/XUTENGXIANG/ImageFilter/releases/download/v1.0/ImageFilter_1.0.0_x64-setup.exe`、`.../ImageFilter_1.0.0_x64_zh-CN.msi`、`.../ImageFilter_1.0.0_universal.dmg`

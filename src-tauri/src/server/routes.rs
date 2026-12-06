@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! 端点实现。**每个处理器只做三件事**: 校验路径 → 调既有函数 → 序列化。
 //!
 //! 本模块把规格 §3.2 的第 2 条("所有路径必须过共享根白名单, 没有例外")与 §5.2 的

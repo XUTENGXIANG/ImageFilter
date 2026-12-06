@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Copyright (c) 2026 XUTENGXIANG / SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 XUTENGXIANG / SPDX-License-Identifier: AGPL-3.0-or-later -->
 <resources>
     <!-- 浅色窗口主题: 启动第一帧就与 Compose 的 s0(#FAFAFA)一致, 不先闪一下别的颜色。
          系统栏图标是深色的(浅底)。App 内的「外观」偏好会在首帧后覆盖这一层。 -->

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // 玻璃开关的"随系统版本给默认值"端到端取证。
 //
 // 四个场景:

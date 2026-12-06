@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // 断言 `src/xmp.ts` 的「服务端路径 → 桌面端键空间」映射与「未落盘不放行」判据。
 //

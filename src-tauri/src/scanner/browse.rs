@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 use super::{is_video_ext, FolderEntry, PhotoExif, RAW_EXTENSIONS, SUPPORTED_EXTENSIONS, ScannedPhoto};
 use std::sync::atomic::{AtomicU64, Ordering};
 

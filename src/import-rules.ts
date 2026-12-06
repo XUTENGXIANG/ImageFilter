@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // ═══════════════════════════════════════════════════════
 // Phase 6 · 命名方案(import_rules)的纯逻辑 —— 零 React、零 Tauri 依赖
 //

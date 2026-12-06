@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Copyright (c) 2026 XUTENGXIANG / SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 XUTENGXIANG / SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!--
   自适应图标前景层: 与桌面端 `src-tauri/icons/icon.png` 同一个标记 ——
   青色圆环 + 两条支腿 + 中间实心楔形。颜色取自桌面 PNG:
