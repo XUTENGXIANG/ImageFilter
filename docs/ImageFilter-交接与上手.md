@@ -197,6 +197,7 @@ asset 协议 scope **收紧为空**（`tauri.conf.json`），启动只放行缓�
 12. **导入绝不静默覆盖**（见 §4.4）。
 13. **主题 key 统一 `imagefilter-theme`**，默认深色。
 14. **可见区预加载**用 `IntersectionObserver` + 版本号取消，设置项即时生效无需重启。
+15. **`.workbuddy/` 与 `.scratch/` 一律不入库**（已在 `.gitignore`）。`.workbuddy/` 是本机 Agent 工作区——会话记忆（`.workbuddy/memory/*.md`）、临时产物、工具缓存都在里面；`.scratch/` 是临时脚本与截图区。`git add -A` / `git add .` 之前先 `git status` 扫一眼，别把它们带进提交：记忆文件里会写本机绝对路径、设备名、构建命令，进了公开仓库等于把本机环境摊开。这两个目录**也不要删**（删了丢的是跨会话上下文），正确做法是让它们在本地长期存在、但永不被跟踪。
 
 ---
 
@@ -300,14 +301,19 @@ cargo test --release --lib bench_analyze_cache -- --ignored --nocapture   # 生�
 - [ ] macOS 全链仍未实机验证 —— README 里保留"缺乏构建环境"的提示，别在 Release notes 里声称已支持
 - **Phase 7 只在 Windows 生效**：`lightroom.rs` 的所有 Windows 专属代码都在 `cfg(target_os = "windows")` 内，非 Windows 平台 `probe_lightroom` 直接返回"未找到"，功能入口自动隐藏。macOS 上"用 `open -a` 打开 LrC"未实现、也未验证。
 
-### 9.2 改版本号（**必须 4 处**，只改一处会导致界面/安装包/包管理器版本不一致）
+### 9.2 改版本号（**必须 3 处 + 安卓 1 处**，只改一处会导致界面/安装包/包管理器版本不一致）
 
 | 文件 | 字段 |
 |---|---|
 | `package.json` | `version` |
 | `src-tauri/tauri.conf.json` | `version` |
 | `src-tauri/Cargo.toml` | `[package] version`（`Cargo.lock` 随构建自动更新） |
-| `src/components/settings-dialog.tsx` | 关于对话框里**硬编码**的版本字符串 |
+| `android/version.properties` | `versionName`（必须与上面三处**完全一致**，`versionCode` 每次 +1） |
+
+设置里的版本号**不再是硬编码**：`vite.config.ts` 用 `define` 把 `package.json` 的 `version` 注入成
+`__APP_VERSION__`，关于对话框直接读它；真机显示的是 `getVersion()`。所以不用再去改
+`settings-dialog.tsx`（旧文档写的第 4 处已作废）。安卓的 `verifyReleaseVersion` 会在 release 构建前
+校验 `versionName` 与桌面端一致，不一致直接失败。
 
 ### 9.3 打 tag 并推送
 
