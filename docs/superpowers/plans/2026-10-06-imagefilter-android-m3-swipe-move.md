@@ -39,7 +39,7 @@
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile
 
 import com.imagefilter.mobile.ui.Decision
@@ -127,7 +127,7 @@ cd A:\tenent\android
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile.ui
 
 enum class SwipeAction { Reject, Keep }
@@ -237,7 +237,7 @@ git commit -m "feat(android): 滑卡决策(语义纯函数: 保留不降级/不�
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile
 
 import com.imagefilter.mobile.ui.Decision
@@ -321,7 +321,7 @@ git commit -m "feat(android): 滑卡撤销(内存栈, 上限 50 步)"
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile
 
 import com.imagefilter.mobile.ui.Decision
@@ -422,7 +422,7 @@ git commit -m "feat(android): 待重试队列(DataStore 持久化) + 重试面�
 
 ```kotlin
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile
 
 import com.imagefilter.mobile.data.MoveOutcomeDto

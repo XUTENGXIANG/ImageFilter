@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! 手机端访问的图库服务。
 //!
 //! 三条纪律（规格 §3.2）:

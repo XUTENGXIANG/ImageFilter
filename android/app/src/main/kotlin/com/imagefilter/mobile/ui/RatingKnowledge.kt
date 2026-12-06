@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile.ui
 
 // ── "电脑上这一张是几星" 在界面上的三态(纯函数: 与 Compose 无关, 每个都有 JVM 单测) ────────

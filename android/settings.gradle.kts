@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 pluginManagement {
     repositories {
         // 国内镜像优先: dl.google.com / repo1.maven.org 在境内不稳定, 会把构建卡在下载上。

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Copyright (c) 2026 XUTENGXIANG / SPDX-License-Identifier: MIT -->
+<!-- Copyright (c) 2026 XUTENGXIANG / SPDX-License-Identifier: AGPL-3.0-or-later -->
 <resources>
     <!-- 自适应图标的背景层: 与桌面端 `src-tauri/icons/icon.png` 的底色一致(#18181B)。
          之前是 #101014, 与桌面图标差一档; 改成同一个值后两端的图标才是同一张。 -->

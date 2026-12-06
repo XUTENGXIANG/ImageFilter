@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // ═══════════════════════════════════════════════════════
 // 检查更新 —— 只做一件事: 拿 GitHub 最新发布的版本号和本机版本比大小。
 //

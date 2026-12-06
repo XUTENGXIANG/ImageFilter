@@ -16,7 +16,7 @@
   **基线已实测钉死：`passed = 67, failed = 0, ignored = 3`（共 70 个）**。Task 2 会加一个 `#[ignore]` 探针 → 届时 `ignored` 变 4 是**预期且唯一允许**的增量。
 - **warning 的验收线是"相对基线无新增"，不是"零 warning"**：基线本身就有 1 个既存 warning —— `importer.rs:331` 的 `copy_one is never used`（它只被同文件里的测试调用，生产走 `copy_one_reporting`）。交接文档 §8 原先那句 `cargo check --lib # 应无警告` 是**错的**，已订正。
 - **环境危险项：用户机器上可能装着并运行着正式版 ImageFilter**（`%LOCALAPPDATA%\ImageFilter\`）。它与开发构建**共用同一个 SQLite**（`%APPDATA%\com.imagefilter.app\image-filter.db`）。遇到莫名的 DB 锁 / 迁移失败，**先怀疑它**；但**绝不要擅自结束用户的进程**——那是用户的程序，不是我们的残留。
-- **源码风格**：文件头两行 `// Copyright (c) 2026 XUTENGXIANG` + `// SPDX-License-Identifier: MIT`；注释与提交信息用**中文**；conventional commits。
+- **源码风格**：文件头两行 `// Copyright (c) 2026 XUTENGXIANG` + `// SPDX-License-Identifier: AGPL-3.0-or-later`；注释与提交信息用**中文**；conventional commits。
 - **改动限于规格 §6 列出的 11 个文件**。**禁止**动 `App.tsx` 布局、`viewer.tsx`、`index.css`、`analyzer.rs`、`importer.rs`、`db.rs`。
 - **服务层不许另写一套**缩略图/预览/边车/扫描逻辑——只能调用既有函数。降采样与编码必须复用 `resize_max_edge`（Lanczos3，`images.rs:27`）与 `save_jpeg_quality` 拆出来的编码入口（`images.rs:58`）。
 - **脚本按 PowerShell 7 写**，开头 `#Requires -Version 7`。
@@ -109,7 +109,7 @@ tower = { version = "0.5", features = ["util"] }
 
 ```rust
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! 手机端访问的图库服务。
 //!
 //! 三条纪律（规格 §3.2）:
@@ -382,7 +382,7 @@ git commit -m "test(probe): RAW 内嵌预览分辨率分布探针(M0'), 用于�
 
 ```rust
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! 图库服务的契约测试。直接打 Router（`tower::ServiceExt::oneshot`），
 //! 不占端口、不引 HTTP 客户端 —— 快且不会因端口占用而闪断。
 // 这里**不要**写 `use std::path::PathBuf;` —— 路径类型一律用全限定名, 否则会产生
@@ -488,7 +488,7 @@ Expected: 编译失败，`could not find server in image_filter_lib` / `no funct
 
 ```rust
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! **共享根白名单** —— 本设计唯一的安全红线。
 //!
 //! 服务默认关闭、token 强制, 但这些还不够: 没有白名单, 任何拿到 token 的人
@@ -525,7 +525,7 @@ pub fn ensure_within(shares: &[PathBuf], requested: &Path) -> Result<PathBuf, su
 
 ```rust
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! 配对 token 的生成与校验。
 //!
 //! 刻意不引 base64/hex/rand 之外的依赖: token 就是 32 字节随机数的十六进制表示,
@@ -578,7 +578,7 @@ mod tests {
 
 ```rust
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! 服务配置持久化: `<app_data_dir>/server-config.json`。
 //!
 //! 刻意**不落进 SQLite**（`db.rs`）: 那会动到与本案无关的文件,
@@ -961,7 +961,7 @@ pub(crate) fn encode_jpeg_quality<W: std::io::Write>(
 
 ```rust
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! 缩略图与预览的字节化。
 //!
 //! 缓存逻辑**一行都不重写**: `get_thumbnail_path` / `get_preview_image` /
@@ -1188,7 +1188,7 @@ Expected: 编译失败（`routes` / `ServerConfig` / `into_state` 不存在）�
 
 ```rust
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! 端点实现。**每个处理器只做三件事**: 校验路径 → 调既有函数 → 序列化。
 
 use super::{auth, config::ServerConfig, media, paths, ApiError, ServerState};
@@ -1743,7 +1743,7 @@ Expected: 编译失败（`mod mover` 不存在）。
 
 ```rust
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! 移动照片到子文件夹（手机端的"分类归档"）。
 //!
 //! 三条纪律（规格 §5.2），每一条都有测试盯着:
@@ -2271,7 +2271,7 @@ if ($PSVersionTable.PSVersion.Major -lt 7) {
 }
 
 # Copyright (c) 2026 XUTENGXIANG
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: AGPL-3.0-or-later
 <#
 图库服务契约验证 —— 对着**真实运行中的桌面端**打一遍全部端点与错误分支。
 集成的自动化覆盖在 src-tauri/tests/server_contract.rs; 这个脚本用来验

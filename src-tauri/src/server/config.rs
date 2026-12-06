@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! 服务配置持久化: `<app_data_dir>/server-config.json`。
 //!
 //! 刻意**不落进 SQLite**（`db.rs`）: 那会动到与本案无关的文件,

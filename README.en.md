@@ -247,11 +247,17 @@ The project builds on Tauri, rawler, image_hasher, axum and other open-source pr
 
 ## License
 
-Released under the **MIT License** — full text in [LICENSE](LICENSE).
+Released under the **GNU Affero General Public License v3.0 or later** (`AGPL-3.0-or-later`) — full text in [LICENSE](LICENSE), third-party notices in [NOTICE](NOTICE).
 
-You may use, modify and distribute this software freely, including in closed-source commercial products; just keep the copyright notice and the license text. The software is provided "as is", without warranty of any kind.
+This is a **strong copyleft** license. You may use, modify and distribute this software freely, but any distribution must ship the complete Corresponding Source, and derivative works must also be licensed under AGPL-3.0. Note AGPL section 13 in particular: if you modify the program and let users interact with it **over a network** (for example the Android client talking to the desktop sync service), you must offer those users the Corresponding Source.
 
-Copyright holder: **XUTENGXIANG** (2026).
+**Closed-source distribution or embedding into closed-source products is no longer permitted.** Commercial use is allowed, but remains bound by copyleft.
 
-That requirement is wired into the distribution path: the Windows installers (NSIS / MSI) show the license in the setup wizard and drop a `LICENSE.txt` into the install directory (removed on uninstall), and every source file carries `SPDX-License-Identifier: MIT`.
+The software is provided "as is", without warranty of any kind. Copyright holder: **XUTENGXIANG** (2026).
+
+**Historical licensing**: releases up to and including v1.3.0 were published under the MIT License. That grant remains valid and irrevocable for those who received those versions; its text is archived at [`docs/archive/LICENSE-MIT-1.3.0.txt`](docs/archive/LICENSE-MIT-1.3.0.txt). **From the releases after v1.3.0 onward, MIT is no longer offered — new versions are licensed under AGPL-3.0-or-later only.**
+
+Corresponding Source: <https://github.com/XUTENGXIANG/ImageFilter>
+
+That requirement is wired into the distribution path: the Windows installers (NSIS / MSI) show the license in the setup wizard and drop `LICENSE.txt` and `NOTICE.txt` into the install directory (removed on uninstall), and every source file carries `SPDX-License-Identifier: AGPL-3.0-or-later`.
 

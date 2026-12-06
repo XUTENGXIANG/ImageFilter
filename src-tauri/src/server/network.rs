@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! 本机"手机可能能用的访问地址"探测 + 公用网络防护 —— **只做推荐, 不做保证**。
 //!
 //! ── 为什么值得做(以及为什么它现在是**安全**而不是"顺手") ──────────────────────

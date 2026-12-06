@@ -214,11 +214,17 @@ docs/                 # 交接文档、项目日志、SDD 计划与证据
 
 ## 许可
 
-本项目使用 **MIT 许可证**，完整文本见 [LICENSE](LICENSE)（[协议原文](https://opensource.org/license/mit)）。
+本项目使用 **GNU Affero 通用公共许可证第 3 版（或更新版本）**，即 `AGPL-3.0-or-later`。完整文本见 [LICENSE](LICENSE)（[协议原文](https://www.gnu.org/licenses/agpl-3.0.html)），第三方组件声明见 [NOTICE](NOTICE)。
 
-可以自由使用、修改、分发，包括商业闭源使用；只需在副本或实质性部分中**保留版权声明与许可证文本**。软件按「原样」提供，不含任何形式的担保。
+这是一份**强 copyleft** 许可证。你可以自由使用、修改、分发，但分发时必须同时提供完整对应源代码，且衍生作品必须同样以 AGPL-3.0 授权。特别注意 AGPL 第 13 条：如果你修改了本程序并让用户**通过网络**与之交互（例如 Android 端连接桌面端的同步服务），你必须向这些用户提供对应源代码。
 
-版权所有者：**XUTENGXIANG**（2026）。
+**不能再闭源分发或嵌入闭源产品。** 商业使用允许，但同样受 copyleft 约束。
 
-这条要求在分发路径上都落实了：安装包（Windows NSIS / MSI）的安装向导里会显示这份协议，安装目录里还会放一份 `LICENSE.txt`（卸载时一并删除）；每个源文件头部都带 `SPDX-License-Identifier: MIT`。
+软件按「原样」提供，不含任何形式的担保。版权所有者：**XUTENGXIANG**（2026）。
+
+**历史授权**：截至 v1.3.0（含）的已发布版本曾以 MIT 发布，该授权对已获取那些版本的人持续有效、不可撤回；其文本存档于 [`docs/archive/LICENSE-MIT-1.3.0.txt`](docs/archive/LICENSE-MIT-1.3.0.txt)。**自 v1.3.0 之后的版本起，仓库不再提供 MIT 选项，仅按 AGPL-3.0-or-later 授权。**
+
+对应源代码地址：<https://github.com/XUTENGXIANG/ImageFilter>
+
+这条要求在分发路径上都落实了：安装包（Windows NSIS / MSI）的安装向导里会显示这份协议，安装目录里会放 `LICENSE.txt` 与 `NOTICE.txt`（卸载时一并删除）；每个源文件头部都带 `SPDX-License-Identifier: AGPL-3.0-or-later`。
 

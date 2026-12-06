@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! 图库服务的契约测试。直接打 Router（`tower::ServiceExt::oneshot`），
 //! 不占端口、不引 HTTP 客户端 —— 快且不会因端口占用而闪断。
 

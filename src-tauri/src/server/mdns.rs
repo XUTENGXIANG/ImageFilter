@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! mDNS 广播: 让同一局域网里的安卓用系统 `NsdManager` 发现"这台电脑"。
 //!
 //! 契约(计划 §0.1, 三个工作流都按这一份写):

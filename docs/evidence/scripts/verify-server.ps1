@@ -1,6 +1,6 @@
 ﻿<#
   Copyright (c) 2026 XUTENGXIANG
-  SPDX-License-Identifier: MIT
+  SPDX-License-Identifier: AGPL-3.0-or-later
 
   ════════════════════════════════════════════════════════════════════════════
   图库服务契约验证(一条命令) —— 对着**真实运行中的桌面端**打一遍全部端点、错误分支、
