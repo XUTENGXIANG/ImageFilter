@@ -45,6 +45,10 @@ export default {
     autoAdvanceDesc: "评分后自动下一张（← 回退）",
     showCounts: "显示目录数量",
     showCountsDesc: "在左侧目录树显示数量",
+    gridFit: "缩略图显示",
+    gridFitDesc: "完整保留构图，或填满方形格子",
+    gridFitFit: "完整",
+    gridFitFill: "填满",
     labelKeys: "颜色标签快捷键",
     labelKeysDesc: "打标修饰键（被占用换 Alt）",
     // Phase 5 · XMP 边车(三档开关, 默认"询问" —— 会话 ⑥ 由"关闭"改来, 见 src/xmp.ts)

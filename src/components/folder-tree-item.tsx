@@ -112,7 +112,7 @@ export function FolderTreeItem({
         }}
         aria-expanded={canExpand ? open : undefined}
         data-selected={isActive}
-        className={`press-row tree-row relative w-full text-left rounded-2xl text-[12px] flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 focus-visible:ring-offset-1 focus-visible:ring-offset-zinc-900 ${
+        className={`press-row tree-row relative w-full text-left rounded-2xl text-[12px] flex items-center gap-1.5 focus-ring ${
           isActive
             ? "bg-emerald-500/10 text-emerald-300"
             : "text-zinc-400 hover:bg-zinc-800/60"

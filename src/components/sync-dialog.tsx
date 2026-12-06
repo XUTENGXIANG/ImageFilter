@@ -148,7 +148,7 @@ export function SyncDialogHost() {
             type="button"
             disabled={busy}
             onClick={() => void resolve(true)}
-            className="px-3 py-1.5 rounded-2xl bg-brand-strong hover:bg-brand text-white text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-3 py-1.5 rounded-2xl bg-brand-solid hover:bg-brand-solid-hover text-on-brand-solid text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed focus-ring"
           >
             {t("sync.allow")}
           </button>

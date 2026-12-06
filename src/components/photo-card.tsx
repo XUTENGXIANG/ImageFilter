@@ -34,28 +34,81 @@ function TypeBadge({ photo }: { photo: ScannedPhoto }) {
 }
 
 export const PhotoCard = memo(function PhotoCard({
-  photo, thumbnail, isSelected, isChecked, onClick, onToggle, analysis, rating, label, onRate, onContextMenu, onDoubleClick,
+  photo,
+  thumbnail,
+  isSelected,
+  isChecked,
+  selectionActive,
+  isFocused,
+  fit,
+  analysis,
+  rating,
+  label,
+  onActivate,
+  onToggleDirect,
+  onOpen,
+  onFocusCard,
+  onRate,
+  onContextMenu,
 }: {
-  photo: ScannedPhoto; thumbnail?: string; isSelected: boolean; isChecked: boolean;
-  onClick: (e: React.MouseEvent) => void; onToggle: (e: React.MouseEvent) => void;
+  photo: ScannedPhoto;
+  thumbnail?: string;
+  isSelected: boolean;
+  isChecked: boolean;
+  /** 任意一张被勾选后进入"选择模式": 所有卡片的勾选框常显 */
+  selectionActive: boolean;
+  /** roving tabindex: 当前应成为 Tab 落点的那张 */
+  isFocused: boolean;
+  /** fit = 完整构图(默认); fill = 填满方形格子 */
+  fit: "fit" | "fill";
   analysis?: { isBlurry?: boolean; isOverexposed?: boolean; isUnderexposed?: boolean; isBestInGroup?: boolean; duplicateGroup?: number };
-  rating?: number; label?: Label; onRate?: (stars: number) => void; onContextMenu?: () => void; onDoubleClick?: (e: React.MouseEvent) => void;
+  rating?: number;
+  label?: Label;
+  onActivate: (mods: { ctrlKey: boolean; shiftKey: boolean }) => void;
+  onToggleDirect: () => void;
+  onOpen: (rect: { x: number; y: number; w: number; h: number }) => void;
+  onFocusCard: () => void;
+  onRate?: (stars: number) => void;
+  onContextMenu?: () => void;
 }) {
   const { t } = useTranslation();
+
+  const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    onOpen({ x: r.x, y: r.y, w: r.width, h: r.height });
+  };
+
+  // 勾选框可见性: 已勾选 > 选择模式 > hover / 键盘焦点
+  const checkVisibility = isChecked
+    ? "opacity-100"
+    : selectionActive
+      ? "opacity-80"
+      : "opacity-0 group-hover:opacity-100 group-focus:opacity-100";
+
   return (
     <div
       data-photo-path={photo.path}
-      onClick={onClick}
-      onDoubleClick={onDoubleClick}
+      role="button"
+      tabIndex={isFocused ? 0 : -1}
+      aria-label={photo.fileName}
+      aria-pressed={isChecked}
+      onClick={(e) => onActivate({ ctrlKey: e.ctrlKey, shiftKey: e.shiftKey })}
+      onDoubleClick={handleDoubleClick}
       onContextMenu={onContextMenu}
-      className={`relative aspect-square rounded-2xl overflow-hidden cursor-pointer border-2 border-zinc-800 transition-[border-color,box-shadow] group ${
+      onFocus={onFocusCard}
+      className={`group focus-ring relative aspect-square rounded-lg overflow-hidden cursor-pointer bg-zinc-900 transition-shadow ${
         isSelected
-          ? "!border-brand-hover shadow-lg shadow-brand/20"
-          : ""
+          ? "ring-2 ring-brand shadow-lg shadow-brand/20"
+          : "ring-1 ring-black/10 dark:ring-white/10"
       }`}
     >
       {thumbnail ? (
-        <img src={thumbnail} alt={photo.fileName} className="w-full h-full object-cover" loading="lazy" />
+        <img
+          src={thumbnail}
+          alt={photo.fileName}
+          className={`w-full h-full ${fit === "fill" ? "object-cover" : "object-contain"}`}
+          loading="lazy"
+        />
       ) : (
         <div className="w-full h-full bg-zinc-800/50 flex items-center justify-center">
           {photo.isVideo
@@ -63,18 +116,21 @@ export const PhotoCard = memo(function PhotoCard({
             : <PictureOne theme="filled" size="20" className="opacity-40" />}
         </div>
       )}
-      <button
-        onClick={(e) => { e.stopPropagation(); onToggle(e); }}
-        aria-label={isChecked ? t("grid.unselect") : t("grid.select")}
-        aria-pressed={isChecked}
-        className={`hit-24 absolute top-1.5 right-1.5 w-5 h-5 rounded border-2 flex items-center justify-center transition-opacity z-10 ${
+      {/* 勾选是卡片的鼠标快捷方式; 键盘用 Space。aria-hidden + 非按钮元素,
+          避免在 role=button 的卡片里再嵌一个可聚焦控件。 */}
+      <span
+        aria-hidden="true"
+        data-checked={isChecked}
+        onClick={(e) => { e.stopPropagation(); onToggleDirect(); }}
+        onDoubleClick={(e) => e.stopPropagation()}
+        className={`photo-check hit-24 absolute top-1.5 right-1.5 w-5 h-5 rounded border-2 flex items-center justify-center transition-opacity z-10 ${
           isChecked
-            ? "bg-emerald-500 border-emerald-500 opacity-100"
-            : "border-zinc-400 bg-black/40 opacity-0 group-hover:opacity-100"
-        }`}
+            ? "bg-brand-solid border-brand-solid text-on-brand-solid"
+            : "border-zinc-400 bg-black/40"
+        } ${checkVisibility}`}
       >
-        {isChecked && <span className="text-white text-[10px] font-bold">✓</span>}
-      </button>
+        {isChecked && <span className="text-[10px] font-bold">✓</span>}
+      </span>
       <div className="absolute top-1.5 left-1.5 flex gap-1">
         <TypeBadge photo={photo} />
         {analysis?.isBlurry && <Badge tone="blurry" label={t("grid.blurry")} />}
@@ -98,11 +154,18 @@ export const PhotoCard = memo(function PhotoCard({
       <div className="absolute bottom-0 inset-x-0 hover-overlay p-2 pt-6 opacity-0 group-hover:opacity-100 transition-opacity">
         <p className="text-[10px] text-zinc-200 truncate leading-tight">{photo.fileName}</p>
         <p className="text-[9px] text-zinc-400">{formatBytes(photo.fileSize)}</p>
+        {/* 星级是鼠标快捷方式; 键盘用 1-5(全局快捷键), 所以这排按钮不进 Tab 序,
+            也不让它们抢走卡片焦点。h-7 把命中高度补到 28px, 宽度按卡片均分。 */}
         {onRate && (
-          <div className="flex gap-0.5 mt-0.5">
+          <div className="flex gap-0.5 mt-0.5" aria-hidden="true">
             {[1,2,3,4,5].map((s) => (
-              <button key={s} onClick={(e) => { e.stopPropagation(); onRate(s); }}
-                className={`w-6 h-6 flex items-center justify-center text-[10px] ${(rating ?? 0) >= s ? "text-amber-400" : "text-zinc-600 hover:text-amber-500"}`}
+              <button key={s}
+                type="button"
+                tabIndex={-1}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => { e.stopPropagation(); onRate(s); }}
+                onDoubleClick={(e) => e.stopPropagation()}
+                className={`h-7 flex-1 min-w-0 flex items-center justify-center text-[11px] ${(rating ?? 0) >= s ? "text-amber-400" : "text-zinc-600 hover:text-amber-500"}`}
               >★</button>
             ))}
           </div>

@@ -120,7 +120,7 @@ export function AdvancedOptions({
                 <button
                   disabled={!newName.trim()}
                   onClick={saveAs}
-                  className="text-[10px] leading-4 px-1.5 py-1 rounded bg-brand-strong hover:bg-brand disabled:bg-zinc-800 disabled:text-zinc-600 text-white shrink-0"
+                  className="text-[10px] leading-4 px-1.5 py-1 rounded bg-brand-solid hover:bg-brand-solid-hover disabled:bg-zinc-800 disabled:text-zinc-600 text-on-brand-solid shrink-0 focus-ring"
                 >
                   {t("import.schemeSave")}
                 </button>

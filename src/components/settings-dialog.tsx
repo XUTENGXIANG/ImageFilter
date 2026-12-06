@@ -50,6 +50,9 @@ interface Props {
   /** 左侧目录树是否显示子文件夹/照片/视频数量。只影响显示。 */
   showCounts: boolean;
   onToggleShowCounts: () => void;
+  /** 缩略图显示: fit = 完整构图(默认), fill = 填满方形格子 */
+  gridFit: "fit" | "fill";
+  onGridFitChange: (v: "fit" | "fill") => void;
   /** Phase 4: 颜色标签用哪个修饰键(Ctrl / Alt)。见 docs 4.1 */
   labelModifier: "ctrl" | "alt";
   onLabelModifierChange: (v: "ctrl" | "alt") => void;
@@ -814,7 +817,7 @@ function ServerPanel({ open }: { open: boolean }) {
           type="button"
           aria-expanded={showAdvanced}
           onClick={() => setShowAdvanced((v) => !v)}
-          className="-mx-1 flex w-full items-center gap-1 rounded-lg px-1 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="-mx-1 flex w-full items-center gap-1 rounded-lg px-1 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-ring"
         >
           <span aria-hidden="true">{showAdvanced ? "▾" : "▸"}</span>
           {t("pairing.advanced")}
@@ -902,7 +905,7 @@ function ServerPanel({ open }: { open: boolean }) {
           if (!showQr) void loadQr();
           setShowQr((v) => !v);
         }}
-        className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-brand-strong px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-brand-solid px-3 py-2 text-sm font-medium text-on-brand-solid transition-colors hover:bg-brand-solid-hover focus-ring"
       >
         <ScanCode theme="filled" size={16} strokeWidth={3} />
         {showQr ? t("server.qrHide") : t("server.qrShow")}
@@ -1017,7 +1020,7 @@ function ServerPanel({ open }: { open: boolean }) {
           type="button"
           aria-expanded={showTips}
           onClick={() => setShowTips((v) => !v)}
-          className="-mx-1 flex w-full items-center gap-1 rounded-lg px-1 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="-mx-1 flex w-full items-center gap-1 rounded-lg px-1 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-ring"
         >
           <span aria-hidden="true">{showTips ? "▾" : "▸"}</span>
           {t("server.tipsTitle")}
@@ -1074,6 +1077,7 @@ export function SettingsDialog({
   preloadFull, onTogglePreloadFull, transparentBg, onToggleTransparentBg, micaUnsupported, platform,
   autoAdvance, onToggleAutoAdvance,
   showCounts, onToggleShowCounts,
+  gridFit, onGridFitChange,
   labelModifier, onLabelModifierChange,
   xmpMode, onXmpModeChange, xmpStatus,
   lrcProbe, lrcMode, onLrcModeChange, onReprobeLightroom,
@@ -1195,7 +1199,7 @@ export function SettingsDialog({
             <button
               type="button"
               onClick={() => onThemeChange(theme === "dark" ? "light" : "dark")}
-              className="px-3 py-1.5 rounded-2xl border border-border text-sm hover:bg-muted flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="px-3 py-1.5 rounded-2xl border border-border text-sm hover:bg-muted flex items-center gap-1.5 transition-colors focus-ring"
             >
               {theme === "dark"
                 ? <Moon theme="filled" size="15" strokeWidth={3} />
@@ -1214,6 +1218,17 @@ export function SettingsDialog({
 
           <SettingRow title={t("settings.showCounts")} desc={t("settings.showCountsDesc")}>
             <Toggle checked={showCounts} onChange={onToggleShowCounts} />
+          </SettingRow>
+
+          <SettingRow title={t("settings.gridFit")} desc={t("settings.gridFitDesc")}>
+            <SegmentedControl
+              value={gridFit}
+              onChange={onGridFitChange}
+              options={[
+                { value: "fit" as const, label: t("settings.gridFitFit") },
+                { value: "fill" as const, label: t("settings.gridFitFill") },
+              ]}
+            />
           </SettingRow>
 
           {/* Phase 4: 颜色标签的修饰键。分段按钮与上面的"语言"同一套写法。
@@ -1280,7 +1295,7 @@ export function SettingsDialog({
                 <button
                   type="button"
                   onClick={onReprobeLightroom}
-                  className="px-2 py-1 border-l border-border hover:bg-muted text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  className="px-2 py-1 border-l border-border hover:bg-muted text-muted-foreground focus-ring"
                 >
                   {t("settings.lrcReprobe")}
                 </button>

@@ -9,7 +9,7 @@ import { PixelMenu, SEPARATOR, type MenuItem } from "./contextmenu";
 import { FloatingPanel } from "./panel";
 import { PhotoViewer } from "./viewer";
 import { useScanner } from "./useScanner";
-import { useLocalStorageBoolean } from "./hooks/use-local-storage-setting";
+import { useLocalStorageBoolean, useLocalStorageSetting } from "./hooks/use-local-storage-setting";
 import { TitleBar } from "./components/title-bar";
 import { MacPermissionGuide } from "./components/macos-permission-guide";
 import { PairingDialogHost } from "./components/pairing-dialog";
@@ -128,38 +128,52 @@ function matchesFlag(a: AnalysisResult | undefined, flag: FlagFilter): boolean {
 const SCAN_HINT_DELAY_MS = 150;
 
 const PhotoGridItem = memo(function PhotoGridItem({
-  photo, thumbnail, isSelected, isChecked, analysis, rating, label,
-  onToggle, onRate, onOpenViewer, onSelect, onCtx, loadThumb,
+  photo, thumbnail, isSelected, isChecked, selectionActive, isFocused, fit, analysis, rating, label,
+  onToggle, onRate, onOpenViewer, onFocus, onCtx, loadThumb,
 }: {
   photo: ScannedPhoto;
   thumbnail?: string;
   isSelected: boolean;
   isChecked: boolean;
+  selectionActive: boolean;
+  isFocused: boolean;
+  fit: "fit" | "fill";
   analysis?: AnalysisResult;
   rating?: number;
   label?: Label;
-  onToggle: (path: string, e: { ctrlKey: boolean; shiftKey: boolean }) => void;
+  onToggle: (path: string, mods: { ctrlKey: boolean; shiftKey: boolean }) => void;
   onRate: (path: string, stars: number) => void;
   onOpenViewer: (photo: ScannedPhoto, rect: { x: number; y: number; w: number; h: number }) => void;
-  onSelect: (photo: ScannedPhoto) => void;
+  onFocus: (photo: ScannedPhoto) => void;
   onCtx: (photo: ScannedPhoto) => void;
   loadThumb: (path: string) => void;
 }) {
   const thumbLoaded = useRef(false);
 
-  const handleClick = useCallback((e: React.MouseEvent) => {
-    onToggle(photo.path, { ctrlKey: e.ctrlKey, shiftKey: e.shiftKey });
-    onSelect(photo);
-    if (!thumbLoaded.current) {
-      thumbLoaded.current = true;
-      loadThumb(photo.path);
-    }
-  }, [photo, onToggle, onSelect, loadThumb]);
+  const markLoaded = useCallback(() => {
+    if (thumbLoaded.current) return;
+    thumbLoaded.current = true;
+    loadThumb(photo.path);
+  }, [photo, loadThumb]);
 
-  const handleDoubleClick = useCallback((e: React.MouseEvent) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    onOpenViewer(photo, { x: r.x, y: r.y, w: r.width, h: r.height });
+  const handleActivate = useCallback((mods: { ctrlKey: boolean; shiftKey: boolean }) => {
+    onToggle(photo.path, mods);
+    markLoaded();
+  }, [photo, onToggle, markLoaded]);
+
+  const handleToggleDirect = useCallback(() => {
+    onToggle(photo.path, { ctrlKey: false, shiftKey: false });
+    markLoaded();
+  }, [photo, onToggle, markLoaded]);
+
+  const handleOpen = useCallback((rect: { x: number; y: number; w: number; h: number }) => {
+    onOpenViewer(photo, rect);
   }, [photo, onOpenViewer]);
+
+  const handleFocus = useCallback(() => {
+    markLoaded();
+    onFocus(photo);
+  }, [photo, markLoaded, onFocus]);
 
   const handleRate = useCallback((s: number) => onRate(photo.path, s), [photo, onRate]);
   const handleCtx = useCallback(() => onCtx(photo), [photo, onCtx]);
@@ -170,14 +184,18 @@ const PhotoGridItem = memo(function PhotoGridItem({
       thumbnail={thumbnail}
       isSelected={isSelected}
       isChecked={isChecked}
-      onToggle={handleClick}
+      selectionActive={selectionActive}
+      isFocused={isFocused}
+      fit={fit}
       analysis={analysis}
       rating={rating}
       label={label}
+      onActivate={handleActivate}
+      onToggleDirect={handleToggleDirect}
+      onOpen={handleOpen}
+      onFocusCard={handleFocus}
       onRate={handleRate}
-      onDoubleClick={handleDoubleClick}
       onContextMenu={handleCtx}
-      onClick={handleClick}
     />
   );
 });
@@ -186,6 +204,11 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
   const { t } = useTranslation();
   // 目录树里的数量显示开关。默认开; 只影响显示, 不影响扫描/计数。
   const [showCounts, setShowCounts] = useLocalStorageBoolean("imagefilter-show-counts", true);
+  // 缩略图显示: fit = 完整构图(默认), fill = 填满方形格子
+  const [gridFitRaw, setGridFit] = useLocalStorageSetting<"fit" | "fill">("imagefilter-grid-fit", "fit");
+  const gridFit: "fit" | "fill" = gridFitRaw === "fill" ? "fill" : "fit";
+  // 网格的 roving tabindex: 当前键盘落点(文件路径)
+  const [focusPath, setFocusPath] = useState<string | null>(null);
   const {
     drives,
     selectedDrive,
@@ -516,6 +539,72 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
     loadExif(photo);
   }, [loadExif]);
 
+  // 网格键盘落点: focusPath 失效(筛选/换文件夹)时回落到第一张, Tab 始终能进网格
+  const effectiveFocusPath = useMemo(() => {
+    if (focusPath && sortedPhotos.some((p) => p.path === focusPath)) return focusPath;
+    return sortedPhotos[0]?.path ?? null;
+  }, [focusPath, sortedPhotos]);
+
+  // 焦点进入某张卡片时把它设为当前照片(右侧 EXIF / J、X 快捷键都跟着它走)
+  const handleCardFocus = useCallback((photo: ScannedPhoto) => {
+    setFocusPath(photo.path);
+    selectPhoto(photo);
+  }, [selectPhoto]);
+
+  // 网格键盘: ←/→ 前后一张, ↑/↓ 按视觉行移动, Home/End 首尾,
+  // Space 勾选, Enter 打开查看器。查看器打开时不抢它的方向键。
+  const handleGridKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (viewerIndex !== null) return;
+    const card = (e.target as HTMLElement).closest<HTMLElement>("[data-photo-path]");
+    if (!card) return;
+    const path = card.dataset.photoPath;
+    if (!path) return;
+
+    if (e.key === " ") {
+      e.preventDefault();
+      handlePhotoClick(path, { ctrlKey: false, shiftKey: false });
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const photo = sortedPhotos.find((p) => p.path === path);
+      if (!photo || photo.isVideo) return;
+      const r = card.getBoundingClientRect();
+      openViewer(photo, { x: r.x, y: r.y, w: r.width, h: r.height });
+      return;
+    }
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
+
+    const cards = Array.from(e.currentTarget.querySelectorAll<HTMLElement>("[data-photo-path]"));
+    const index = cards.indexOf(card);
+    if (index < 0) return;
+
+    let next: HTMLElement | undefined;
+    if (e.key === "ArrowLeft") next = cards[Math.max(0, index - 1)];
+    else if (e.key === "ArrowRight") next = cards[Math.min(cards.length - 1, index + 1)];
+    else if (e.key === "Home") next = cards[0];
+    else if (e.key === "End") next = cards[cards.length - 1];
+    else {
+      // 上下按视觉行移动: 找上一/下一行里水平距离最近的那张, 不是简单 ±1
+      const cur = card.getBoundingClientRect();
+      const down = e.key === "ArrowDown";
+      let best: HTMLElement | undefined;
+      let bestDx = Infinity;
+      for (const candidate of cards) {
+        if (candidate === card) continue;
+        const r = candidate.getBoundingClientRect();
+        const rowDelta = down ? r.top - cur.top : cur.top - r.top;
+        if (rowDelta < cur.height * 0.5) continue;
+        const dx = Math.abs(r.left - cur.left);
+        if (dx < bestDx) { bestDx = dx; best = candidate; }
+      }
+      next = best;
+    }
+    if (!next) return;
+    e.preventDefault();
+    next.focus();
+  }, [viewerIndex, sortedPhotos, handlePhotoClick, openViewer]);
+
   const ctxPhoto = useCallback((photo: ScannedPhoto) => setCtxTarget(photo), []);
 
   const toggleSelect = useCallback(
@@ -697,6 +786,8 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
         onToggleAutoAdvance={toggleAutoAdvance}
         showCounts={showCounts}
         onToggleShowCounts={() => setShowCounts(!showCounts)}
+        gridFit={gridFit}
+        onGridFitChange={setGridFit}
         labelModifier={labelModifier}
         onLabelModifierChange={setLabelModifier}
         xmpMode={xmpMode}
@@ -752,7 +843,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
             <button
               onClick={() => browseDrive(d.mountPoint)}
               data-selected={selectedDrive === d.mountPoint}
-              className={`press-row relative w-full text-left pl-2 pr-1.5 py-1.5 rounded-2xl text-[12px] flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 focus-visible:ring-offset-1 focus-visible:ring-offset-zinc-900 ${
+              className={`press-row relative w-full text-left pl-2 pr-1.5 py-1.5 rounded-2xl text-[12px] flex items-center gap-2 focus-ring ${
                 selectedDrive === d.mountPoint
                   ? "bg-emerald-500/10 text-emerald-300"
                   : "hover:bg-zinc-800/60 text-zinc-400"
@@ -789,11 +880,11 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
             ) : null
           ) : folderTree ? (
             <div className="tree-enter">
-              <div className="border-t border-zinc-800/60 dark:border-white/[0.06] my-1.5" />
+              <div className="border-t border-divider my-1.5" />
               <button
                 onClick={() => loadFolder(folderTree.path)}
                 data-selected={activeFolder === folderTree.path}
-                className={`press-row relative w-full text-left pl-2 pr-2 py-1.5 rounded-2xl text-[12px] flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50 focus-visible:ring-offset-1 focus-visible:ring-offset-zinc-900 ${
+                className={`press-row relative w-full text-left pl-2 pr-2 py-1.5 rounded-2xl text-[12px] flex items-center gap-2 focus-ring ${
                   activeFolder === folderTree.path
                     ? "bg-emerald-500/10 text-emerald-300"
                     : "text-zinc-400 hover:bg-zinc-800/60"
@@ -840,7 +931,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
           )}
         </div>
 
-        <div className="px-3 py-2 border-t border-zinc-800/60 dark:border-white/[0.06] flex items-center gap-2 text-[10px] text-zinc-500">
+        <div className="px-3 py-2 border-t border-divider flex items-center gap-2 text-[10px] text-zinc-500">
           <span
             className={`w-1.5 h-1.5 rounded-full shrink-0 ${
               browsing || loadingFolder
@@ -956,7 +1047,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
                   >{t("toolbar.clearFilters")}</button>
                 </div>
               )}
-            <div className="grid photo-grid gap-2 content-start">
+            <div className="grid photo-grid gap-2 content-start" onKeyDown={handleGridKeyDown}>
               {sortedPhotos.map((photo) => (
                 <PhotoGridItem
                   key={photo.path}
@@ -968,13 +1059,16 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
                   }
                   isSelected={selectedPhoto?.path === photo.path}
                   isChecked={selectedPaths.has(photo.path)}
+                  selectionActive={selectionScope.length > 0}
+                  isFocused={photo.path === effectiveFocusPath}
+                  fit={gridFit}
                   analysis={analysis[photo.path]}
                   rating={ratings[photo.path]}
                   label={labels[photo.path]}
                   onToggle={handlePhotoClick}
                   onRate={setRating}
                   onOpenViewer={openViewer}
-                  onSelect={selectPhoto}
+                  onFocus={handleCardFocus}
                   onCtx={ctxPhoto}
                   loadThumb={loadThumbnail}
                 />
@@ -1077,7 +1171,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
             <button
               type="button"
               onClick={() => resolveXmpAsk("on")}
-              className="px-3 py-1.5 rounded-2xl bg-brand-strong hover:bg-brand text-white text-sm font-medium"
+              className="px-3 py-1.5 rounded-2xl bg-brand-solid hover:bg-brand-solid-hover text-on-brand-solid text-sm font-medium focus-ring"
             >
               {t("xmp.askYes")}
             </button>
@@ -1152,7 +1246,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
             toast?.tone === "error"
               ? "bg-danger-strong/90"
               : toast?.tone === "success"
-                ? "bg-brand-strong/90"
+                ? "bg-brand-solid"
                 : "bg-zinc-700/95"
           }`}
         >

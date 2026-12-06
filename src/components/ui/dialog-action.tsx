@@ -8,7 +8,7 @@ type DialogActionVariant = "default" | "primary" | "danger" | "dangerOutline" | 
 
 const VARIANTS: Record<DialogActionVariant, string> = {
   default: "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
-  primary: "border-transparent bg-brand-strong text-white font-medium hover:bg-brand",
+  primary: "border-transparent bg-brand-solid text-on-brand-solid font-medium hover:bg-brand-solid-hover",
   danger: "border-transparent bg-danger-strong text-white font-medium hover:bg-danger-strong/90",
   dangerOutline: "border-danger/50 text-danger hover:bg-danger/10",
   warning: "border-warning/60 text-foreground hover:bg-warning/20",
@@ -34,7 +34,7 @@ export function DialogAction({
       type={type}
       className={cn(
         "shrink-0 rounded-2xl border px-2 py-1 text-xs transition-colors",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        "focus-ring",
         "disabled:opacity-50 disabled:cursor-not-allowed",
         VARIANTS[variant],
         className,

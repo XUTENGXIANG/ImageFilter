@@ -139,7 +139,7 @@ export function ImportBar({
         <button
           disabled={!destDir || selectedCount === 0 || importing}
           onClick={onImport}
-          className="text-[10px] leading-4 px-3 py-1 rounded bg-brand-strong hover:bg-brand disabled:bg-zinc-700 disabled:text-zinc-500 text-white font-medium"
+          className="text-[10px] leading-4 px-3 py-1 rounded bg-brand-solid hover:bg-brand-solid-hover disabled:bg-zinc-700 disabled:text-zinc-500 text-on-brand-solid font-medium focus-ring"
         >
           {importing
             ? t("import.importingCount", { done: importDone, total: selectedCount })

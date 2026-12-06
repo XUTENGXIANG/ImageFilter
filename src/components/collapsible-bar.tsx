@@ -58,7 +58,7 @@ export function CollapsibleBar({ align, expanded, onToggle, collapseInside = fal
           durationMs={300}
           className={`${expanded ? "p-3" : "p-0"} transition-[padding] duration-200`}
         >
-          <div className="rounded-2xl border border-zinc-800 overflow-hidden transition-colors duration-200 bg-zinc-900">
+          <div className="rounded-2xl border border-hairline overflow-hidden transition-colors duration-200 bg-zinc-900">
             {children}
           </div>
         </Collapse>
@@ -69,7 +69,7 @@ export function CollapsibleBar({ align, expanded, onToggle, collapseInside = fal
           <button
             onClick={onToggle}
             aria-expanded={expanded}
-            className="w-7 h-7 flex items-center justify-center rounded-full border border-zinc-800 bg-zinc-900/80 text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 shadow-lg shadow-black/30 transition-colors"
+            className="w-7 h-7 flex items-center justify-center rounded-full border border-hairline bg-zinc-900/80 text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 shadow-lg shadow-black/30 transition-colors"
           >
             {expanded ? collapseIcon : expandIcon}
           </button>

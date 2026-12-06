@@ -21,7 +21,7 @@
 | 技术栈 | 前端 React 19 + TS 5.7 + Tailwind 4 + `@base-ui/react` + IconPark + i18next（无状态库/路由/动画库）；后端 Rust + rawler/WIC/tinydng(DNG) + zune-jpeg + **image_hasher** + kamadak-exif + tokio + sqlx(SQLite) + rayon + axum/mDNS；手机 Kotlin + Compose + Coil 3 + OkHttp |
 | 规模 | 后端约 22k 行 Rust（含测试）+ 前端约 10k 行 TS/TSX + Android 约 26k 行 Kotlin（含测试）+ 一个 C++ DNG 桥接 |
 | 测试 | Rust `cargo test --lib` **196** + `server_contract` **65**；Android JVM **545**；前端 `tsc` / `vite build`（数字见项目日志 §一） |
-| 已知缺口 | macOS 部分链未实机验证；Android 只做局域网（无隧道 / 删除）；§6 为 v1.0.1 清单，部分已修 |
+| 已知缺口 | macOS 部分链未实机验证；Android 只做局域网（无隧道 / 删除）；§6 为 v1.0.1 清单，部分已修；**Lightroom HDR/全景合成的 JPEG XL DNG 无法预览**（见 §4.1） |
 
 **1.1–1.2 增量**：Lightroom 衔接、XMP 边车、mDNS 配对 + 浅色主题、高清预览提速、
 竖屏方向修复、目录计数口径、Android 客户端与图库服务。细节见
@@ -38,7 +38,7 @@
         │ invoke(Tauri commands) + Channel(进度)           │ asset://（图片字节）
 ┌───────▼────────────────────────────────────────────────▼────────────┐
 │ Rust: scanner{drives,browse,exif,images} analyzer importer db        │
-│  解码链: 内嵌JPEG(mmap) → WIC(系统 codec) → rawler 全解码 → tinydng   │
+│  解码链: 内嵌JPEG(整读) → WIC(系统 codec) → rawler 全解码 → tinydng   │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -123,10 +123,20 @@ AI 分析 → analyze_photos(串行+可中止) → find_duplicates(4 线程哈�
 | 级别 | 命令 | 实现 | 缓存目录 |
 |---|---|---|---|
 | 缩略图 | `get_thumbnail_path` / `batch_thumbnails` | **Windows Shell `IShellItemImageFactory`**（与资源管理器同源），失败才回落解码；JPEG 用 zune-jpeg | `thumbnails_v2`（键含 maxSize） |
-| 预览 | `get_preview_image` | RAW：mmap 扫描 SOI/EOI 取**最大内嵌 JPEG**（16MB 前瞻）；非 RAW 直接返回原路径 | `preview_v4` |
+| 预览 | `get_preview_image` | RAW：整文件读入后按段结构扫描 SOI/EOI 取**最大内嵌 JPEG**（16MB 前瞻）；非 RAW 直接返回原路径 | `preview_v4` |
 | 全图 | `get_full_image` | ①内嵌预览 ≥3000px 直接用 ②WIC ③rawler 全解码（`catch_unwind`）④位深自适应兜底 | `full_v3`（**只认长边 ≥1500px**，否则删除重建） |
 
 缓存键 = `hash(路径 + mtime秒)`。目录名里的 `v2/v3/v4` 就是缓存版本，**改缓存格式/校验逻辑时必须升版本**，否则坏条目会一直被复用。
+
+**缓存写入是原子写**：一律 `tmp + rename`（`write_cache_atomic` / `save_jpeg_atomic`），**不要**直接 `fs::write` / `img.save` 目标路径。命中判断除了 `exists()` 还要过 `cache_is_complete_jpeg`（能解析尺寸 **且** 末尾两字节是 `FF D9`）—— 只看存在性会让崩溃/断电留下的半截 JPEG 被永久复用（查看器空白 + 分析器静默跳过），这正是当年升 `preview_v4` 的那次事故的根因，升版本只是清了症状。
+
+**RAW 内嵌 JPEG 提取不用 mmap**：`extract_largest_preview_full` 走 `std::fs::read`，并且调用点在 `spawn_blocking` 里。别改回 `memmap2`：本应用的主场景是插卡读文件，映射期间拔卡会在访问失效页时直接 access violation（不是 panic，`catch_unwind` 拦不住，整个进程消失）。
+
+**JPEG XL 压缩的 DNG 无法预览（已知缺口，2026-11 实测）**：Lightroom 14+ 的「HDR / 全景图」合成会把主图和**所有**预览子图存成 DNG 1.7 的 JPEG XL（`Compression = 52546`）。四条路全都不通：rawler(dnglab) 报 `Unsupported compression method: JPEGXL`；tinydng 只吃未压缩；WIC 本机返回 None；纯 Rust 的 `jxl-oxide`（含 pathscale 的 0.13.2 fork）虽然能解 tile，但输出是**常数灰度图**（实测每个 tile 均值都是 0.7281，三通道完全相同，色度没被重建）。
+
+这类文件在查看器里只会得到一条明确提示（`is_jxl_dng` 读 IFD 最大子图的 Compression 判断），不再是含糊的「possibly corrupt image」。用户会以为文件坏了 —— 实际上 Lightroom 里一切正常。
+
+**别指望「换个 JXL 库就行」**：真正的解法需要能解 DNG 内嵌 JXL tile 且正确处理其色度/XMP 元数据的解码器（libjxl 绑定或 Adobe DNG SDK），不是给 `jxl-oxide` 换个参数能解决的。
 
 ### 4.2 并发与线程模型（CPU 相关，改动前先读）
 - 阻塞 I/O 一律走 `spawn_blocking`（导入、解码、分析、计数），不占 tokio worker。

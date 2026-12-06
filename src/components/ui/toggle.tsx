@@ -16,7 +16,7 @@ export function Toggle({
       onClick={onChange}
       disabled={disabled}
       aria-pressed={checked}
-      className={`mt-0.5 w-10 h-6 rounded-full relative shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
+      className={`mt-0.5 w-10 h-6 rounded-full relative shrink-0 transition-colors focus-ring ${
         checked ? "bg-brand" : "bg-muted"
       } disabled:opacity-50 disabled:cursor-not-allowed`}
     >

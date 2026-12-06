@@ -1,5 +1,5 @@
 // Copyright (c) 2026 XUTENGXIANG
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import { invoke, convertFileSrc, Channel } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -945,7 +945,21 @@ export function useScanner() {
   const detectDrives = useCallback(async () => {
     try {
       const list = await invoke<DriveInfo[]>("detect_drives");
-      setDrives(list);
+      // 5 秒一轮的轮询**必须**比较后再 set: 无条件 setDrives 每次都给出一个新数组引用,
+      // 依赖 drives 的 memo 全部失效 → 千行的 App 每 5 秒整棵重渲染一次, 哪怕毫无变化。
+      // 返回 prev 时 React 会直接跳过这次更新。
+      setDrives((prev) =>
+        prev.length === list.length &&
+        prev.every(
+          (d, i) =>
+            d.mountPoint === list[i].mountPoint &&
+            d.label === list[i].label &&
+            d.driveType === list[i].driveType &&
+            d.available === list[i].available
+        )
+          ? prev
+          : list
+      );
     } catch (err) {
       console.error("detect_drives failed:", err);
     }

@@ -64,7 +64,7 @@ export function MacPermissionGuide({ isMac }: { isMac: boolean }) {
           <button
             type="button"
             onClick={openSettings}
-            className="rounded-2xl bg-brand-strong px-3 py-1.5 text-xs font-medium text-white hover:bg-brand"
+            className="rounded-2xl bg-brand-solid px-3 py-1.5 text-xs font-medium text-on-brand-solid hover:bg-brand-solid-hover focus-ring"
           >
             {t("settings.macPermOpen")}
           </button>

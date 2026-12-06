@@ -31,9 +31,9 @@ export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, ch
           inert={!open}
           aria-hidden={!open}
         >
-          <div className="h-full flex flex-col border border-zinc-800 dark:border-white/[0.08] rounded-2xl overflow-hidden relative z-20 transition-colors duration-200 bg-zinc-900">
+          <div className="h-full flex flex-col border border-hairline rounded-2xl overflow-hidden relative z-20 transition-colors duration-200 bg-zinc-900">
             {/* Header with collapse button */}
-            <div className="flex items-center justify-between px-3 py-2.5 border-b border-zinc-800/60 dark:border-white/[0.06] flex-shrink-0">
+            <div className="flex items-center justify-between px-3 py-2.5 border-b border-divider flex-shrink-0">
               <span className="text-[11px] font-medium text-zinc-500 tracking-[0.08em]">{title}</span>
               <Tip label={isLeft ? t("panel.collapseLeft") : t("panel.collapseRight")}>
               <button
@@ -55,7 +55,7 @@ export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, ch
         <Tip label={isLeft ? t("panel.expandLeft") : t("panel.expandRight")} className="absolute top-1/2 -translate-y-1/2 w-full h-10 flex items-center justify-center">
         <button
           onClick={() => setOpen(true)}
-          className={`w-full h-10 border border-zinc-800 dark:border-white/[0.08] hover:bg-zinc-800 cursor-pointer flex items-center justify-center transition-colors duration-200 ${
+          className={`w-full h-10 border border-hairline hover:bg-zinc-800 cursor-pointer flex items-center justify-center transition-colors duration-200 ${
             isLeft ? "right-0 rounded-r-2xl border-l-0" : "left-0 rounded-l-2xl border-r-0"
           } bg-zinc-900`}
         >

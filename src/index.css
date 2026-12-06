@@ -28,10 +28,19 @@
   --brand: var(--color-emerald-500);
   --brand-hover: var(--color-emerald-400);
   --brand-strong: var(--color-emerald-600);
+  /* 实底主按钮：emerald-600 配白字只有约 3.7:1，深色主题降到 700（约 5.4:1）。
+     这里写 oklch 字面量而不是 var(--color-emerald-700)：Tailwind v4 不会为未使用的
+     色阶生成 --color-* 变量，深色主题下该变量可能不存在（同 .press-row 的踩坑注释）。 */
+  --brand-solid: oklch(0.527 0.154 150.069);
+  --brand-solid-hover: color-mix(in oklab, var(--brand-solid) 86%, black);
+  --on-brand-solid: #fff;
   --danger: var(--color-red-400);
   --danger-strong: var(--color-red-600);
   --warning: var(--color-amber-400);
   --info: var(--color-sky-400);
+  /* 发丝线 / 分隔线：不再借用会被浅色主题反转的 zinc 档位 */
+  --hairline: rgb(255 255 255 / 0.08);
+  --divider: rgb(255 255 255 / 0.06);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -297,6 +306,20 @@ img {
   transform: translate(-50%, -50%);
 }
 
+/* 键盘焦点：1px 隔离垫片 + 实色品牌描边。
+   不用半透明 ring 的原因：浅色主题里 50% emerald 落在近白底上只有约 1.6:1，
+   实色 --brand 在深/浅两套主题都过 3:1。 */
+.focus-ring:focus-visible {
+  outline: 1.5px solid var(--brand);
+  outline-offset: 1px;
+}
+
+/* 触屏没有 hover：勾选框常显；已勾选的保持全亮 */
+@media (hover: none) {
+  .photo-check { opacity: 0.55; }
+  .photo-check[data-checked="true"] { opacity: 1; }
+}
+
 /* 自定义圆角 tooltip — 替代浏览器默认方形提示
    position 在 @layer components 内(允许 Tailwind absolute 类覆盖, 用于 absolute 定位的按钮);
    显示样式在文件末尾无层(优先级最高) */
@@ -359,6 +382,11 @@ img {
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
   --color-brand-strong: var(--brand-strong);
+  --color-brand-solid: var(--brand-solid);
+  --color-brand-solid-hover: var(--brand-solid-hover);
+  --color-on-brand-solid: var(--on-brand-solid);
+  --color-hairline: var(--hairline);
+  --color-divider: var(--divider);
   --color-danger: var(--danger);
   --color-danger-strong: var(--danger-strong);
   --color-warning: var(--warning);
@@ -449,6 +477,11 @@ img {
   --brand: var(--color-emerald-600);
   --brand-hover: var(--color-emerald-500);
   --brand-strong: var(--color-emerald-700);
+  --brand-solid: var(--color-emerald-700);
+  --brand-solid-hover: color-mix(in oklab, var(--brand-solid) 86%, black);
+  --on-brand-solid: #fff;
+  --hairline: rgb(0 0 0 / 0.07);
+  --divider: rgb(0 0 0 / 0.06);
   --danger: var(--color-red-600);
   --danger-strong: var(--color-red-700);
   --warning: var(--color-amber-600);

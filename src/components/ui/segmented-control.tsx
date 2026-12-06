@@ -49,7 +49,7 @@ export function SegmentedControl<T extends string>({
             onClick={() => onChange(option.value)}
             className={cn(
               size === "sm" ? "px-3 py-1" : "px-3 py-1.5",
-              "transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+              "transition-colors focus-ring",
               option.disabled
                 ? "text-muted-foreground/50 cursor-not-allowed"
                 : selected

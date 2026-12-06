@@ -38,7 +38,7 @@ export function PixelMenu({ items, onOpenChange, children }: Props) {
 function MenuItems({ items }: { items: MenuItem[] }) {
   return items.map((item, i) => {
     if (item.label === "" && !item.action) {
-      return <ContextMenuPrimitive.Separator key={i} className="h-px bg-zinc-700 mx-2 my-1" />;
+      return <ContextMenuPrimitive.Separator key={i} className="h-px bg-divider mx-2 my-1" />;
     }
     if (item.children) {
       return (
