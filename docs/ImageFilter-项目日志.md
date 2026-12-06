@@ -598,3 +598,42 @@ JXL 头里 `xyb_encoded: true`，说明色度（X/Z）根本没被重建出来�
 - `cargo test --lib`：**206 passed / 0 failed / 4 ignored**（新增 `is_jxl_dng` 单测：
   JXL 判 true、普通 JPEG 压缩判 false、非 TIFF 不误判）。
 - `cargo check --lib`：仅既存 `copy_one` 未使用警告。
+
+---
+
+## 十八、2026-12-06 · v1.3.1 发布（§16/§17 修复落地 + 三处产物同步）
+
+### 18.1 这一版是什么
+
+把 §16（崩溃 / 坏缓存 / panic）与 §17（JXL DNG 探测）从工作区落成一次发行版，
+外加两项前端可见变化：网格键盘导航、缩略图「完整 / 填满」。
+
+### 18.2 版本与产物
+
+| 项 | 值 |
+|---|---|
+| 版本 | `1.3.1`（桌面 3 处 + `android/version.properties`，`versionCode` 6 → 7） |
+| tag | `v1.3.1` → `03107c1`（`master` 合并提交） |
+| 分支 | `master` 与 `feat/android-gallery-service` 内容一致（`git diff` 为空） |
+| 桌面产物 | CI（`build.yml`）出 Windows NSIS + MSI、macOS universal dmg |
+| Android | **不发**：CI 无签名密钥，debug 包不进 Release |
+| COS | `cos://elevenapp-update-1302736693/imagefilter/v1.3.1/`（港区桶，`dl.tensyn.online`） |
+| 官网 | `public/latest.json` 更新为 `v1.3.1`，第 4 位（apk）留空字符串 |
+
+### 18.3 决策与坑
+
+1. **`latest.json` 的 `assets` 长度必须等于 4**。`Download.tsx` 校验
+   `names.length !== ASSET_MATCHERS.length` 就整份丢弃并回退 GitHub API。
+   这版没有 APK，所以第 4 位写 `""`（渲染成 `undefined`，
+   Android 卡片走 `LOCAL_ANDROID` 兜底到 1.3.0 的包），**不能只写 3 个**。
+2. **`master` 与 feature 分支各有一条内容相同的许可证提交**
+   （`4b6ac04` / `b429dff`），合并时 `package.json` 必然冲突（版本号 vs 许可证）。
+   只有一个文件冲突，取 `1.3.1` 即可，其余 auto-merge 干净。
+3. **`cargo tauri build` 在本机跑通**（3m55s）：`ImageFilter_1.3.1_x64-setup.exe` /
+   `ImageFilter_1.3.1_x64_zh-CN.msi`。macOS dmg 只能等 CI。
+4. **coscli 在本机但不在 PATH**：`A:/vibecoding/ImageFilter-Website/.scratch/tools/coscli.exe`，
+   配置在 `~/.cos.yaml`（桶别名 `elevenapp-update`）。上传暂存目录沿用
+   `.scratch/cos-upload/imagefilter/<tag>/`，与 1.3.0 的做法一致。
+5. **官网本地副本在 `A:/vibecoding/ImageFilter-Website`**（不是 README 里假设的空目录
+   `A:/ImageFilter-Website`）。Cloudflare Pages 监听 `master`，push 即自动构建部署，
+   不需要手动触发工作流。
