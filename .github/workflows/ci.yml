@@ -1,0 +1,51 @@
+# 日常门禁: 每次 push / PR 自动检查, 不等发版才发现改坏了。
+# Windows 单线: 只跑 windows-latest, 与产品目标平台一致
+# (只读边车等测试依赖 Windows 文件语义, 在 Linux 上前提不成立)。
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+    tags-ignore: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Frontend build (type check + bundle)
+        run: npm run build
+
+      - name: i18n keys aligned
+        run: node scripts/check-i18n.mjs
+
+      # cargo test 需要前端 dist/ 已存在 (tauri 构建脚本引用), 所以排在 build 之后
+      - name: Rust tests (lib + server contract)
+        working-directory: src-tauri
+        run: cargo test --lib --test server_contract
