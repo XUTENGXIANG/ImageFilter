@@ -122,6 +122,7 @@ pub fn eject_drive(mount_point: String) -> Result<(), String> {
         // IOCTL_STORAGE_MEDIA_REMOVAL 必须传 PREVENT_MEDIA_REMOVAL{FALSE} 结构体,
         // 传空缓冲等于没调用(旧代码的问题, 交接文档 P1-3)。结构体只有一个 BOOLEAN。
         let prevent: u8 = 0;
+        let mut ret2: u32 = 0;
         let _ = unsafe {
             windows::Win32::System::IO::DeviceIoControl(
                 handle,
@@ -130,7 +131,7 @@ pub fn eject_drive(mount_point: String) -> Result<(), String> {
                 1,
                 None,
                 0,
-                Some(&mut ret),
+                Some(&mut ret2),
                 None,
             )
         };
