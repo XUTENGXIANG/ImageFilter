@@ -37,6 +37,11 @@ mdns-sd = "0.21"
 
 # Image / photo processing
 rawler = "0.7"
+# JPEG XL 解码(Lightroom HDR/全景合成 DNG 的 Compression=52546)。
+# 用 JPEG XL 项目官方纯 Rust 解码器 jxl-rs: BSD-3-Clause、无 C 依赖,
+# Windows 构建不需要 CMake/libjxl; jpegxl-rs 是 GPL 且要编 C++ 故不用。
+# 2026-11 试过的 jxl-oxide 解 DNG tile 得到常数灰度图(项目日志 §17), 不要换回。
+jxl = "0.6"
 kamadak-exif = "0.5"
 image = "0.25"
 zune-jpeg = "0.4"

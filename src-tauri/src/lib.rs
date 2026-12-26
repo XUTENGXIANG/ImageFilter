@@ -4,6 +4,7 @@ mod analyzer;
 mod db;
 mod exif_common;
 mod importer;
+mod jxl_dng;
 mod lightroom;
 mod mover;
 mod scanner;

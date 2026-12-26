@@ -361,16 +361,21 @@ pub async fn get_preview_image(file_path: String) -> Result<String, String> {
     let src_owned = src.to_path_buf();
     let cache_owned = cache_path.clone();
     let built = tokio::task::spawn_blocking(move || -> Result<(), String> {
-        let bytes =
-            extract_largest_preview_bytes(&src_owned).ok_or("No preview available")?;
-        let orientation = crate::exif_common::orientation(&src_owned);
-        if orientation.is_none() || orientation == Some(1) {
-            write_cache_atomic(&cache_owned, &bytes)
-        } else {
+        if let Some(bytes) = extract_largest_preview_bytes(&src_owned) {
+            let orientation = crate::exif_common::orientation(&src_owned);
+            if orientation.is_none() || orientation == Some(1) {
+                return write_cache_atomic(&cache_owned, &bytes);
+            }
             let img = image::load_from_memory(&bytes).map_err(|e| format!("Decode: {}", e))?;
             let oriented = apply_exif_orientation(&src_owned, img);
-            save_jpeg_atomic(&oriented, &cache_owned, 92)
+            return save_jpeg_atomic(&oriented, &cache_owned, 92);
         }
+        // 没有内嵌 JPEG: JPEG XL 压缩的 DNG(Lightroom HDR/全景合成)的
+        // 预览子图也是 JXL, 解出来当预览用。
+        let img = crate::jxl_dng::decode_jxl_dng_preview(&src_owned, 600)
+            .ok_or("No preview available")?;
+        let oriented = apply_exif_orientation(&src_owned, img);
+        save_jpeg_atomic(&oriented, &cache_owned, 92)
     })
     .await
     .map_err(|e| format!("Join: {}", e))?;
@@ -477,6 +482,15 @@ pub async fn get_full_image(file_path: String) -> Result<String, String> {
                 }) {
                     return Some(done);
                 }
+                // JPEG XL 压缩的 DNG(Lightroom HDR/全景合成): 前两条链必然
+                // 失败, 这里用纯 Rust 的 jxl 解码器解预览子图/主图。
+                if let Some(done) = time_dng_branch("jxl", || {
+                    let img = crate::jxl_dng::decode_jxl_dng_full(std::path::Path::new(&fp))?;
+                    save_full_res_image(img, std::path::Path::new(&fp), &cc).ok()?;
+                    Some(cc.to_string_lossy().to_string())
+                }) {
+                    return Some(done);
+                }
                 None
             })
             .await
@@ -528,11 +542,9 @@ pub async fn get_full_image(file_path: String) -> Result<String, String> {
         return match fallback {
             Ok(()) => Ok(cache_path.to_string_lossy().to_string()),
             Err(e) => {
-                // 四条链全空时, 如果这张 DNG 是 JPEG XL 压缩的, 说清楚原因。
-                // 这类文件目前**没有任何可用解码器**: rawler(dnglab) 明确拒绝,
-                // tinydng 只吃未压缩, WIC 本机也不认, 纯 Rust 的 jxl-oxide 虽能
-                // 解出 tile 却只得到常数灰度图(实测每个 tile 均值都是 0.7281,
-                // 三通道完全相同 —— 色度数据没被重建)。与其抛一个
+                // 所有链全空时, 如果这张 DNG 是 JPEG XL 压缩的, 说清楚原因。
+                // 现在已有 jxl_dng 分支解这类文件, 走到这里说明解码也失败了
+                // (如行/列交织存法、超大像素)。与其抛一个
                 // "RAW: Failed to decode image, possibly corrupt image" 让用户怀疑
                 // 文件坏了, 不如直说格式不支持。
                 if is_jxl_dng(&src_path) {
@@ -865,10 +877,20 @@ fn decode_jpeg_fast(path: &std::path::Path) -> Result<image::DynamicImage, Strin
 /// 后者的候选里大半是照片数据里偶然出现的 `FF D8 FF`，一个坏 RAW 会因此解 64 次、
 /// 单张缩略图卡住几十秒，而它就在批量缩略图的热路径上。
 fn extract_raw_preview(path: &std::path::Path) -> Result<image::DynamicImage, String> {
-    if let Some((_, _, bytes)) = extract_largest_preview_full(path) {
-        if let Ok(img) = image::load_from_memory(&bytes) {
+    if let Some((w, h, bytes)) = extract_largest_preview_full(path) {
+        // 内嵌 JPEG 够大就直接用; 只有 256px 小图时(JXL DNG 就是这样)
+        // 继续往下试 JXL 预览子图, 网格里能清晰不少。
+        if w.max(h) >= 600 {
+            if let Ok(img) = image::load_from_memory(&bytes) {
+                return Ok(img);
+            }
+        } else if let Some(img) = crate::jxl_dng::decode_jxl_dng_preview(path, 512) {
+            return Ok(img);
+        } else if let Ok(img) = image::load_from_memory(&bytes) {
             return Ok(img);
         }
+    } else if let Some(img) = crate::jxl_dng::decode_jxl_dng_preview(path, 512) {
+        return Ok(img);
     }
     decode_raw_slow(path)
 }
