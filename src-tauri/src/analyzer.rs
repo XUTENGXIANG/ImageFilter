@@ -290,10 +290,13 @@ pub async fn find_duplicates(
     // 一张图只解码一次: 同一个 DynamicImage 既算感知哈希, 也算清晰度/曝光
     // (旧实现先用 imgfprint 解一次字节、再 load_analysis_image 解一次, 白跑一遍全量解码)
     struct Entry {
+        /// 在 file_paths 中的原始下标。解码失败的照片会被 filter_map 丢掉,
+        /// 若直接用 entries 下标回填 results, 失败点之后所有重复标记都会错位到别的照片上。
+        orig_index: usize,
         hash: image_hasher::ImageHash,
         sharpness: f64,
-        size: u64,
-        exposure_ok: bool,
+        overexposed: bool,
+        underexposed: bool,
     }
 
     let hasher = image_hasher::HasherConfig::new()
@@ -304,63 +307,27 @@ pub async fn find_duplicates(
     let entries: Vec<Entry> = pool.install(|| {
         file_paths
             .par_iter()
-            .filter_map(|path_str| {
+            .enumerate()
+            .filter_map(|(orig_index, path_str)| {
                 let path = Path::new(path_str);
-                let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
                 // RAW 走内嵌 JPEG 预览(image::open 不支持 RAW, 直接解码会静默失败)
                 let img = crate::scanner::images::load_analysis_image(path)?;
                 let hash = hasher.hash_image(&img);
                 let m = metrics_of(&img);
                 Some(Entry {
+                    orig_index,
                     hash,
                     sharpness: m.sharpness,
-                    exposure_ok: !m.overexposed && !m.underexposed,
-                    size,
+                    overexposed: m.overexposed,
+                    underexposed: m.underexposed,
                 })
             })
             .collect()
     });
 
-    // 按文件大小分桶(±16KB 容差), 只比较同桶/相邻桶 → 数千张时从 O(n²) 降为近线性
-    const BUCKET: u64 = 16384;
-    let mut buckets: std::collections::BTreeMap<u64, Vec<usize>> = Default::default();
-    for (i, e) in entries.iter().enumerate() {
-        buckets.entry(e.size / BUCKET).or_default().push(i);
-    }
-    let mut compare_set: Vec<Vec<usize>> = vec![Vec::new(); entries.len()];
-    for (&k, v) in &buckets {
-        let mut cands: Vec<usize> = Vec::new();
-        for kk in [k.saturating_sub(1), k, k + 1] {
-            if let Some(x) = buckets.get(&kk) {
-                cands.extend(x.iter().copied());
-            }
-        }
-        cands.sort_unstable();
-        cands.dedup();
-        for &i in v {
-            compare_set[i] = cands.iter().copied().filter(|&j| j > i).collect();
-        }
-    }
-
-    // 组内两两比较: 感知哈希 Hamming 距离 ≤ DUPLICATE_MAX_DISTANCE 视为同组（连拍/重复）
-    let mut groups: Vec<Vec<usize>> = Vec::new();
-    let mut assigned = vec![false; entries.len()];
-
-    for i in 0..entries.len() {
-        if assigned[i] { continue; }
-        let mut group = vec![i];
-        for &j in &compare_set[i] {
-            if assigned[j] { continue; }
-            if entries[i].hash.dist(&entries[j].hash) <= DUPLICATE_MAX_DISTANCE {
-                group.push(j);
-                assigned[j] = true;
-            }
-        }
-        if group.len() > 1 {
-            assigned[i] = true;
-            groups.push(group);
-        }
-    }
+    let hashes: Vec<image_hasher::ImageHash> =
+        entries.iter().map(|e| e.hash.clone()).collect();
+    let groups = group_duplicates(&hashes, DUPLICATE_MAX_DISTANCE);
 
     // Build results: mark best in each group
     let mut results: Vec<AnalysisResult> = file_paths
@@ -383,20 +350,88 @@ pub async fn find_duplicates(
         let best_idx = group
             .iter()
             .max_by(|&&a, &&b| {
-                let ka = (entries[a].exposure_ok, entries[a].sharpness);
-                let kb = (entries[b].exposure_ok, entries[b].sharpness);
+                let ka = (!entries[a].overexposed && !entries[a].underexposed, entries[a].sharpness);
+                let kb = (!entries[b].overexposed && !entries[b].underexposed, entries[b].sharpness);
                 ka.partial_cmp(&kb).unwrap_or(std::cmp::Ordering::Equal)
             })
             .copied()
             .unwrap_or(group[0]);
 
         for &idx in group {
-            results[idx].duplicate_group = Some(gi);
-            results[idx].is_best_in_group = idx == best_idx;
+            // 回填真实指标: 前端把本结果 spread 覆盖第一步(模糊/曝光)的结果,
+            // 若这里留 0/false, 组内照片的模糊/过曝/欠曝标记会被抹掉。
+            let r = &mut results[entries[idx].orig_index];
+            r.blur_score = entries[idx].sharpness;
+            r.is_blurry = entries[idx].sharpness < BLUR_THRESHOLD;
+            r.is_overexposed = entries[idx].overexposed;
+            r.is_underexposed = entries[idx].underexposed;
+            r.duplicate_group = Some(gi);
+            r.is_best_in_group = idx == best_idx;
         }
     }
 
     Ok(results)
+}
+
+/// 把感知哈希距离 ≤ `max_dist` 的照片归组(并查集, 传递闭包:
+/// A~B、B~C 时即使 A 与 C 距离超阈值也同组 —— 连拍序列的相邻帧正是这种形态)。
+///
+/// 候选对生成用分带索引代替旧的"文件大小分桶": 旧法只比较大小相差 ±16KB 的文件,
+/// 同一张照片不同压缩质量(实测 q90=341KB vs q40=75KB)、或连拍中大小差异大的帧
+/// 永远不会被比较, 静默漏组。分带法: 把 32 字节哈希切成 `max_dist + 1` 带,
+/// 距离 ≤ max_dist 的两哈希至多有 max_dist 个带不同, 必有至少一带完全相同
+/// (鸽笼原理), 故只比较"某带相同"的对不会漏掉任何应归组的对, 且与文件大小无关。
+fn group_duplicates(
+    hashes: &[image_hasher::ImageHash],
+    max_dist: u32,
+) -> Vec<Vec<usize>> {
+    let n = hashes.len();
+    let mut parent: Vec<usize> = (0..n).collect();
+    fn find(parent: &mut [usize], mut x: usize) -> usize {
+        while parent[x] != x {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        x
+    }
+
+    // 分带: 带数 = max_dist + 1(阈值 5 → 6 带), 字节均分
+    let bands = (max_dist as usize + 1).max(1);
+    let hash_len = hashes.first().map(|h| h.as_bytes().len()).unwrap_or(0);
+    let mut buckets: std::collections::HashMap<(usize, Vec<u8>), Vec<usize>> = Default::default();
+    for (i, h) in hashes.iter().enumerate() {
+        let bytes = h.as_bytes();
+        for b in 0..bands {
+            let start = b * hash_len / bands;
+            let end = (b + 1) * hash_len / bands;
+            buckets.entry((b, bytes[start..end].to_vec())).or_default().push(i);
+        }
+    }
+
+    let mut seen: std::collections::HashSet<(usize, usize)> = Default::default();
+    for members in buckets.values() {
+        for a in 0..members.len() {
+            for b in (a + 1)..members.len() {
+                let (i, j) = (members[a].min(members[b]), members[a].max(members[b]));
+                if !seen.insert((i, j)) {
+                    continue;
+                }
+                if hashes[i].dist(&hashes[j]) <= max_dist {
+                    let (ri, rj) = (find(&mut parent, i), find(&mut parent, j));
+                    if ri != rj {
+                        parent[ri] = rj;
+                    }
+                }
+            }
+        }
+    }
+
+    let mut by_root: std::collections::BTreeMap<usize, Vec<usize>> = Default::default();
+    for i in 0..n {
+        let r = find(&mut parent, i);
+        by_root.entry(r).or_default().push(i);
+    }
+    by_root.into_values().filter(|g| g.len() > 1).collect()
 }
 
 #[cfg(test)]
@@ -801,5 +836,285 @@ mod tests {
             }
         }
         assert_eq!(exposure_check_luma(&mostly_normal), (false, false));
+    }
+
+    /// 分组必须传递闭包: A~B、B~C、A≁C 时三者同组(连拍相邻帧形态)。
+    /// 旧贪心星形分组只和组内第一张比, C 会被漏掉。
+    #[test]
+    fn duplicate_grouping_is_transitive() {
+        // 构造 32 字节哈希: A 全 0; B 与 A 差 5 位; C 与 B 差 5 位、与 A 差 10 位
+        let mk = |bits: &[usize]| {
+            let mut bytes = [0u8; 32];
+            for &bit in bits {
+                bytes[bit / 8] |= 1 << (bit % 8);
+            }
+            image_hasher::ImageHash::from_bytes(&bytes).unwrap()
+        };
+        let a = mk(&[]);
+        let b = mk(&[0, 40, 80, 120, 160]);
+        let c = mk(&[0, 40, 80, 120, 160, 8, 48, 88, 128, 168]);
+        let far = mk(&(0..32).map(|i| i * 8).collect::<Vec<_>>());
+        assert_eq!(a.dist(&b), 5);
+        assert_eq!(b.dist(&c), 5);
+        assert_eq!(a.dist(&c), 10);
+
+        let groups = group_duplicates(&[a, b, c, far], DUPLICATE_MAX_DISTANCE);
+        assert_eq!(groups.len(), 1, "应只有一组: {:?}", groups);
+        assert_eq!(groups[0], vec![0, 1, 2]);
+    }
+
+    /// 分带索引不漏对: 两哈希的 5 个差异位分散在 5 个不同带时,
+    /// 仍有 1 带相同 → 必须被生成为候选对并归组(与文件大小无关)。
+    #[test]
+    fn duplicate_grouping_finds_pairs_across_bands() {
+        let mk = |bits: &[usize]| {
+            let mut bytes = [0u8; 32];
+            for &bit in bits {
+                bytes[bit / 8] |= 1 << (bit % 8);
+            }
+            image_hasher::ImageHash::from_bytes(&bytes).unwrap()
+        };
+        // 带边界(字节): [0,5) [5,10) [10,16) [16,21) [21,26) [26,32)
+        // 差异位落在前 5 带各 1 位, 第 6 带相同
+        let a = mk(&[]);
+        let b = mk(&[0, 48, 88, 136, 176]);
+        assert_eq!(a.dist(&b), 5);
+        let groups = group_duplicates(&[a, b], DUPLICATE_MAX_DISTANCE);
+        assert_eq!(groups, vec![vec![0, 1]]);
+    }
+
+    /// 已知盲区(特征化测试, 数据见 docs/检测阈值复核.md):
+    /// 分析尺度上噪声 std≥2 时, 纯噪声的拉普拉斯方差(≈20σ²)就超过模糊阈值,
+    /// 即高 ISO 模糊照片会被判为清晰。若将来改指标修掉此盲区, 本测试应随之更新。
+    #[test]
+    fn noise_alone_can_exceed_blur_threshold() {
+        let flat = image::DynamicImage::ImageLuma8(image::GrayImage::from_pixel(
+            BLUR_ANALYSIS_EDGE,
+            BLUR_ANALYSIS_EDGE,
+            image::Luma([128]),
+        ));
+        let noisy = add_noise(&flat, 3.0, 7);
+        assert!(
+            sharpness_of(&noisy) > BLUR_THRESHOLD,
+            "噪声盲区特征变化: score={}",
+            sharpness_of(&noisy)
+        );
+    }
+
+    /// 已知盲区: 清晰度 ∝ 对比度², 低对比锐图(雾天/雪景/粉彩)会被判为模糊。
+    #[test]
+    fn low_contrast_sharp_image_falls_below_blur_threshold() {
+        let low = texture_scene(BLUR_ANALYSIS_EDGE, 42, 0.12);
+        assert!(sharpness_of(&low) < BLUR_THRESHOLD);
+        let normal = texture_scene(BLUR_ANALYSIS_EDGE, 42, 0.5);
+        assert!(sharpness_of(&normal) > BLUR_THRESHOLD);
+    }
+
+    // ===== 合成图阈值复核(2026-12-26) =====
+    // 没有真实照片库时, 用程序生成的图系统性扫参数, 看指标曲线与阈值位置。
+    // 结论与数据摘要见 docs/检测阈值复核.md。运行:
+    //   cargo test --lib synthetic_threshold_review -- --ignored --nocapture
+
+    /// 确定性伪随机(LCG), 保证实验可复现
+    struct Rng(u64);
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            self.0 >> 33
+        }
+        fn f64(&mut self) -> f64 {
+            self.next() as f64 / (1u64 << 31) as f64
+        }
+        /// Box-Muller 高斯噪声
+        fn gauss(&mut self) -> f64 {
+            let u1 = self.f64().max(1e-9);
+            let u2 = self.f64();
+            (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos()
+        }
+    }
+
+    /// 多尺度值噪声纹理: 模拟有细节的真实场景(树叶/建筑/织物)
+    fn texture_scene(size: u32, seed: u64, contrast: f64) -> image::DynamicImage {
+        let mut rng = Rng(seed);
+        // 各倍频程的随机网格, 双线性插值后叠加
+        // 最高倍频程到像素级(1024 格): 真实照片在 1024 长边下有大量像素级细节,
+        // 只到 256 格的合成图清晰度只有个位数, 与真实照片(122~400+)不在一个量级
+        let octaves: Vec<(u32, f64, Vec<f64>)> = [(4u32, 0.32f64), (16, 0.24), (64, 0.18), (256, 0.14), (1024, 0.12)]
+            .iter()
+            .map(|&(cells, amp)| {
+                let grid: Vec<f64> = (0..(cells + 1) * (cells + 1)).map(|_| rng.f64()).collect();
+                (cells, amp, grid)
+            })
+            .collect();
+        let mut g = image::GrayImage::new(size, size);
+        for (x, y, p) in g.enumerate_pixels_mut() {
+            let mut v = 0.0;
+            for (cells, amp, grid) in &octaves {
+                let fx = x as f64 / size as f64 * *cells as f64;
+                let fy = y as f64 / size as f64 * *cells as f64;
+                let (x0, y0) = (fx as u32, fy as u32);
+                let (tx, ty) = (fx - x0 as f64, fy - y0 as f64);
+                let idx = |cx: u32, cy: u32| grid[(cy * (cells + 1) + cx) as usize];
+                let top = idx(x0, y0) * (1.0 - tx) + idx(x0 + 1, y0) * tx;
+                let bot = idx(x0, y0 + 1) * (1.0 - tx) + idx(x0 + 1, y0 + 1) * tx;
+                v += amp * (top * (1.0 - ty) + bot * ty);
+            }
+            // v 约在 0..1, 映射到以 128 为中心、contrast 缩放的灰度
+            let gray = 128.0 + (v - 0.5) * 2.0 * 110.0 * contrast;
+            *p = image::Luma([gray.clamp(0.0, 255.0) as u8]);
+        }
+        image::DynamicImage::ImageLuma8(g)
+    }
+
+    /// 低纹理场景: 平滑渐变 + 几个柔和色块(模拟雾天/雪地/极简构图)
+    fn smooth_scene(size: u32) -> image::DynamicImage {
+        let mut g = image::GrayImage::new(size, size);
+        for (x, y, p) in g.enumerate_pixels_mut() {
+            let dx = (x as f64 - size as f64 * 0.35) / (size as f64 * 0.22);
+            let dy = (y as f64 - size as f64 * 0.45) / (size as f64 * 0.22);
+            let blob = 60.0 * (-(dx * dx + dy * dy)).exp();
+            let v = 90.0 + 50.0 * (y as f64 / size as f64) + blob;
+            *p = image::Luma([v.clamp(0.0, 255.0) as u8]);
+        }
+        image::DynamicImage::ImageLuma8(g)
+    }
+
+    fn add_noise(img: &image::DynamicImage, std_dev: f64, seed: u64) -> image::DynamicImage {
+        let mut rng = Rng(seed);
+        let mut g = img.to_luma8();
+        for p in g.pixels_mut() {
+            let v = p[0] as f64 + rng.gauss() * std_dev;
+            p[0] = v.clamp(0.0, 255.0) as u8;
+        }
+        image::DynamicImage::ImageLuma8(g)
+    }
+
+    #[test]
+    #[ignore = "合成图阈值复核 — 打印指标曲线, 见 docs/检测阈值复核.md"]
+    fn synthetic_threshold_review() {
+        let edge = BLUR_ANALYSIS_EDGE;
+        println!("\n=== 1) 清晰度 vs 模糊程度(阈值 {}) ===", BLUR_THRESHOLD);
+        let scenes: Vec<(&str, image::DynamicImage)> = vec![
+            ("纹理丰富", texture_scene(edge, 42, 1.0)),
+            ("纹理中对比0.5", texture_scene(edge, 42, 0.5)),
+            ("纹理低对比0.25", texture_scene(edge, 42, 0.25)),
+            ("纹理极低对比0.12", texture_scene(edge, 42, 0.12)),
+            ("低纹理平滑", smooth_scene(edge)),
+        ];
+        print!("{:<16}", "场景\\sigma");
+        for s in [0.0f32, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 9.0] {
+            print!("{:>10}", s);
+        }
+        println!();
+        for (name, img) in &scenes {
+            print!("{:<16}", name);
+            for s in [0.0f32, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 9.0] {
+                let score = if s == 0.0 { sharpness_of(img) } else { sharpness_of(&img.blur(s)) };
+                print!("{:>10.1}", score);
+            }
+            println!();
+        }
+
+        println!("\n=== 2) 噪声(模拟高 ISO)对清晰度的影响 ===");
+        let tex = texture_scene(edge, 42, 1.0);
+        for (label, base) in [("锐图", tex.clone()), ("sigma3模糊", tex.blur(3.0)), ("sigma6模糊", tex.blur(6.0))] {
+            print!("{:<12}", label);
+            for std_dev in [0.0f64, 1.0, 2.0, 3.0, 5.0, 8.0, 12.0] {
+                let img = if std_dev == 0.0 { base.clone() } else { add_noise(&base, std_dev, 7) };
+                print!(" std={:<4} {:>8.1}", std_dev, sharpness_of(&img));
+            }
+            println!();
+        }
+        // 纯噪声/纯平坦+噪声: 分块最大值会不会被噪声块顶过阈值
+        let flat = image::DynamicImage::ImageLuma8(image::GrayImage::from_pixel(edge, edge, image::Luma([128])));
+        print!("{:<12}", "纯平坦");
+        for std_dev in [1.0f64, 2.0, 3.0, 5.0] {
+            print!(" std={:<4} {:>8.1}", std_dev, sharpness_of(&add_noise(&flat, std_dev, 7)));
+        }
+        println!();
+        // 源图更大时归一化缩小会平均掉噪声: 4096 源 + 噪声 → 缩到 1024
+        let big = texture_scene(4096, 42, 1.0);
+        for (label, base) in [("4096锐图", big.clone()), ("4096 sigma12模糊", big.blur(12.0))] {
+            print!("{:<16}", label);
+            for std_dev in [0.0f64, 5.0, 10.0, 20.0] {
+                let img = if std_dev == 0.0 { base.clone() } else { add_noise(&base, std_dev, 7) };
+                print!(" std={:<4} {:>8.1}", std_dev, sharpness_of(&img));
+            }
+            println!();
+        }
+
+        println!("\n=== 3) 曝光阈值边界(>250 占>15% 过曝; <5 占>30% 欠曝) ===");
+        for pct in [5u32, 10, 14, 15, 16, 20, 30] {
+            let mut g = image::GrayImage::from_pixel(1000, 1000, image::Luma([128]));
+            let n = (pct as usize) * 10_000;
+            for (i, p) in g.pixels_mut().enumerate() {
+                if i < n { p[0] = 255; }
+            }
+            println!("  高光255占{:>2}% -> over={}", pct, exposure_check_luma(&g).0);
+        }
+        for pct in [10u32, 20, 29, 30, 31, 40] {
+            let mut g = image::GrayImage::from_pixel(1000, 1000, image::Luma([128]));
+            let n = (pct as usize) * 10_000;
+            for (i, p) in g.pixels_mut().enumerate() {
+                if i < n { p[0] = 0; }
+            }
+            println!("  死黑0占{:>2}% -> under={}", pct, exposure_check_luma(&g).1);
+        }
+        // 亮但未裁切(雪地/白墙 245) 与 暗但有细节(夜景均值30) 不应误报
+        let snow = image::GrayImage::from_pixel(512, 512, image::Luma([245]));
+        println!("  全图245(雪地未裁切) -> {:?}", exposure_check_luma(&snow));
+        let night = texture_scene(512, 9, 0.3).to_luma8();
+        let mut night = night;
+        for p in night.pixels_mut() { p[0] = (p[0] as f64 * 0.18) as u8; }
+        println!("  夜景压暗x0.18 -> {:?}", exposure_check_luma(&night));
+
+        println!("\n=== 4) 重复哈希距离 vs 变换(阈值 <={}) ===", DUPLICATE_MAX_DISTANCE);
+        let hasher = image_hasher::HasherConfig::new()
+            .hash_alg(image_hasher::HashAlg::DoubleGradient)
+            .hash_size(16, 16)
+            .to_hasher();
+        let base = texture_scene(edge, 123, 1.0);
+        let h_base = hasher.hash_image(&base);
+        let dist = |img: &image::DynamicImage| h_base.dist(&hasher.hash_image(img));
+        println!("  相同图 {}", dist(&base.clone()));
+        for q in [90u8, 70, 40] {
+            let mut bytes: Vec<u8> = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, q)
+                .encode_image(&base.to_luma8()).unwrap();
+            let img = image::load_from_memory(&bytes).unwrap();
+            println!("  JPEG重压q{} {} ({}KB)", q, dist(&img), bytes.len() / 1024);
+        }
+        for shift in [2u32, 4, 8, 16, 32] {
+            let mut g = image::GrayImage::new(edge, edge);
+            let src = base.to_luma8();
+            for (x, y, p) in g.enumerate_pixels_mut() {
+                let sx = (x + shift).min(edge - 1);
+                *p = *src.get_pixel(sx, y);
+            }
+            println!("  平移{}px {}", shift, dist(&image::DynamicImage::ImageLuma8(g)));
+        }
+        for crop_pct in [2u32, 5, 10, 20] {
+            let m = edge * crop_pct / 100;
+            let cropped = base.crop_imm(m, m, edge - 2 * m, edge - 2 * m)
+                .resize(edge, edge, image::imageops::FilterType::Triangle);
+            println!("  裁切{}%后放大 {}", crop_pct, dist(&cropped));
+        }
+        for delta in [10i32, 25, -25] {
+            let mut g = base.to_luma8();
+            for p in g.pixels_mut() { p[0] = (p[0] as i32 + delta).clamp(0, 255) as u8; }
+            println!("  亮度{:+} {}", delta, dist(&image::DynamicImage::ImageLuma8(g)));
+        }
+        for sigma in [1.0f32, 2.0, 4.0] {
+            println!("  模糊sigma{} {}", sigma, dist(&base.blur(sigma)));
+        }
+        for std_dev in [3.0f64, 8.0] {
+            println!("  噪声std{} {}", std_dev, dist(&add_noise(&base, std_dev, 7)));
+        }
+        let half = base.resize(512, 512, image::imageops::FilterType::Triangle);
+        println!("  缩小到512 {}", dist(&half));
+        for seed in [999u64, 555, 777] {
+            println!("  不同场景seed{} {}", seed, dist(&texture_scene(edge, seed, 1.0)));
+        }
+        println!("  平滑场景 vs 纹理 {}", dist(&smooth_scene(edge)));
     }
 }
