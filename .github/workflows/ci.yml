@@ -42,8 +42,14 @@ jobs:
       - name: Frontend build (type check + bundle)
         run: npm run build
 
+      - name: Frontend tests
+        run: npm test
+
       - name: i18n keys aligned
         run: node scripts/check-i18n.mjs
+
+      - name: Version consistent in 4 places
+        run: node scripts/check-version.mjs
 
       # cargo test 需要前端 dist/ 已存在 (tauri 构建脚本引用), 所以排在 build 之后
       - name: Rust tests (lib + server contract)
