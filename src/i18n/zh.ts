@@ -136,6 +136,7 @@ export default {
     eject: "弹出设备",
     ejectOk: "已弹出 {dir}",
     ejectFail: "弹出失败",
+    ejectBusy: "正在导入，不能弹出设备",
     fixedDisk: "固定磁盘不可弹出",
     refreshList: "刷新设备列表",
     noDevices: "未检测到设备",

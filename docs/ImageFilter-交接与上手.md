@@ -219,7 +219,7 @@ asset 协议 scope **收紧为空**（`tauri.conf.json`），启动只放行缓�
 |---|---|---|---|
 | 1 | **EXIF 读取对大文件是"全量进内存"** | **仍开** | `exif_common::open_exif` 仍是 `BufReader` + `read_from_container`，无文件头截断、无按路径缓存；`importer.rs:180/191` 模板变量仍两次 `first_text_field` 各读一遍。建议不变：只读文件头，或按路径缓存一次结果、导入时复用 |
 | 2 | **前端零测试** | **仍开** | `package.json` 无 test 脚本、无 vitest/jest 依赖，`src/` 下无 `*.test.*` / `*.spec.*`。建议不变：先测纯函数（`mergeChildren/applyCounts/updateHasSubdirs`），再考虑给 viewer 加 vitest |
-| 3 | **`IOCTL_STORAGE_MEDIA_REMOVAL` 未真正生效** | **仍开** | `drives.rs::eject_drive` 中 `0x002D_4804` 仍传 `None/0` 且返回值被 `let _ =` 丢弃。建议不变：按 MSDN 传 `PREVENT_MEDIA_REMOVAL{false}` 结构体；或把注释改成"尽力而为的弹出序列" |
+| 3 | **`IOCTL_STORAGE_MEDIA_REMOVAL` 未真正生效** | **已修（待真机验证）** | 2026-12-27：`eject_drive` 已按 MSDN 传 `PREVENT_MEDIA_REMOVAL{FALSE}` 结构体，另加锁卷重试、失败解锁、`FILE_SHARE_DELETE`、导入中禁止弹出；同时插卡改事件驱动（`RegisterDeviceNotification` → `drives-changed`），轮询降为 30 秒兜底 |
 | 4 | **macOS 整条链未验证** | **范围外** | 2026-12-26 起 Windows 单线开发，macOS 不再测试、不再新增内容；此项关闭追踪，历史记录保留 |
 
 ### P2 — 质量与一致性

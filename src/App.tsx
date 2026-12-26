@@ -387,8 +387,16 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
 
   useEffect(() => {
     detectDrives();
-    const timer = setInterval(detectDrives, 5000);
-    return () => clearInterval(timer);
+    // 插卡即时响应: 后端 Windows 设备事件 drives-changed 触发刷新;
+    // 30 秒轮询只作兜底(非 Windows / 事件丢失时)。
+    const timer = setInterval(detectDrives, 30000);
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+    import("@tauri-apps/api/event")
+      .then(({ listen }) => listen("drives-changed", () => { void detectDrives(); }))
+      .then((fn) => { if (cancelled) fn(); else unlisten = fn; })
+      .catch(() => { /* 浏览器探针环境无 Tauri, 忽略 */ });
+    return () => { cancelled = true; clearInterval(timer); unlisten?.(); };
   }, [detectDrives]);
 
   // Keyboard shortcuts: J=rate3, X=rate0, 1-5=star (查看器打开时不处理, 交给viewer)
@@ -831,6 +839,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
             <PixelMenu key={d.mountPoint} items={[
               { label: t("devices.open"), action: () => browseDrive(d.mountPoint) },
               d.driveType === "removable" ? { label: t("devices.eject"), action: () => {
+                if (importing) { showToast(t("devices.ejectBusy"), 3000, "error"); return; }
                 invoke("eject_drive", { mountPoint: d.mountPoint })
                   .then(() => {
                     showToast(t("devices.ejectOk", { dir: d.mountPoint }), 1500, "success");

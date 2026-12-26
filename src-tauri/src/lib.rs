@@ -494,6 +494,15 @@ pub fn run() {
                 );
             let start_service_now = server::wants_start(&server_state);
             app_handle.manage(server_state.clone());
+
+            // 插卡即时响应: Windows 设备插拔事件 → 前端刷新设备列表(轮询降为兜底)
+            {
+                let handle = app_handle.clone();
+                scanner::drives::start_device_watcher(std::sync::Arc::new(move || {
+                    use tauri::Emitter as _;
+                    let _ = handle.emit("drives-changed", ());
+                }));
+            }
             if start_service_now {
                 let dir = app_data_dir.clone();
                 tauri::async_runtime::spawn(async move {

@@ -77,7 +77,8 @@ pub fn eject_drive(mount_point: String) -> Result<(), String> {
                 PCWSTR::from_raw(wide.as_ptr()),
                 (windows::Win32::Foundation::GENERIC_READ | windows::Win32::Foundation::GENERIC_WRITE).0,
                 windows::Win32::Storage::FileSystem::FILE_SHARE_READ
-                    | windows::Win32::Storage::FileSystem::FILE_SHARE_WRITE,
+                    | windows::Win32::Storage::FileSystem::FILE_SHARE_WRITE
+                    | windows::Win32::Storage::FileSystem::FILE_SHARE_DELETE,
                 None,
                 windows::Win32::Storage::FileSystem::OPEN_EXISTING,
                 windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL,
@@ -106,9 +107,33 @@ pub fn eject_drive(mount_point: String) -> Result<(), String> {
             .is_ok()
         };
 
-        if !ioctl(0x0009_0018) { unsafe { let _ = windows::Win32::Foundation::CloseHandle(handle); } return Err("锁卷失败（设备被占用?）".into()); }
-        if !ioctl(0x0009_0020) { unsafe { let _ = windows::Win32::Foundation::CloseHandle(handle); } return Err("卸载卷失败".into()); }
-        let _ = ioctl(0x002D_4804);
+        // FSCTL_LOCK_VOLUME: 有文件打开时第一次可能失败, MSDN 建议短暂重试
+        let mut locked = false;
+        for _ in 0..10 {
+            if ioctl(0x0009_0018) { locked = true; break; }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        if !locked { unsafe { let _ = windows::Win32::Foundation::CloseHandle(handle); } return Err("锁卷失败（设备被占用?请关闭正在访问该卡的程序）".into()); }
+        if !ioctl(0x0009_0020) {
+            let _ = ioctl(0x0009_001C); // FSCTL_UNLOCK_VOLUME: 失败路径别把卷锁死
+            unsafe { let _ = windows::Win32::Foundation::CloseHandle(handle); }
+            return Err("卸载卷失败".into());
+        }
+        // IOCTL_STORAGE_MEDIA_REMOVAL 必须传 PREVENT_MEDIA_REMOVAL{FALSE} 结构体,
+        // 传空缓冲等于没调用(旧代码的问题, 交接文档 P1-3)。结构体只有一个 BOOLEAN。
+        let prevent: u8 = 0;
+        let _ = unsafe {
+            windows::Win32::System::IO::DeviceIoControl(
+                handle,
+                0x002D_4804,
+                Some(&prevent as *const u8 as *const core::ffi::c_void),
+                1,
+                None,
+                0,
+                Some(&mut ret),
+                None,
+            )
+        };
         let ejected = ioctl(0x002D_4808);
 
         unsafe { let _ = windows::Win32::Foundation::CloseHandle(handle); };
@@ -223,4 +248,135 @@ fn detect_drives_macos() -> Vec<DriveInfo> {
         }
     }
     drives
+}
+
+/// 插卡即时响应: Windows 上监听设备插拔事件, 变化时回调 notify(前端据此刷新设备列表)。
+/// 非 Windows 为空操作, 前端保留低频轮询兜底。notify 只做"发事件", 不阻塞。
+pub fn start_device_watcher(notify: std::sync::Arc<dyn Fn() + Send + Sync>) {
+    #[cfg(target_os = "windows")]
+    win_watch::start(notify);
+    #[cfg(not(target_os = "windows"))]
+    let _ = notify;
+}
+
+#[cfg(target_os = "windows")]
+mod win_watch {
+    use std::sync::{Arc, OnceLock};
+
+    static NOTIFY: OnceLock<Arc<dyn Fn() + Send + Sync>> = OnceLock::new();
+
+    const WM_DEVICECHANGE: u32 = 0x0219;
+    const DBT_DEVICEARRIVAL: usize = 0x8000;
+    const DBT_DEVICEREMOVECOMPLETE: usize = 0x8004;
+
+    #[repr(C)]
+    struct Guid { d1: u32, d2: u16, d3: u16, d4: [u8; 8] }
+    // GUID_DEVINTERFACE_VOLUME {53f5630d-b6bf-11d0-94f2-00a0c91efb8b}
+    const GUID_DEVINTERFACE_VOLUME: Guid = Guid {
+        d1: 0x53f5630d, d2: 0xb6bf, d3: 0x11d0,
+        d4: [0x94, 0xf2, 0x00, 0xa0, 0xc9, 0x1e, 0xfb, 0x8b],
+    };
+
+    #[repr(C)]
+    struct DevBroadcastDeviceInterfaceW {
+        size: u32,
+        device_type: u32,
+        reserved: u32,
+        class_guid: Guid,
+        name: [u16; 1],
+    }
+
+    #[repr(C)]
+    struct WndClassW {
+        style: u32,
+        wnd_proc: Option<unsafe extern "system" fn(isize, u32, usize, isize) -> isize>,
+        cls_extra: i32,
+        wnd_extra: i32,
+        instance: isize,
+        icon: isize,
+        cursor: isize,
+        background: isize,
+        menu_name: *const u16,
+        class_name: *const u16,
+    }
+
+    #[repr(C)]
+    struct Msg {
+        hwnd: isize,
+        message: u32,
+        w_param: usize,
+        l_param: isize,
+        time: u32,
+        pt_x: i32,
+        pt_y: i32,
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn RegisterClassW(cls: *const WndClassW) -> u16;
+        fn CreateWindowExW(ex_style: u32, class: *const u16, name: *const u16, style: u32,
+            x: i32, y: i32, w: i32, h: i32, parent: isize, menu: isize,
+            instance: isize, param: *mut core::ffi::c_void) -> isize;
+        fn DefWindowProcW(hwnd: isize, msg: u32, w: usize, l: isize) -> isize;
+        fn GetMessageW(msg: *mut Msg, hwnd: isize, min: u32, max: u32) -> i32;
+        fn TranslateMessage(msg: *const Msg) -> i32;
+        fn DispatchMessageW(msg: *const Msg) -> isize;
+        fn RegisterDeviceNotificationW(hwnd: isize, filter: *mut core::ffi::c_void, flags: u32) -> isize;
+    }
+
+    unsafe extern "system" fn wnd_proc(hwnd: isize, msg: u32, w: usize, l: isize) -> isize {
+        if msg == WM_DEVICECHANGE && (w == DBT_DEVICEARRIVAL || w == DBT_DEVICEREMOVECOMPLETE) {
+            if let Some(notify) = NOTIFY.get() {
+                notify();
+            }
+            return 1;
+        }
+        DefWindowProcW(hwnd, msg, w, l)
+    }
+
+    pub fn start(notify: Arc<dyn Fn() + Send + Sync>) {
+        if NOTIFY.set(notify).is_err() {
+            return; // 只启动一次
+        }
+        std::thread::spawn(|| unsafe {
+            let class_name: Vec<u16> = "ImageFilterDeviceWatch\0".encode_utf16().collect();
+            let cls = WndClassW {
+                style: 0,
+                wnd_proc: Some(wnd_proc),
+                cls_extra: 0,
+                wnd_extra: 0,
+                instance: 0,
+                icon: 0,
+                cursor: 0,
+                background: 0,
+                menu_name: std::ptr::null(),
+                class_name: class_name.as_ptr(),
+            };
+            if RegisterClassW(&cls) == 0 {
+                return;
+            }
+            // HWND_MESSAGE(-3): 纯消息窗口, 不可见
+            let hwnd = CreateWindowExW(0, class_name.as_ptr(), std::ptr::null(), 0,
+                0, 0, 0, 0, -3, 0, 0, std::ptr::null_mut());
+            if hwnd == 0 {
+                return;
+            }
+            let mut filter = DevBroadcastDeviceInterfaceW {
+                size: std::mem::size_of::<DevBroadcastDeviceInterfaceW>() as u32,
+                device_type: 5, // DBT_DEVTYP_DEVICEINTERFACE
+                reserved: 0,
+                class_guid: GUID_DEVINTERFACE_VOLUME,
+                name: [0],
+            };
+            // DEVICE_NOTIFY_WINDOW_HANDLE = 0
+            if RegisterDeviceNotificationW(hwnd, &mut filter as *mut _ as *mut _, 0) == 0 {
+                return;
+            }
+            let mut msg = Msg { hwnd: 0, message: 0, w_param: 0, l_param: 0, time: 0, pt_x: 0, pt_y: 0 };
+            while GetMessageW(&mut msg, 0, 0, 0) > 0 {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        });
+    }
 }

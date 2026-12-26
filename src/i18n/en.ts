@@ -133,6 +133,7 @@ export default {
     eject: "Eject",
     ejectOk: "Ejected {dir}",
     ejectFail: "Eject failed",
+    ejectBusy: "Import in progress, cannot eject",
     fixedDisk: "Fixed drive cannot be ejected",
     refreshList: "Refresh device list",
     noDevices: "No devices detected",
