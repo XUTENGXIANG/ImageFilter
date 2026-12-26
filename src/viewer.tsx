@@ -11,6 +11,9 @@ import { Close, Left, Right, RotateOne, Rotate } from "@icon-park/react";
 import type { ScannedPhoto } from "./types";
 import type { Patch } from "./undo";
 import { LABEL_BG, LABEL_ORDER, isLabelChord, type Label } from "./labels";
+import {
+  anchoredOffset, clampOffset, clampScale, fitScale, pixelScale, reanchoredOffset, zoomPercent,
+} from "./viewer-zoom";
 import { Tip } from "./components/tip";
 
 interface Props {
@@ -65,8 +68,10 @@ const NON_REPEAT_KEYS = new Set(["j", "x", "1", "2", "3", "4", "5", "z"]);
  *  旋转 90/270 时宽高互换会算错; 布局盒天然不含 transform, 旋转下同样成立。
  *  返回 0 表示图还没就绪(naturalWidth 为 0)。 */
 function fitScaleOf(el: HTMLImageElement): number {
-  if (!el.naturalWidth || !el.naturalHeight || !el.offsetWidth || !el.offsetHeight) return 0;
-  return Math.min(el.offsetWidth / el.naturalWidth, el.offsetHeight / el.naturalHeight);
+  return fitScale(
+    { w: el.offsetWidth, h: el.offsetHeight },
+    { w: el.naturalWidth, h: el.naturalHeight },
+  );
 }
 
 export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, labelModifier, onClose, originRect, thumbnails, selectedPaths, onToggleSelect, autoAdvance, onUndo, onRedo, undoTargetPath, onUndoToast }: Props) {
@@ -83,6 +88,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
   const [rotation, setRotation] = useState(0);            // 0/90/180/270
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [pixelView, setPixelView] = useState(false);       // 1:1 实际像素模式标记
+  const [fit, setFit] = useState(0);                       // 适应窗口比例(显示当前缩放 % 用; 0=图未就绪)
   const imgRef = useRef<HTMLImageElement | null>(null);    // 高清图(读 naturalWidth / 布局盒)
   const areaRef = useRef<HTMLDivElement | null>(null);     // 图片区容器(算鼠标相对中心坐标)
   const hoverRef = useRef({ x: 0, y: 0 });                 // 鼠标相对容器中心; 没进过图区就是 {0,0}
@@ -175,6 +181,31 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
     else handleClose();
   }, [autoAdvance, cur, photos.length, navigateTo, handleClose]);
 
+  // 把 offset 夹回平移边界内(图边最多推到容器边, 拖不丢)。
+  // 量不到尺寸时原样返回, 不猜。
+  const clampPan = useCallback((next: { x: number; y: number }, atScale: number) => {
+    const el = imgRef.current;
+    const area = areaRef.current;
+    if (!el || !area) return next;
+    return clampOffset(
+      next,
+      { w: el.offsetWidth, h: el.offsetHeight },
+      atScale,
+      { w: area.clientWidth, h: area.clientHeight },
+      rotation,
+    );
+  }, [rotation]);
+
+  // 量当前图的适应比例(工具栏显示缩放 % 用)。图加载完/窗口尺寸变了都要重量。
+  const measureFit = useCallback(() => {
+    const el = imgRef.current;
+    if (el) setFit(fitScaleOf(el));
+  }, []);
+  useEffect(() => {
+    window.addEventListener("resize", measureFit);
+    return () => window.removeEventListener("resize", measureFit);
+  }, [measureFit]);
+
   // ── 1:1 实际像素查看 (Z) ──────────────────────────────────
   // 锚点公式: 屏幕坐标 = scale × 布局坐标 + offset
   // (img 在图片区容器内 justify/items-center 居中, 故"容器中心" = "图片布局盒中心",
@@ -187,19 +218,17 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
   const applyPixelView = useCallback((anchor: { x: number; y: number }) => {
     const el = imgRef.current;
     if (!el) return false;                            // 高清图还没挂载
-    const fit = fitScaleOf(el);
-    if (!fit) return false;                           // naturalWidth 还没就绪
-    const k = Math.min(8, Math.max(0.2, 1 / fit));    // 夹到既有 0.2–8 缩放上下限
+    const fitNow = fitScaleOf(el);
+    if (!fitNow) return false;                        // naturalWidth 还没就绪
+    const k = pixelScale(fitNow);                     // 夹到既有 0.2–8 缩放上下限
     anchorRef.current = anchor;
     natRef.current = { w: el.naturalWidth, h: el.naturalHeight };
-    setOffset({
-      x: anchor.x - (k * (anchor.x - offset.x)) / scale,
-      y: anchor.y - (k * (anchor.y - offset.y)) / scale,
-    });
+    setFit(fitNow);
+    setOffset(clampPan(anchoredOffset(anchor, offset, scale, k), k));
     setScale(k);
     setPixelView(true);
     return true;
-  }, [offset, scale]);
+  }, [offset, scale, clampPan]);
 
   // 用独立标记判定是否处于 1:1, 而不是 scale > 1: 小图(小于窗口)的 1:1 比例 < 1,
   // 用 scale > 1 判定会陷入"再按 Z 又进 1:1"的死循环。
@@ -215,15 +244,19 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
   const reapplyPixelView = useCallback(() => {
     const el = imgRef.current;
     if (!el || !el.naturalWidth || !natRef.current.w) return;
-    const fit = fitScaleOf(el);
-    if (!fit) return;
+    const fitNow = fitScaleOf(el);
+    if (!fitNow) return;
     const a = anchorRef.current;
-    const rx = el.naturalWidth / natRef.current.w;
-    const ry = el.naturalHeight / natRef.current.h;
-    setOffset({ x: a.x - rx * (a.x - offset.x), y: a.y - ry * (a.y - offset.y) });
+    const ratio = {
+      x: el.naturalWidth / natRef.current.w,
+      y: el.naturalHeight / natRef.current.h,
+    };
+    const k = pixelScale(fitNow);
+    setFit(fitNow);
+    setOffset(clampPan(reanchoredOffset(a, offset, ratio), k));
     natRef.current = { w: el.naturalWidth, h: el.naturalHeight };
-    setScale(Math.min(8, Math.max(0.2, 1 / fit)));
-  }, [offset]);
+    setScale(k);
+  }, [offset, clampPan]);
 
   // 渐进加载: 先内嵌JPEG秒开, 后台全解码后无感替换
   useEffect(() => {
@@ -409,8 +442,8 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
       if (e.key === "Escape") { handleClose(); }
       else if (e.key === "ArrowLeft") { navigateTo((cur - 1 + photos.length) % photos.length); }
       else if (e.key === "ArrowRight") { navigateTo((cur + 1) % photos.length); }
-      else if (e.key === "=" || e.key === "+") { setPixelView(false); setScale((s) => Math.min(8, s * 1.25)); }
-      else if (e.key === "-") { setPixelView(false); setScale((s) => Math.max(0.2, s / 1.25)); }
+      else if (e.key === "=" || e.key === "+") { setPixelView(false); setScale((s) => clampScale(s * 1.25)); }
+      else if (e.key === "-") { setPixelView(false); setScale((s) => clampScale(s / 1.25)); }
       else if (e.key === "0") { setPixelView(false); setScale(1); setOffset({ x: 0, y: 0 }); setRotation(0); }
       else if (e.key.toLowerCase() === "r") { setRotation((r) => (e.shiftKey ? (r + 270) % 360 : (r + 90) % 360)); }
       // Z: 适应窗口 <-> 1:1 实际像素。不抢 Ctrl/Cmd/Alt, 免得与将来的 Ctrl+Z 撤销冲突
@@ -429,29 +462,31 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
     e.preventDefault();
     setPixelView(false);
     setScale((s) => {
-      const next = Math.min(8, Math.max(0.2, e.deltaY < 0 ? s * 1.15 : s / 1.15));
+      const next = clampScale(e.deltaY < 0 ? s * 1.15 : s / 1.15);
       if (next <= 1) setOffset({ x: 0, y: 0 });
       return next;
     });
   }, []);
 
-  // Drag pan (only when zoomed)
+  // Drag pan — 放大时可拖; 1:1 的小图 scale 可能 <1 也允许进拖拽,
+  // 边界计算会把图比容器小的轴夹回 0, 拖不偏、也拖不丢
   const onMouseDown = (e: React.MouseEvent) => {
-    if (scale <= 1) return;
+    if (scale <= 1 && !pixelView) return;
     dragRef.current = { startX: e.clientX, startY: e.clientY, ox: offset.x, oy: offset.y, dragging: true };
   };
   const onMouseMove = (e: React.MouseEvent) => {
     showNavOnMove();
     if (!dragRef.current.dragging) return;
-    setOffset({
+    setOffset(clampPan({
       x: dragRef.current.ox + (e.clientX - dragRef.current.startX),
       y: dragRef.current.oy + (e.clientY - dragRef.current.startY),
-    });
+    }, scale));
   };
   const onMouseUp = () => { dragRef.current.dragging = false; };
 
   if (!photo) return null;
   const rating = ratings[photo.path] || 0;
+  const percent = zoomPercent(scale, fit); // null = 图还没量出适应比例
 
   // 缩放动画 clip-path: 始终保留属性, 从缩略图矩形过渡到全屏 inset(0)
   const clipPathVal = originRect && (!entered || leaving)
@@ -479,6 +514,10 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
           <span className="text-[10px] text-zinc-600">
             {cur + 1} / {photos.length}
             <span className="ml-2 text-amber-500/80">{photo.fileName.split(".").pop()?.toUpperCase()}</span>
+            {/* 当前缩放比例: 适应窗口时显示"适应 · 25%", 1:1 时 100% */}
+            <span className="ml-2 text-zinc-500">
+              {scale === 1 && !pixelView ? `${t("viewer.fitShort")}${percent !== null ? ` · ${percent}%` : ""}` : percent !== null ? `${percent}%` : ""}
+            </span>
           </span>
         </div>
         <div className="flex items-center gap-1">
@@ -502,6 +541,14 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
           <button data-tauri-drag-region={false} onClick={() => setRotation((r) => (r + 90) % 360)}
             className="w-8 h-8 flex items-center justify-center rounded hover:bg-zinc-800 text-zinc-400"
           ><RotateOne theme="filled" size="15" strokeWidth={3} /></button>
+          </Tip>
+          {/* 1:1 验焦切换 — 与 Z 键同义; 点亮 = 正在 1:1, 再点回适应窗口 */}
+          <Tip label={pixelView ? t("viewer.fit") : t("viewer.actual")}>
+          <button data-tauri-drag-region={false} onClick={togglePixelView}
+            className={`h-8 px-2 flex items-center justify-center rounded text-xs font-medium transition-colors ${
+              pixelView ? "bg-zinc-700 text-white" : "hover:bg-zinc-800 text-zinc-400"
+            }`}
+          >1:1</button>
           </Tip>
           {/* Phase 4 · 颜色标签 — 点亮的那个再点一次 = 清除(与星条按钮同款 toggle;
               键盘走 Ctrl/Alt + 1-5 / 0, 键盘只赋值不 toggle) */}
@@ -570,10 +617,13 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
             // 预览图换成全解码图后 naturalWidth 变了: 仍在 1:1 就按新尺寸重算并把锚点钉住。
             // 只在"同一张图"上重锚: 换图时 lastResetPathRef 还没追上 currentPathRef, 此时
             // 该由加载 effect 去重置缩放, 这里重锚会与它竞态(理论最坏 1 帧)
-            onLoad={() => { if (pixelView && lastResetPathRef.current === currentPathRef.current) reapplyPixelView(); }}
+            onLoad={() => {
+              measureFit();
+              if (pixelView && lastResetPathRef.current === currentPathRef.current) reapplyPixelView();
+            }}
             style={{
               transform: `translate(${offset.x}px, ${offset.y}px) rotate(${rotation}deg) scale(${scale})`,
-              cursor: scale > 1 ? "grab" : "default",
+              cursor: scale > 1 || pixelView ? "grab" : "default",
               opacity: showSrc ? 1 : 0,
               transition: dragRef.current.dragging
                 ? "opacity 300ms ease"

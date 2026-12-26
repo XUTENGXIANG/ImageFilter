@@ -312,6 +312,8 @@ export default {
     nav: "← → 切换",
     zoom: "滚轮 缩放",
     actual: "1:1 实际像素 (Z)",
+    fit: "适应窗口 (Z)",
+    fitShort: "适应",
     pan: "拖动 平移",
     reset: "0 重置",
     rotate: "R 旋转",

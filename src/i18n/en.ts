@@ -299,6 +299,8 @@ export default {
     nav: "← → navigate",
     zoom: "Wheel zoom",
     actual: "1:1 actual pixels (Z)",
+    fit: "Fit to window (Z)",
+    fitShort: "Fit",
     pan: "Drag pan",
     reset: "0 reset",
     rotate: "R rotate",
