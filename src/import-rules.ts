@@ -36,7 +36,7 @@ export function readScheme(): ImportScheme | null {
     if (!parsed || typeof parsed !== "object") return null;
     const o = parsed as Record<string, unknown>;
     if (typeof o.folder !== "string" || typeof o.file !== "string") return null;
-    if (o.name !== null && typeof o.name !== "string") return null;
+    if (o.name !== null && o.name !== undefined && typeof o.name !== "string") return null;
     const name = o.name === "" || o.name === undefined ? null : (o.name as string | null);
     return { name, folder: o.folder, file: o.file };
   } catch {
