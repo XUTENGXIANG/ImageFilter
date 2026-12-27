@@ -85,7 +85,9 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
   const [showSrc, setShowSrc] = useState(false);          // 高清图淡入
   const [fallbackThumbs, setFallbackThumbs] = useState<Record<string, string>>({});
   const [scale, setScale] = useState(1);
-  const [rotation, setRotation] = useState(0);            // 0/90/180/270
+  // 连续累计角度(可为负/超过 360), 不要取模成 0/90/180/270: CSS rotate() 过渡按数值线性插值,
+  // 0 → 270 会顺时针绕 270° 而不是逆时针 90°(270 → 0 同理), 视觉上就是"先转一大圈"。
+  const [rotation, setRotation] = useState(0);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [pixelView, setPixelView] = useState(false);       // 1:1 实际像素模式标记
   const [fit, setFit] = useState(0);                       // 适应窗口比例(显示当前缩放 % 用; 0=图未就绪)
@@ -445,7 +447,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
       else if (e.key === "=" || e.key === "+") { setPixelView(false); setScale((s) => clampScale(s * 1.25)); }
       else if (e.key === "-") { setPixelView(false); setScale((s) => clampScale(s / 1.25)); }
       else if (e.key === "0") { setPixelView(false); setScale(1); setOffset({ x: 0, y: 0 }); setRotation(0); }
-      else if (e.key.toLowerCase() === "r") { setRotation((r) => (e.shiftKey ? (r + 270) % 360 : (r + 90) % 360)); }
+      else if (e.key.toLowerCase() === "r") { setRotation((r) => (e.shiftKey ? r - 90 : r + 90)); }
       // Z: 适应窗口 <-> 1:1 实际像素。不抢 Ctrl/Cmd/Alt, 免得与将来的 Ctrl+Z 撤销冲突
       else if (e.key.toLowerCase() === "z" && !e.ctrlKey && !e.metaKey && !e.altKey) { togglePixelView(); }
       else if (e.key.toLowerCase() === "j") { onRate(photo.path, 3); autoNext(); }
@@ -533,12 +535,12 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
           </Tip>
           {/* 旋转按钮 — 逆时针/顺时针 */}
           <Tip label={t("viewer.rotateCCW")}>
-          <button data-tauri-drag-region={false} onClick={() => setRotation((r) => (r + 270) % 360)}
+          <button data-tauri-drag-region={false} onClick={() => setRotation((r) => r - 90)}
             className="w-8 h-8 flex items-center justify-center rounded hover:bg-zinc-800 text-zinc-400"
           ><Rotate theme="filled" size="15" strokeWidth={3} style={{ transform: "scaleX(-1)" }} /></button>
           </Tip>
           <Tip label={t("viewer.rotateCW")}>
-          <button data-tauri-drag-region={false} onClick={() => setRotation((r) => (r + 90) % 360)}
+          <button data-tauri-drag-region={false} onClick={() => setRotation((r) => r + 90)}
             className="w-8 h-8 flex items-center justify-center rounded hover:bg-zinc-800 text-zinc-400"
           ><RotateOne theme="filled" size="15" strokeWidth={3} /></button>
           </Tip>
