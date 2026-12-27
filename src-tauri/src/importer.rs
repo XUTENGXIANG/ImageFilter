@@ -526,11 +526,13 @@ pub async fn import_photos(
     on_progress: tauri::ipc::Channel<ImportProgress>,
     state: tauri::State<'_, crate::db::DbState>,
 ) -> Result<ImportSummary, String> {
+    crate::applog::logged("import_photos", async move {
     let base_dir = if custom_folder.is_empty() {
         PathBuf::from(&dest_dir)
     } else {
         PathBuf::from(&dest_dir).join(sanitize_path(&custom_folder))
     };
+    tracing::info!(count = file_paths.len(), dest = %base_dir.display(), "导入开始");
     let mut tally = ImportTally::default();
     let started = std::time::Instant::now();
     let total = file_paths.len().max(1);
@@ -616,6 +618,7 @@ pub async fn import_photos(
                         percent: 0,
                     })
                     .ok();
+                tracing::warn!(file = %file_name, reason = %e, "导入单张失败");
                 tally.record_error(&file_name, e);
                 continue;
             }
@@ -629,6 +632,7 @@ pub async fn import_photos(
                         percent: 0,
                     })
                     .ok();
+                tracing::warn!(file = %file_name, reason = %reason, "导入单张失败");
                 tally.record_error(&file_name, reason);
                 continue;
             }
@@ -661,7 +665,7 @@ pub async fn import_photos(
         .execute(&state.pool)
         .await
         {
-            eprintln!("import_history 写入失败: {}", e);
+            tracing::error!(error = %e, "import_history 写入失败");
         }
 
         tally.record(&outcome); // 成功(含"改过名"的子集)
@@ -675,10 +679,20 @@ pub async fn import_photos(
             .ok();
     }
 
-    Ok(tally.summary(
+    let summary = tally.summary(
         started.elapsed().as_millis() as u64,
         base_dir.to_string_lossy().to_string(),
-    ))
+    );
+    tracing::info!(
+        imported = summary.imported, skipped = summary.skipped,
+        renamed = summary.renamed, failed = summary.failed,
+        total_bytes = summary.total_bytes, elapsed_ms = summary.elapsed_ms,
+        dest = %summary.dest_dir,
+        "导入完成"
+    );
+    Ok(summary)
+
+    }.await)
 }
 
 /// 精选导出结果统计。口径与 ImportSummary 一致: exported 含 renamed,
@@ -703,6 +717,7 @@ pub struct ExportSummary {
 /// 改名 `_1`, **绝不覆盖**; 只复制不移动, 源文件不动。平铺到目标文件夹
 /// (保持原文件名), XMP 边车跟随最终文件名一并复制。
 fn export_picks_blocking(file_paths: &[String], dest_dir: &Path) -> Result<ExportSummary, String> {
+    tracing::info!(count = file_paths.len(), dest = %dest_dir.display(), "精选导出开始");
     std::fs::create_dir_all(dest_dir).map_err(|e| format!("创建目标文件夹失败: {}", e))?;
     let started = std::time::Instant::now();
     let mut out = ExportSummary {
@@ -763,6 +778,7 @@ fn export_picks_blocking(file_paths: &[String], dest_dir: &Path) -> Result<Expor
             }
             Err(e) => {
                 out.failed += 1;
+                tracing::warn!(file = %name_str, reason = %e, "精选导出单张失败");
                 out.failures.push(ImportFailure {
                     file_name: name_str,
                     reason: e,
@@ -771,6 +787,13 @@ fn export_picks_blocking(file_paths: &[String], dest_dir: &Path) -> Result<Expor
         }
     }
     out.elapsed_ms = started.elapsed().as_millis() as u64;
+    tracing::info!(
+        exported = out.exported, skipped = out.skipped, renamed = out.renamed,
+        failed = out.failed, sidecars = out.sidecars,
+        total_bytes = out.total_bytes, elapsed_ms = out.elapsed_ms,
+        dest = %out.dest_dir,
+        "精选导出完成"
+    );
     Ok(out)
 }
 
@@ -815,11 +838,14 @@ pub async fn export_picks(
     file_paths: Vec<String>,
     dest_dir: String,
 ) -> Result<ExportSummary, String> {
+    crate::applog::logged("export_picks", async move {
     tokio::task::spawn_blocking(move || {
         export_picks_blocking(&file_paths, Path::new(&dest_dir))
     })
     .await
     .map_err(|e| format!("任务失败: {}", e))?
+
+    }.await)
 }
 
 #[cfg(test)]

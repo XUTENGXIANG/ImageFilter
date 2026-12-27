@@ -15,12 +15,25 @@
 
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { invoke } from "@tauri-apps/api/core";
+
+/** 更新检查结果写进后端日志(排障用)。浏览器里跑(vite 预览)时 invoke 会失败, 静默忽略。 */
+function logUpdate(level: "info" | "warn" | "error", message: string) {
+  invoke("write_frontend_log", { level, message }).catch(() => {});
+}
 
 export type { Update };
 
 /** 检查更新。无新版返回 null; 网络/配置错误抛异常(调用方决定静默还是提示)。 */
 export async function checkAutoUpdate(): Promise<Update | null> {
-  return check();
+  try {
+    const found = await check();
+    logUpdate("info", found ? `自动更新检查: 有新版本 ${found.version}` : "自动更新检查: 已是最新");
+    return found;
+  } catch (e) {
+    logUpdate("warn", `自动更新检查失败: ${e instanceof Error ? e.message : String(e)}`);
+    throw e;
+  }
 }
 
 /**
@@ -35,7 +48,9 @@ export async function installUpdate(
 ): Promise<void> {
   let total = 0;
   let downloaded = 0;
-  await update.downloadAndInstall((event) => {
+  logUpdate("info", `自动更新开始下载安装: ${update.version}`);
+  try {
+    await update.downloadAndInstall((event) => {
     switch (event.event) {
       case "Started":
         total = event.data.contentLength ?? 0;
@@ -48,7 +63,12 @@ export async function installUpdate(
       case "Finished":
         onProgress?.(100);
         break;
-    }
-  });
+      }
+    });
+  } catch (e) {
+    logUpdate("error", `自动更新下载安装失败: ${e instanceof Error ? e.message : String(e)}`);
+    throw e;
+  }
+  logUpdate("info", "自动更新安装完成, 即将重启");
   await relaunch();
 }

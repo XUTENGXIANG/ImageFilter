@@ -1174,7 +1174,14 @@ export function SettingsDialog({
         setUpdate({ kind: "latest", version });
       }
     } catch {
-      checkForUpdate(version).then(setUpdate);
+      // 插件检查失败已在 auto-update.ts 记日志; 这里记兜底比对的结果
+      checkForUpdate(version).then((state) => {
+        invoke("write_frontend_log", {
+          level: state.kind === "error" ? "warn" : "info",
+          message: `更新兜底检查结果: ${state.kind}`,
+        }).catch(() => {});
+        setUpdate(state);
+      });
     }
   };
 
@@ -1392,6 +1399,17 @@ export function SettingsDialog({
                   {updateLabel}
                 </Button>
               </span>
+              <span aria-hidden="true" className="text-muted-foreground/40">·</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={() => { invoke("open_log_folder").catch(() => {}); }}
+                title={t("settings.openLogsHint")}
+                className="-my-1 text-muted-foreground hover:text-foreground"
+              >
+                {t("settings.openLogs")}
+              </Button>
             </div>
           </div>
         </div>

@@ -32,6 +32,8 @@ export default {
     // Update check (version compare only, no download). The button label doubles as the status.
     checkUpdate: "Check for updates",
     checkUpdateHint: "Compare the version with the latest release on GitHub",
+    openLogs: "Open log folder",
+    openLogsHint: "Send the log files to the developer when troubleshooting",
     checkingUpdate: "Checking…",
     updateLatest: "Up to date",
     updateLatestHint: "You have the latest release (click to check again)",

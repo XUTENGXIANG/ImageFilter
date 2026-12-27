@@ -1,6 +1,7 @@
 // Copyright (c) 2026 XUTENGXIANG
 // SPDX-License-Identifier: AGPL-3.0-or-later
 mod analyzer;
+mod applog;
 mod db;
 mod exif_common;
 mod importer;
@@ -20,14 +21,18 @@ use tauri::window::{Effect, EffectsBuilder};
 /// 只允许用户实际浏览的路径, 代替 tauri.conf.json 中的全盘通配 scope
 #[tauri::command]
 fn allow_asset_dir(app: tauri::AppHandle, dir_path: String) -> Result<(), String> {
+    crate::applog::logged("allow_asset_dir", (|| {
     use tauri::Manager;
     app.asset_protocol_scope()
         .allow_directory(dir_path, true)
         .map_err(|e| e.to_string())
+
+    })())
 }
 
 #[tauri::command]
 fn set_glass_bg(app: tauri::AppHandle, enabled: bool, dark: bool) -> Result<(), String> {
+    crate::applog::logged("set_glass_bg", (|| {
     #[cfg(target_os = "windows")]
     {
         let Some(window) = app.get_webview_window("main") else {
@@ -51,6 +56,8 @@ fn set_glass_bg(app: tauri::AppHandle, enabled: bool, dark: bool) -> Result<(), 
         let _ = (app, enabled, dark);
     }
     Ok(())
+
+    })())
 }
 
 /// Mica 是 Windows 11(build >= 22000)才有的效果。
@@ -82,6 +89,7 @@ pub struct OsCapabilities {
 /// 非 macOS 直接返回错误 —— 前端已 catch, 不影响其他平台。
 #[tauri::command]
 fn open_macos_privacy_settings() -> Result<(), String> {
+    crate::applog::logged("open_macos_privacy_settings", (|| {
     #[cfg(target_os = "macos")]
     {
         std::process::Command::new("open")
@@ -94,6 +102,8 @@ fn open_macos_privacy_settings() -> Result<(), String> {
     {
         Err("该命令只在 macOS 上有意义".to_string())
     }
+
+    })())
 }
 
 /// 启动时问一次: 这台机器的系统支持 Mica 吗?
@@ -147,7 +157,10 @@ async fn get_server_status(
     app: tauri::AppHandle,
     state: tauri::State<'_, server::ServerState>,
 ) -> Result<server::ServerStatus, String> {
+    crate::applog::logged("get_server_status", async move {
     server::status_of(&app, &state)
+
+    }.await)
 }
 
 /// 开/关图库服务。**开启路径上的一切失败都只回 `Err`**, 桌面端不受影响。
@@ -167,7 +180,10 @@ async fn set_server_enabled(
     enabled: bool,
     confirm_public: bool,
 ) -> Result<server::ServerStatus, String> {
+    crate::applog::logged("set_server_enabled", async move {
     server::set_enabled(state.inner(), &server::app_data_dir(&app)?, enabled, confirm_public).await
+
+    }.await)
 }
 
 /// 本机"手机可能能用的地址"快照(M4′ Task 2): 私有地址候选 + 网卡名 + 网络类别 + 防火墙提示码。
@@ -183,9 +199,12 @@ async fn set_server_enabled(
 /// 那正是 `network.rs` 里 COM 初始化那一段要斤斤计较的原因。
 #[tauri::command]
 async fn get_server_network_hints() -> Result<server::network::NetHints, String> {
+    crate::applog::logged("get_server_network_hints", async move {
     tauri::async_runtime::spawn_blocking(server::network::detect_hints)
         .await
         .map_err(|e| e.to_string())
+
+    }.await)
 }
 
 /// 轮换配对 token。已有手机需要重新配对(规格 §5.2); 服务不用重启 —— 端点每次请求
@@ -199,7 +218,10 @@ async fn rotate_server_token(
     app: tauri::AppHandle,
     state: tauri::State<'_, server::ServerState>,
 ) -> Result<server::ServerStatus, String> {
+    crate::applog::logged("rotate_server_token", async move {
     server::rotate_token(&state, &server::app_data_dir(&app)?).await
+
+    }.await)
 }
 
 /// **开/关只读模式**(M4′ Task 3)。开 = 手机那边所有写操作都被拒(403 `forbiddenPath`),
@@ -213,7 +235,10 @@ async fn set_server_read_only(
     state: tauri::State<'_, server::ServerState>,
     read_only: bool,
 ) -> Result<server::ServerStatus, String> {
+    crate::applog::logged("set_server_read_only", async move {
     server::set_read_only(&state, &server::app_data_dir(&app)?, read_only).await
+
+    }.await)
 }
 
 /// 配对二维码(M4′ Task 1)。**返回 `null` = 这次没有二维码**, 面板据此只说原因、不画图:
@@ -230,6 +255,7 @@ async fn set_server_read_only(
 async fn get_server_pairing_qr(
     state: tauri::State<'_, server::ServerState>,
 ) -> Result<Option<server::PairingQr>, String> {
+    crate::applog::logged("get_server_pairing_qr", async move {
     // `ServerState` 是 `Clone`(里面全是 `Arc`), 所以搬一份进阻塞任务即可。
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -238,6 +264,8 @@ async fn get_server_pairing_qr(
     })
     .await
     .map_err(|e| e.to_string())
+
+    }.await)
 }
 
 /// 最近的请求来源(M4′ Task 3 的"谁在连我")。**纯内存读**, 不碰磁盘、不碰网络。
@@ -247,8 +275,11 @@ async fn get_server_pairing_qr(
 async fn get_server_clients(
     state: tauri::State<'_, server::ServerState>,
 ) -> Result<server::routes::ClientsSnapshot, String> {
+    crate::applog::logged("get_server_clients", async move {
     // 中毒也照用: 里面放的是"刚发生过的事实", 拿不到锁就整条丢掉会让这个列表莫名其妙空掉。
     Ok(state.clients.lock().unwrap_or_else(|e| e.into_inner()).snapshot())
+
+    }.await)
 }
 
 // ── mDNS 配对(计划 §0.3): 六条命令 + 两种事件 ─────────────────────────────
@@ -263,19 +294,28 @@ async fn get_server_clients(
 fn open_pairing_window(
     state: tauri::State<'_, server::ServerState>,
 ) -> Result<server::pairing::PairingWindow, String> {
+    crate::applog::logged("open_pairing_window", (|| {
     server::open_pairing_window(&state)
+
+    })())
 }
 
 #[tauri::command]
 fn close_pairing_window(state: tauri::State<'_, server::ServerState>) -> Result<(), String> {
+    crate::applog::logged("close_pairing_window", (|| {
     server::close_pairing_window(&state)
+
+    })())
 }
 
 #[tauri::command]
 fn pairing_status(
     state: tauri::State<'_, server::ServerState>,
 ) -> Result<server::pairing::PairingStatus, String> {
+    crate::applog::logged("pairing_status", (|| {
     server::pairing_status_of(&state)
+
+    })())
 }
 
 #[tauri::command]
@@ -284,7 +324,10 @@ async fn approve_pairing(
     state: tauri::State<'_, server::ServerState>,
     request_id: String,
 ) -> Result<(), String> {
+    crate::applog::logged("approve_pairing", async move {
     server::approve_pairing(&state, &server::app_data_dir(&app)?, &request_id).await
+
+    }.await)
 }
 
 #[tauri::command]
@@ -292,7 +335,10 @@ fn deny_pairing(
     state: tauri::State<'_, server::ServerState>,
     request_id: String,
 ) -> Result<(), String> {
+    crate::applog::logged("deny_pairing", (|| {
     server::deny_pairing(&state, &request_id)
+
+    })())
 }
 
 #[tauri::command]
@@ -301,7 +347,10 @@ async fn forget_paired_device(
     state: tauri::State<'_, server::ServerState>,
     device_id: String,
 ) -> Result<(), String> {
+    crate::applog::logged("forget_paired_device", async move {
     server::forget_paired_device(&state, &server::app_data_dir(&app)?, &device_id).await
+
+    }.await)
 }
 
 /// 加入一个共享根。**只接受已存在的目录**(空 = 谁都访问不了, 是安全默认值)。
@@ -311,7 +360,10 @@ async fn add_share(
     state: tauri::State<'_, server::ServerState>,
     path: String,
 ) -> Result<Vec<String>, String> {
+    crate::applog::logged("add_share", async move {
     server::add_share(&state, &server::app_data_dir(&app)?, &path).await
+
+    }.await)
 }
 
 /// 移除一个共享根(按用户看到的那个字符串比较)。
@@ -321,7 +373,10 @@ async fn remove_share(
     state: tauri::State<'_, server::ServerState>,
     path: String,
 ) -> Result<Vec<String>, String> {
+    crate::applog::logged("remove_share", async move {
     server::remove_share(&state, &server::app_data_dir(&app)?, &path).await
+
+    }.await)
 }
 
 /// `decisions-changed` 的发送端 —— **只有这里知道 Tauri**。
@@ -363,8 +418,11 @@ fn sync_notifier(app: tauri::AppHandle) -> server::SyncNotify {
 fn sync_status(
     state: tauri::State<'_, server::ServerState>,
 ) -> Result<Option<server::sync::PendingSync>, String> {
+    crate::applog::logged("sync_status", (|| {
     let mut store = state.sync.lock().map_err(|_| "同步状态暂不可用".to_string())?;
     Ok(store.current())
+
+    })())
 }
 
 fn sync_error_message(e: server::sync::SyncError) -> String {
@@ -381,8 +439,11 @@ fn approve_sync(
     state: tauri::State<'_, server::ServerState>,
     request_id: String,
 ) -> Result<(), String> {
+    crate::applog::logged("approve_sync", (|| {
     let mut store = state.sync.lock().map_err(|_| "同步状态暂不可用".to_string())?;
     store.approve(&request_id).map_err(sync_error_message)
+
+    })())
 }
 
 /// 桌面端点「拒绝」—— 手机只看到 denied，一个写请求都不会发。
@@ -391,8 +452,11 @@ fn deny_sync(
     state: tauri::State<'_, server::ServerState>,
     request_id: String,
 ) -> Result<(), String> {
+    crate::applog::logged("deny_sync", (|| {
     let mut store = state.sync.lock().map_err(|_| "同步状态暂不可用".to_string())?;
     store.deny(&request_id).map_err(sync_error_message)
+
+    })())
 }
 
 fn pairing_notifier(app: tauri::AppHandle) -> server::pairing::PairingNotify {
@@ -439,6 +503,14 @@ pub fn run() {
         .setup(|app| {
             let app_handle = app.handle().clone();
 
+            // 后端日志最先初始化: 后面任何一步出问题都进得了日志。
+            // 日志自身失败只降级为无日志, 不拖垮启动(见 applog 模块头)。
+            let app_data_dir = app
+                .path()
+                .app_data_dir()
+                .expect("failed to resolve app data dir");
+            applog::init(&app_data_dir);
+
             // asset 协议默认 scope 为空([]), 启动时只放行缩略图/预览/全图缓存目录
             // (images.rs 的缓存目录: %LOCALAPPDATA%\image-filter 或 ~/.cache/image-filter)
             {
@@ -461,10 +533,6 @@ pub fn run() {
                 let _ = app.asset_protocol_scope().allow_directory(cache_root, true);
             }
 
-            let app_data_dir = app
-                .path()
-                .app_data_dir()
-                .expect("failed to resolve app data dir");
             let db_path = app_data_dir.join("image-filter.db");
 
             // Ensure parent directory exists
@@ -502,6 +570,7 @@ pub fn run() {
             {
                 let handle = app_handle.clone();
                 scanner::drives::start_device_watcher(std::sync::Arc::new(move || {
+                    tracing::info!("设备插拔事件, 刷新设备列表");
                     use tauri::Emitter as _;
                     let _ = handle.emit("drives-changed", ());
                 }));
@@ -510,10 +579,10 @@ pub fn run() {
                 let dir = app_data_dir.clone();
                 tauri::async_runtime::spawn(async move {
                     match server::boot(server_state, &dir).await {
-                        Ok(Some(p)) => println!("[server] 已监听 {}", server::primary_url(p)),
+                        Ok(Some(p)) => tracing::info!(url = %server::primary_url(p), "图库服务已监听"),
                         Ok(None) => {}
                         // 失败**只**留日志与 `ServerStatus.lastError`: 桌面端照常可用。
-                        Err(e) => eprintln!("[server] 启动失败(桌面端不受影响): {}", e),
+                        Err(e) => tracing::error!(error = %e, "图库服务启动失败(桌面端不受影响)"),
                     }
                 });
             }
@@ -522,6 +591,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             allow_asset_dir,
+            applog::open_log_folder,
+            applog::write_frontend_log,
             set_glass_bg,
             get_os_capabilities,
             open_macos_privacy_settings,

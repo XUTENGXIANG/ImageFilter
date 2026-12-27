@@ -231,6 +231,7 @@ fn analyze_single(path: &Path) -> Option<(f64, bool, bool, bool)> {
 /// Stop ongoing analysis
 #[tauri::command]
 pub fn stop_analysis() {
+    tracing::info!("用户停止分析");
     ABORT.store(true, Ordering::SeqCst);
 }
 
@@ -242,19 +243,26 @@ pub async fn analyze_photos(
     file_paths: Vec<String>,
     on_progress: tauri::ipc::Channel<AnalysisResult>,
 ) -> Result<(), String> {
+    crate::applog::logged("analyze_photos", async move {
     ABORT.store(false, Ordering::SeqCst);
+    tracing::info!(count = file_paths.len(), "AI 分析开始");
+    let started = std::time::Instant::now();
 
-    tokio::task::spawn_blocking(move || {
+    let (ok_count, fail_count, aborted) = tokio::task::spawn_blocking(move || {
+        let (mut ok_count, mut fail_count, mut aborted) = (0usize, 0usize, false);
         for path_str in &file_paths {
-            if ABORT.load(Ordering::Relaxed) { break; }
+            if ABORT.load(Ordering::Relaxed) { aborted = true; break; }
             let path = Path::new(path_str);
             let result = if let Some((score, blurry, over, under)) = analyze_single(path) {
+                ok_count += 1;
                 AnalysisResult {
                     path: path_str.clone(), blur_score: score,
                     is_blurry: blurry, is_overexposed: over, is_underexposed: under,
                     duplicate_group: None, is_best_in_group: false,
                 }
             } else {
+                fail_count += 1;
+                tracing::warn!(path = %path_str, "分析解码失败");
                 AnalysisResult {
                     path: path_str.clone(), blur_score: 0.0,
                     is_blurry: false, is_overexposed: false, is_underexposed: false,
@@ -263,11 +271,19 @@ pub async fn analyze_photos(
             };
             on_progress.send(result).ok();
         }
+        (ok_count, fail_count, aborted)
     })
     .await
     .map_err(|e| format!("分析任务失败: {}", e))?;
 
+    tracing::info!(
+        ok = ok_count, failed = fail_count, aborted,
+        elapsed_ms = started.elapsed().as_millis() as u64,
+        "AI 分析完成"
+    );
     Ok(())
+
+    }.await)
 }
 
 /// Find duplicate/burst groups via perceptual hash
@@ -275,6 +291,9 @@ pub async fn analyze_photos(
 pub async fn find_duplicates(
     file_paths: Vec<String>,
 ) -> Result<Vec<AnalysisResult>, String> {
+    crate::applog::logged("find_duplicates", async move {
+    tracing::info!(count = file_paths.len(), "重复检测开始");
+    let started = std::time::Instant::now();
     if file_paths.len() < 2 {
         return Ok(vec![]);
     }
@@ -373,7 +392,17 @@ pub async fn find_duplicates(
         }
     }
 
+    tracing::info!(
+        total = file_paths.len(),
+        decoded = entries.len(),
+        decode_failed = file_paths.len() - entries.len(),
+        groups = groups.len(),
+        elapsed_ms = started.elapsed().as_millis() as u64,
+        "重复检测完成"
+    );
     Ok(results)
+
+    }.await)
 }
 
 /// 把感知哈希距离 ≤ `max_dist` 的照片归组(并查集, 传递闭包:

@@ -316,19 +316,23 @@ pub async fn get_thumbnail_path(
     file_path: String,
     max_size: u32,
 ) -> Result<String, String> {
+    crate::applog::logged("get_thumbnail_path", async move {
     // 单张缩略图也会掉进 RAW 全解码(内嵌预览不可用时), 那是纯同步 IO + CPU。
     // batch 版本早就包了 spawn_blocking, 单张这条一直漏着。
     tokio::task::spawn_blocking(move || thumb_single(&file_path, max_size))
         .await
         .map_err(|e| format!("Join: {}", e))?
+
+    }.await)
 }
 
 /// 快速预览: RAW 提取内嵌最大 JPEG（秒开）; 非RAW 直接原路径
 #[tauri::command]
 pub async fn get_preview_image(file_path: String) -> Result<String, String> {
+    crate::applog::logged("get_preview_image", async move {
     let src = std::path::Path::new(&file_path);
     if !src.exists() {
-        return Err(format!("File not found: {}", file_path));
+        return crate::applog::logged("get_preview_image", Err(format!("File not found: {}", file_path)));
     }
 
     let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
@@ -381,6 +385,8 @@ pub async fn get_preview_image(file_path: String) -> Result<String, String> {
     .map_err(|e| format!("Join: {}", e))?;
 
     built.map(|_| cache_path.to_string_lossy().to_string())
+
+    }.await)
 }
 
 /// **debug 构建专用的 DNG 分支计时器**(G2)。
@@ -417,11 +423,12 @@ fn time_dng_branch<T>(name: &str, f: impl FnOnce() -> Option<T>) -> Option<T> {
 /// RAW → WIC 系统codec → rawler 全解码, cached to disk as JPEG.
 #[tauri::command]
 pub async fn get_full_image(file_path: String) -> Result<String, String> {
+    crate::applog::logged("get_full_image", async move {
     let my_id = FULL_TASK_ID.fetch_add(1, Ordering::SeqCst) + 1;
 
     let src = std::path::Path::new(&file_path);
     if !src.exists() {
-        return Err(format!("File not found: {}", file_path));
+        return crate::applog::logged("get_full_image", Err(format!("File not found: {}", file_path)));
     }
 
     let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
@@ -644,6 +651,8 @@ pub async fn get_full_image(file_path: String) -> Result<String, String> {
     .map_err(|e| format!("Join: {}", e))??;
 
     Ok(cache_path.to_string_lossy().to_string())
+
+    }.await)
 }
 
 /// 提取RAW中分辨率最大的内嵌JPEG（返回尺寸+原始字节, 不解码）
@@ -778,6 +787,7 @@ pub async fn batch_thumbnails(
     max_size: u32,
     on_progress: tauri::ipc::Channel<(String, String)>,
 ) -> Result<(), String> {
+    crate::applog::logged("batch_thumbnails", async move {
     let semaphore = std::sync::Arc::new(Semaphore::new(4));
     let mut tasks = tokio::task::JoinSet::new();
 
@@ -799,6 +809,8 @@ pub async fn batch_thumbnails(
         }
     }
     Ok(())
+
+    }.await)
 }
 
 /// Core: generate one thumbnail, with caching.

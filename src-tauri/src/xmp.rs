@@ -975,6 +975,7 @@ pub fn probe_dir(dir: &Path) -> XmpProbe {
 /// 批量读。N 次 IPC 没有收益: 一次 spawn_blocking + 一份列表, 前端只做一次合并。
 #[tauri::command]
 pub async fn read_decisions(file_paths: Vec<String>) -> Result<Vec<DecisionRead>, String> {
+    crate::applog::logged("read_decisions", async move {
     tokio::task::spawn_blocking(move || {
         file_paths
             .iter()
@@ -983,6 +984,8 @@ pub async fn read_decisions(file_paths: Vec<String>) -> Result<Vec<DecisionRead>
     })
     .await
     .map_err(|e| e.to_string())
+
+    }.await)
 }
 
 /// HTTP 层用的批量读: 与 `read_decisions` **同一份 IO 实现**, 只是逐项多带一个
@@ -1023,6 +1026,7 @@ pub async fn read_decisions_status(
 /// "整卷不可写就降级 off / 单文件问题就只标记不降级"。
 #[tauri::command]
 pub async fn write_decisions(items: Vec<DecisionWrite>) -> Result<WriteSummary, String> {
+    crate::applog::logged("write_decisions", async move {
     tokio::task::spawn_blocking(move || {
         let mut summary = WriteSummary::default();
         for item in &items {
@@ -1048,14 +1052,19 @@ pub async fn write_decisions(items: Vec<DecisionWrite>) -> Result<WriteSummary, 
     })
     .await
     .map_err(|e| e.to_string())
+
+    }.await)
 }
 
 /// 写卡前必须确认目标可写(§5.3 红线)。前端只在 mode 变 on / 切到新目录时调一次。
 #[tauri::command]
 pub async fn probe_xmp_target(dir_path: String) -> Result<XmpProbe, String> {
+    crate::applog::logged("probe_xmp_target", async move {
     tokio::task::spawn_blocking(move || probe_dir(Path::new(&dir_path)))
         .await
         .map_err(|e| e.to_string())
+
+    }.await)
 }
 
 // ── 测试 ────────────────────────────────────────────────────────────

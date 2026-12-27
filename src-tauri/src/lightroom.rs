@@ -789,11 +789,12 @@ pub async fn probe_lightroom() -> LightroomProbe {
 /// 返回 exe 路径(前端只用于文案/排查)。
 #[tauri::command]
 pub async fn send_to_lightroom(folder_path: String) -> Result<String, String> {
+    crate::applog::logged("send_to_lightroom", async move {
     if folder_path.trim().is_empty() {
-        return Err(LrcError::NoFolder.to_string());
+        return crate::applog::logged("send_to_lightroom", Err(LrcError::NoFolder.to_string()));
     }
     if !lightroom_supported() {
-        return Err(LrcError::NotSupported.to_string());
+        return crate::applog::logged("send_to_lightroom", Err(LrcError::NotSupported.to_string()));
     }
     let folder = PathBuf::from(&folder_path);
 
@@ -832,7 +833,7 @@ pub async fn send_to_lightroom(folder_path: String) -> Result<String, String> {
                 Ok(exe)
             }
             Err(e) => {
-                eprintln!("send_to_lightroom: spawn 失败: {}", e);
+                tracing::error!(error = %e, "send_to_lightroom: spawn 失败");
                 Err(LrcError::LaunchFailed)
             }
         }
@@ -840,6 +841,8 @@ pub async fn send_to_lightroom(folder_path: String) -> Result<String, String> {
     .await
     .map_err(|_| LrcError::Unknown.to_string())?
     .map_err(|e: LrcError| e.to_string())
+
+    }.await)
 }
 
 /// 强制结束 Lightroom, 并**等到它真的退出**才返回。
@@ -848,6 +851,7 @@ pub async fn send_to_lightroom(folder_path: String) -> Result<String, String> {
 /// 等到退出是必须的: 旧实例没退干净时启动新实例, 路径参数会被单实例机制吞掉。
 #[tauri::command]
 pub async fn force_close_lightroom() -> Result<(), String> {
+    crate::applog::logged("force_close_lightroom", async move {
     tokio::task::spawn_blocking(|| {
         if !lightroom_is_running() {
             return Ok(()); // 已经不在了: 幂等, 不报错
@@ -863,6 +867,8 @@ pub async fn force_close_lightroom() -> Result<(), String> {
     .await
     .map_err(|_| LrcError::Unknown.to_string())?
     .map_err(|e: LrcError| e.to_string())
+
+    }.await)
 }
 
 // ── "这个文件夹是不是空的" ─────────────────────────────────────────────
@@ -889,9 +895,12 @@ fn is_dir_empty_inner(dir: &Path) -> bool {
 /// 前端在"导入后交给 LrC"之前调一次, 决定是直接用目标文件夹还是另建子文件夹。
 #[tauri::command]
 pub async fn is_dir_empty(dir_path: String) -> Result<bool, String> {
+    crate::applog::logged("is_dir_empty", async move {
     tokio::task::spawn_blocking(move || is_dir_empty_inner(Path::new(&dir_path)))
         .await
         .map_err(|e| format!("{}", e))
+
+    }.await)
 }
 
 

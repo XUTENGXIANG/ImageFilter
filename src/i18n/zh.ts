@@ -35,6 +35,8 @@ export default {
     // 检查更新(只比版本号, 不下载不安装)。五种状态复用同一个按钮, 按钮字面即状态
     checkUpdate: "检查更新",
     checkUpdateHint: "与 GitHub 上最新正式版比对版本号",
+    openLogs: "打开日志文件夹",
+    openLogsHint: "排查问题时把日志文件发给开发者",
     checkingUpdate: "正在检查…",
     updateLatest: "已是最新",
     updateLatestHint: "已经是最新正式版（点击可重新检查）",

@@ -62,6 +62,8 @@ pub fn open_folder(path: String) {
 /// CreateFile(GENERIC_READ|GENERIC_WRITE) → LOCK → DISMOUNT → MEDIA_REMOVAL → EJECT
 #[tauri::command]
 pub fn eject_drive(mount_point: String) -> Result<(), String> {
+    tracing::info!(mount_point = %mount_point, "弹出设备开始");
+    crate::applog::logged("eject_drive", (|| {
     #[cfg(target_os = "windows")]
     {
         use std::ffi::OsStr;
@@ -140,6 +142,7 @@ pub fn eject_drive(mount_point: String) -> Result<(), String> {
         unsafe { let _ = windows::Win32::Foundation::CloseHandle(handle); };
 
         if ejected {
+            tracing::info!(mount_point = %mount_point, "弹出设备成功");
             Ok(())
         } else {
             Err("弹出失败（设备可能不支持热插拔）".into())
@@ -152,7 +155,10 @@ pub fn eject_drive(mount_point: String) -> Result<(), String> {
         let vol = mount_point.trim_end_matches('/');
         let name = vol.rsplit('/').next().unwrap_or("");
         match std::process::Command::new("diskutil").args(["eject", name]).status() {
-            Ok(s) if s.success() => Ok(()),
+            Ok(s) if s.success() => {
+                tracing::info!(mount_point = %mount_point, "弹出设备成功");
+                Ok(())
+            }
             _ => Err("弹出失败".into()),
         }
     }
@@ -162,19 +168,40 @@ pub fn eject_drive(mount_point: String) -> Result<(), String> {
         let _ = mount_point;
         Err("该平台暂不支持弹出设备".into())
     }
+
+    })())
 }
 
 /// Detect all drives, removable drives first
 #[tauri::command]
 pub fn detect_drives() -> Vec<DriveInfo> {
     #[cfg(target_os = "windows")]
-    { detect_drives_windows() }
-
+    let drives = detect_drives_windows();
     #[cfg(target_os = "macos")]
-    { detect_drives_macos() }
-
+    let drives = detect_drives_macos();
     #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
-    { Vec::new() }
+    let drives: Vec<DriveInfo> = Vec::new();
+
+    // 插卡识别打点: 本命令被前端轮询, 只在可移动设备集合变化时记一条,
+    // 否则日志会被轮询刷满。集合签名 = 挂载点+卷标排序拼接。
+    {
+        use std::sync::Mutex;
+        static LAST_REMOVABLE: Mutex<Option<String>> = Mutex::new(None);
+        let mut removable: Vec<String> = drives
+            .iter()
+            .filter(|d| d.drive_type == "removable")
+            .map(|d| format!("{} ({})", d.mount_point, d.label))
+            .collect();
+        removable.sort();
+        let signature = removable.join(", ");
+        if let Ok(mut last) = LAST_REMOVABLE.lock() {
+            if last.as_deref() != Some(signature.as_str()) {
+                tracing::info!(removable = %signature, "可移动设备变化");
+                *last = Some(signature);
+            }
+        }
+    }
+    drives
 }
 
 #[cfg(target_os = "windows")]

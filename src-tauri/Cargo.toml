@@ -25,6 +25,18 @@ tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+# 后端日志: tracing + tracing-appender 按天轮转写到 app 数据目录 logs/。
+# 不用 tauri-plugin-log: 它的 LogDir 落在 app_log_dir(Windows 是 LocalAppData 下),
+# 不是 app 数据目录; 且轮转按文件大小、文件名不含日期, 与"按天轮转+保留7天"对不上。
+# tracing 本就是传递依赖; 版本全部锁死 patch, 升级时单独验证(见 src/applog.rs)。
+tracing = "=0.1.44"
+tracing-subscriber = { version = "=0.3.24", default-features = false, features = ["fmt", "ansi", "chrono", "std", "tracing-log"] }
+tracing-appender = "=0.2.6"
+# 把依赖里 log crate 的记录收进同一份日志(LogTracer)
+tracing-log = "=0.2.0"
+# 只用来取本地日期(日志文件名/清理)与本地时间戳; 本就是传递依赖。
+chrono = { version = "=0.4.45", default-features = false, features = ["clock", "std"] }
+
 # 图库服务（手机端访问）。只加 HTTP 框架与随机数, 不引 HTTP 客户端。
 axum = "0.8"
 getrandom = "0.2"

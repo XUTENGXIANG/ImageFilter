@@ -38,9 +38,10 @@ fn child_counts(path: &std::path::Path) -> ChildCounts {
 /// Instant browse: 一层目录 + 每个子目录的**直接**计数(子目录/照片/视频)。
 #[tauri::command]
 pub async fn browse_directory(dir_path: String) -> Result<FolderEntry, String> {
+    crate::applog::logged("browse_directory", async move {
     let path = std::path::Path::new(&dir_path);
     if !path.is_dir() {
-        return Err("Not a directory".into());
+        return crate::applog::logged("browse_directory", Err("Not a directory".into()));
     }
 
     let mut photo_count: u32 = 0;
@@ -90,6 +91,8 @@ pub async fn browse_directory(dir_path: String) -> Result<FolderEntry, String> {
         has_subdirs: !subfolders.is_empty(),
         subfolders,
     })
+
+    }.await)
 }
 
 /// 后台计数的"代次" — 每次 count_folders 领一个新的; 旧任务在遍历中检测到已被取代就立即退出。
@@ -137,6 +140,7 @@ fn is_bulk_volume(_path: &std::path::Path) -> bool {
 pub async fn count_folders(
     folder_paths: Vec<String>,
 ) -> Result<std::collections::HashMap<String, u32>, String> {
+    crate::applog::logged("count_folders", async move {
     // 领一个代次: 比它旧的遍历会在下面检测到并被取消
     let my_gen = COUNT_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
 
@@ -156,6 +160,8 @@ pub async fn count_folders(
     })
     .await
     .map_err(|e| format!("计数任务失败: {}", e))
+
+    }.await)
 }
 
 /// Count ALL photos in directory tree.

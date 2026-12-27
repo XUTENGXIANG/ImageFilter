@@ -129,17 +129,26 @@ pub async fn get_import_history(
     state: tauri::State<'_, DbState>,
     limit: u32,
 ) -> Result<Vec<ImportHistory>, Error> {
+    crate::applog::logged("get_import_history", async move {
     Ok(fetch_history(&state.pool, limit).await?)
+
+    }.await)
 }
 
 #[tauri::command]
 pub async fn count_import_history(state: tauri::State<'_, DbState>) -> Result<i64, Error> {
+    crate::applog::logged("count_import_history", async move {
     Ok(count_history(&state.pool).await?)
+
+    }.await)
 }
 
 #[tauri::command]
 pub async fn get_rules(state: tauri::State<'_, DbState>) -> Result<Vec<ImportRule>, Error> {
+    crate::applog::logged("get_rules", async move {
     Ok(fetch_rules(&state.pool).await?)
+
+    }.await)
 }
 
 /// 列出全部命名方案(按 id, 即"先建的在前")
@@ -204,7 +213,10 @@ pub async fn save_rule(
     folder_template: String,
     file_template: String,
 ) -> Result<i64, Error> {
+    crate::applog::logged("save_rule", async move {
     save_rule_inner(&state.pool, &name, &folder_template, &file_template).await
+
+    }.await)
 }
 
 #[cfg(test)]
