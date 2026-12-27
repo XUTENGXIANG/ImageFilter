@@ -61,10 +61,19 @@ jobs:
 
       # 发布约束：Release 简介必须使用 ImageFilter vX.Y.Z / 新增功能：/ 条目 的模板。
       # 对应版本的完整文案写进 docs/ImageFilter-更新说明.md，发布前替换这里的占位。
+      # 自动更新: tauri.conf.json 已开 createUpdaterArtifacts, 构建时会用
+      # TAURI_SIGNING_PRIVATE_KEY 给更新包签名, tauri-action 自动生成并上传
+      # latest.json(应用内更新检查就拉这个文件)。
+      # ⚠️ 发布前必须在仓库 Settings → Secrets and variables → Actions 里加:
+      #   TAURI_SIGNING_PRIVATE_KEY = 私钥文件(if-updater.key)的全部内容
+      # 私钥无密码, 所以不需要 TAURI_SIGNING_PRIVATE_KEY_PASSWORD。
+      # 没加这个 Secret 时构建会直接失败(找不到签名密钥), 这是故意的:
+      # 宁可发不出去, 也不要发出一个用户永远更新不了的版本。
       - name: Build & upload installers
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "ImageFilter ${{ github.ref_name }}"
@@ -74,4 +83,5 @@ jobs:
             - 请按 docs/ImageFilter-更新说明.md 对应版本段落填写
           args: ${{ matrix.platform == 'macos-latest' && '--target universal-apple-darwin' || '' }}
           releaseDraft: true
+          uploadUpdaterJson: true
           prerelease: false
