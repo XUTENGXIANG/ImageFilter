@@ -106,7 +106,7 @@ function lrcNoticeText(t: TFunction, n: LrcNotice): string {
 /**
  * ③ 分析结果筛选: **没分析过的照片一律不算命中**(docs 4.2) ——
  * 所以"只看模糊"在还没分析时会得到空网格, 必须靠网格顶部的"还有 N 张未分析"提示兜底。
- * duplicate 用 `duplicateGroup !== undefined`: **包含"最佳"那张**
+ * duplicate 用 `duplicateGroup != null`(兼容后端旧版的 null): **包含"最佳"那张**
  * (它卡片上显示"最佳"徽标而不是"重复", 筛选口径与徽标口径不同, 有意如此, docs 4.5)。
  */
 function matchesFlag(a: AnalysisResult | undefined, flag: FlagFilter): boolean {
@@ -115,7 +115,7 @@ function matchesFlag(a: AnalysisResult | undefined, flag: FlagFilter): boolean {
   if (flag === "blurry") return !!a.isBlurry;
   if (flag === "over") return !!a.isOverexposed;
   if (flag === "under") return !!a.isUnderexposed;
-  if (flag === "duplicate") return a.duplicateGroup !== undefined;
+  if (flag === "duplicate") return a.duplicateGroup != null;
   return !!a.isBestInGroup; // best
 }
 

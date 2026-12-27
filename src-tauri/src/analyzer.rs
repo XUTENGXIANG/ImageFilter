@@ -15,6 +15,9 @@ pub struct AnalysisResult {
     pub is_blurry: bool,
     pub is_overexposed: bool,
     pub is_underexposed: bool,
+    /// 无组时字段缺席(前端以 undefined 判断); 若序列化成 null,
+    /// 前端 `!== undefined` 会把每张分析过的照片都标成"重复"(实机回归)。
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub duplicate_group: Option<u32>,
     pub is_best_in_group: bool,
 }
@@ -881,6 +884,82 @@ mod tests {
         assert_eq!(a.dist(&b), 5);
         let groups = group_duplicates(&[a, b], DUPLICATE_MAX_DISTANCE);
         assert_eq!(groups, vec![vec![0, 1]]);
+    }
+
+    /// 回归(用户实机: 24 张不同照片全被标"重复", 仅 1 张"最佳"):
+    /// 前端用 `duplicateGroup !== undefined` 判断是否在重复组内,
+    /// 而 serde 把 `None` 序列化成 JSON `null` —— `null !== undefined` 为真,
+    /// 于是**每张分析过的照片**都挂上重复徽标(只有组内最佳因 isBestInGroup 例外)。
+    /// 契约: 无组时字段必须缺席(前端 undefined), 有组时必须是数字。
+    #[test]
+    fn analysis_result_omits_duplicate_group_when_none() {
+        let none = AnalysisResult {
+            path: "a.jpg".into(),
+            blur_score: 100.0,
+            is_blurry: false,
+            is_overexposed: false,
+            is_underexposed: false,
+            duplicate_group: None,
+            is_best_in_group: false,
+        };
+        let v = serde_json::to_value(&none).unwrap();
+        assert!(
+            v.get("duplicateGroup").is_none(),
+            "无重复组时 duplicateGroup 必须缺席, 实际序列化为: {}",
+            v
+        );
+
+        let grouped = AnalysisResult { duplicate_group: Some(2), ..none };
+        let v = serde_json::to_value(&grouped).unwrap();
+        assert_eq!(v["duplicateGroup"], serde_json::json!(2));
+    }
+
+    /// 多张明显不同的合成场景不应被归为同组; 近似副本应与原图同组。
+    /// (排除分组算法本身把所有图连成大组的可能 —— 实机全标重复的根因在序列化, 见上)
+    #[test]
+    fn distinct_scenes_are_not_grouped_but_copies_are() {
+        let hasher = image_hasher::HasherConfig::new()
+            .hash_alg(image_hasher::HashAlg::DoubleGradient)
+            .hash_size(16, 16)
+            .to_hasher();
+
+        // 4 个结构完全不同的场景: 竖条纹 / 横条纹 / 棋盘 / 对角渐变+色块
+        let vertical = stripes(512, 8);
+        let mut horiz = image::GrayImage::new(512, 512);
+        for (_x, y, p) in horiz.enumerate_pixels_mut() {
+            *p = image::Luma([if (y / 64) % 2 == 0 { 30 } else { 220 }]);
+        }
+        let mut checker = image::GrayImage::new(512, 512);
+        for (x, y, p) in checker.enumerate_pixels_mut() {
+            *p = image::Luma([if (x / 64 + y / 64) % 2 == 0 { 20 } else { 235 }]);
+        }
+        let mut blocks = image::GrayImage::new(512, 512);
+        for (x, y, p) in blocks.enumerate_pixels_mut() {
+            let v = ((x * 255 / 512) as i32 + (y * 128 / 512) as i32
+                + if x > 256 && y < 256 { 60 } else { 0 })
+            .clamp(0, 255) as u8;
+            *p = image::Luma([v]);
+        }
+        let scenes = [
+            vertical.clone(),
+            image::DynamicImage::ImageLuma8(horiz),
+            image::DynamicImage::ImageLuma8(checker),
+            image::DynamicImage::ImageLuma8(blocks),
+        ];
+        // 第 5 张是第 1 张的轻微重压副本, 应只与第 1 张同组
+        let mut jpeg_bytes: Vec<u8> = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg_bytes, 85)
+            .encode_image(&vertical.to_luma8())
+            .expect("编码 JPEG 失败");
+        let copy = image::load_from_memory(&jpeg_bytes).expect("解码 JPEG 失败");
+
+        let hashes: Vec<_> = scenes
+            .iter()
+            .chain(std::iter::once(&copy))
+            .map(|img| hasher.hash_image(img))
+            .collect();
+        let groups = group_duplicates(&hashes, DUPLICATE_MAX_DISTANCE);
+        assert_eq!(groups, vec![vec![0, 4]], "只有原图与副本应同组: {:?}", groups);
     }
 
     /// 已知盲区(特征化测试, 数据见 docs/检测阈值复核.md):
