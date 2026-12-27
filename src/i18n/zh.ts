@@ -270,6 +270,9 @@ export default {
     best: "最佳",
     pendingAnalysis: "还有 {n} 张未分析",
     analyzePending: "分析这 {n} 张",
+    analysisDone: "分析完成 {n} 张：模糊 {blurry} · 过曝 {over} · 欠曝 {under} · 重复 {dup} · 最佳 {best}",
+    analysisDoneClean: "分析完成 {n} 张，全部正常",
+    analysisFailed: "AI 分析失败：{reason}",
     noMatch: "没有照片符合当前筛选",
   },
 

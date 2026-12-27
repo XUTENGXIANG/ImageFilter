@@ -261,6 +261,9 @@ export default {
     best: "Best",
     pendingAnalysis: "{n} photos not analyzed yet",
     analyzePending: "Analyze these {n}",
+    analysisDone: "Analyzed {n}: blurry {blurry} · overexposed {over} · underexposed {under} · duplicate {dup} · best {best}",
+    analysisDoneClean: "Analyzed {n} photos, all clean",
+    analysisFailed: "AI analysis failed: {reason}",
     noMatch: "No photos match the current filters",
   },
 

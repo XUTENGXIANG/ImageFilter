@@ -232,6 +232,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
     setSelectedPhoto,
     analyzing,
     analysis,
+    analysisNotice,
     runAnalysis,
     stopAnalysis,
     ratings,
@@ -375,6 +376,29 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
     showToast(xmpNoticeText(t, xmpNotice), 4000, xmpNotice.kind === "failed" ? "error" : "info");
     // 只依赖 notice 本身: seq 变了就是一次新提示
   }, [xmpNotice]);
+
+  // AI 分析结束提示: 徽标只在有问题时出现, 全正常时不弹一句汇总,
+  // 用户会以为分析没输出(实机反馈)。失败同样要明说, 不能只打 console。
+  useEffect(() => {
+    if (!analysisNotice) return;
+    if (analysisNotice.kind === "failed") {
+      showToast(t("grid.analysisFailed", { reason: analysisNotice.reason }), 4000, "error");
+      return;
+    }
+    const s = analysisNotice.summary;
+    const allClean = s.received > 0 && s.clean === s.received;
+    showToast(
+      allClean
+        ? t("grid.analysisDoneClean", { n: s.received })
+        : t("grid.analysisDone", {
+            n: s.received, blurry: s.blurry, over: s.overexposed,
+            under: s.underexposed, dup: s.duplicate, best: s.best,
+          }),
+      4000,
+      allClean ? "success" : "info",
+    );
+    // 只依赖 notice 本身: seq 变了就是一次新提示
+  }, [analysisNotice]);
 
   // Phase 7: Lightroom 发送失败提示(成功提示走 ImportBar 里的常驻行, 不用 toast ——
   // 它需要同时说明"发的是哪个文件夹"和"还有 N 个文件夹没发", 一句话 toast 装不下)。

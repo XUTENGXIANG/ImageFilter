@@ -26,6 +26,14 @@ import {
   type LrcNotice, type LrcPhase, type LrcSendMode, type LrcSentInfo,
 } from "./lightroom";
 import { SYNC_APPROVED_EVENT, SYNC_APPROVED_WINDOW_MS } from "./lib/sync";
+import {
+  mergeDuplicateResults, summarizeAnalysis, type AnalysisSummary,
+} from "./analysis-summary";
+
+/** AI 分析结束的一次性提示: seq 保证每次都重新触发 App 的 toast。 */
+export type AnalysisNotice =
+  | { seq: number; kind: "done"; summary: AnalysisSummary }
+  | { seq: number; kind: "failed"; reason: string };
 
 function entryToNode(entry: FolderEntry): FolderNode {
   return {
@@ -555,6 +563,10 @@ export function useScanner() {
     analysisRef.current = next;
     setAnalysis(next);
   }, []);
+  // 分析结束提示(汇总/失败)。徽标只在有问题时出现, 全正常时界面毫无变化,
+  // 用户会以为"分析不输出" —— 跑完必须有一句明确结果, 失败也不能只打 console。
+  const [analysisNotice, setAnalysisNotice] = useState<AnalysisNotice | null>(null);
+  const analysisNoticeSeq = useRef(0);
   // Ratings & sort
   const [ratings, setRatings] = useState<Record<string, number>>(() => {
     try { return JSON.parse(localStorage.getItem("imagefilter-ratings") || "{}"); }
@@ -1329,22 +1341,33 @@ export function useScanner() {
       results[r.path] = r;
       commitAnalysis({ ...results });
     };
-    await invoke("analyze_photos", { filePaths: paths, onProgress }).catch(console.error);
+    let failure: string | null = null;
+    await invoke("analyze_photos", { filePaths: paths, onProgress }).catch((err) => {
+      console.error("analyze_photos:", err);
+      failure = String(err);
+    });
 
     // Step 2: duplicate detection
     // 注意(已有语义, 不改 Rust): 判重只在**本次传入的集合内**进行,
     // 所以选区分析时"重复"只在选区内成立、"最佳"也可能与全量结果不同。
+    let merged = results;
     try {
       const dups = await invoke<AnalysisResult[]>("find_duplicates", { filePaths: paths });
-      for (const d of dups) {
-        if (d.duplicateGroup != null) {
-          results[d.path] = { ...(results[d.path] || {} as AnalysisResult), ...d };
-        }
-      }
-      commitAnalysis({ ...results });
-    } catch (err) { console.error("find_duplicates:", err); }
+      merged = mergeDuplicateResults(results, dups);
+      commitAnalysis({ ...merged });
+    } catch (err) {
+      console.error("find_duplicates:", err);
+      failure ??= String(err);
+    }
 
     setAnalyzing(false);
+    // 结束提示: 成功给汇总(全正常也要说), 失败给原因 —— 不能静默。
+    analysisNoticeSeq.current += 1;
+    setAnalysisNotice(
+      failure
+        ? { seq: analysisNoticeSeq.current, kind: "failed", reason: failure }
+        : { seq: analysisNoticeSeq.current, kind: "done", summary: summarizeAnalysis(merged, paths) },
+    );
   }, [commitAnalysis]);
 
   const loadExif = useCallback(async (photo: ScannedPhoto) => {
@@ -1394,7 +1417,7 @@ export function useScanner() {
       load: loadRules, pick: pickScheme, save: saveScheme,
     } satisfies ImportSchemeApi,
     customFolder, setCustomFolder, useCustomFolder, setUseCustomFolder,
-    analyzing, analysis, runAnalysis, stopAnalysis,
+    analyzing, analysis, analysisNotice, runAnalysis, stopAnalysis,
     ratings, setRating, sortBy, setSortBy, starFilter, setStarFilter,
     // Phase 4: 颜色标签 + 三个筛选维度 + 排序方向 + 标签修饰键
     labels, setLabel, labelFilter, setLabelFilter, flagFilter, setFlagFilter,
