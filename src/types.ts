@@ -117,7 +117,7 @@ export interface AnalysisResult {
   isBlurry: boolean;
   isOverexposed: boolean;
   isUnderexposed: boolean;
-  duplicateGroup?: number;
+  duplicateGroup?: number | null;
   isBestInGroup: boolean;
 }
 

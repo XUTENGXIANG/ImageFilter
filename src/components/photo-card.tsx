@@ -61,7 +61,7 @@ export const PhotoCard = memo(function PhotoCard({
   isFocused: boolean;
   /** fit = 完整构图(默认); fill = 填满方形格子 */
   fit: "fit" | "fill";
-  analysis?: { isBlurry?: boolean; isOverexposed?: boolean; isUnderexposed?: boolean; isBestInGroup?: boolean; duplicateGroup?: number };
+  analysis?: { isBlurry?: boolean; isOverexposed?: boolean; isUnderexposed?: boolean; isBestInGroup?: boolean; duplicateGroup?: number | null };
   rating?: number;
   label?: Label;
   onActivate: (mods: { ctrlKey: boolean; shiftKey: boolean }) => void;
@@ -136,7 +136,7 @@ export const PhotoCard = memo(function PhotoCard({
         {analysis?.isBlurry && <Badge tone="blurry" label={t("grid.blurry")} />}
         {analysis?.isOverexposed && <Badge tone="over" label={t("grid.overexposed")} />}
         {analysis?.isUnderexposed && <Badge tone="under" label={t("grid.underexposed")} />}
-        {analysis?.duplicateGroup !== undefined && !analysis?.isBestInGroup && <Badge tone="dup" label={t("grid.duplicate")} />}
+        {analysis?.duplicateGroup != null && !analysis?.isBestInGroup && <Badge tone="dup" label={t("grid.duplicate")} />}
         {analysis?.isBestInGroup && <Badge tone="best" label={t("grid.best")} />}
         {/* Phase 4: 颜色标签 —— **只读**展示(卡片不新增可点区域: 免得又多一个
             "点了会不会勾选"的交互面)。鼠标入口是右键"颜色标签"子菜单,

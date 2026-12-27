@@ -1337,7 +1337,7 @@ export function useScanner() {
     try {
       const dups = await invoke<AnalysisResult[]>("find_duplicates", { filePaths: paths });
       for (const d of dups) {
-        if (d.duplicateGroup !== undefined) {
+        if (d.duplicateGroup != null) {
           results[d.path] = { ...(results[d.path] || {} as AnalysisResult), ...d };
         }
       }
