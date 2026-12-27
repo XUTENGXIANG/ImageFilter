@@ -5,14 +5,13 @@
 <h1 align="center">ImageFilter</h1>
 
 <p align="center">
-  A RAW culling &amp; import tool — fast preview, cull, and archive. Everything stays local.
+  <strong>Cull first, import second.</strong> Browse straight from the card, rate with the keyboard, and send only the keepers to Lightroom.
 </p>
 
 <p align="center">
   <a href="https://github.com/XUTENGXIANG/ImageFilter/releases/latest"><img src="https://img.shields.io/github/v/release/XUTENGXIANG/ImageFilter?sort=semver&amp;color=1f883d" alt="Release"></a>
   <a href="https://github.com/XUTENGXIANG/ImageFilter/actions/workflows/build.yml"><img src="https://github.com/XUTENGXIANG/ImageFilter/actions/workflows/build.yml/badge.svg" alt="Build"></a>
-  <a href="https://github.com/XUTENGXIANG/ImageFilter/actions/workflows/android.yml"><img src="https://github.com/XUTENGXIANG/ImageFilter/actions/workflows/android.yml/badge.svg" alt="Android"></a>
-  <a href="#"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20macOS%20%7C%20Android-lightgrey" alt="Platform"></a>
+  <a href="#"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey" alt="Platform"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/XUTENGXIANG/ImageFilter" alt="License"></a>
   <a href="https://github.com/XUTENGXIANG/ImageFilter/releases/latest"><img src="https://img.shields.io/badge/download-latest-green" alt="Download"></a>
 </p>
@@ -25,239 +24,128 @@
 
 ---
 
-## Contents
+You come back from a shoot with thousands of RAW files on the card. The usual workflow imports the whole card into Lightroom first, then culls — rejects eating disk space, catalog size, and your time.
 
-- [Overview](#overview)
-- [Screenshots](#screenshots)
-- [Installation](#installation)
-- [Quick Start](#quick-start)
-- [Tech Stack](#tech-stack)
-- [Development](#development)
-- [Project Structure](#project-structure)
-- [Docs](#docs)
-- [Known limitations](#known-limitations)
-- [Contributing](#contributing)
-- [Feedback & acknowledgements](#feedback--acknowledgements)
-- [License](#license)
+**ImageFilter culls before import**: preview straight from the card, rate and label with the keyboard, let blur and burst-duplicate detection flag the obvious rejects, then copy only the keepers to your destination folder. Ratings and color labels are written to XMP sidecars, so they are already there when you import into Lightroom.
 
-## Overview
+Everything runs locally — photos never leave your machine. Free and open source.
 
-The usual workflow imports the whole card into Lightroom first, then culls through thousands of photos. ImageFilter culls before import: browse straight from the card, rate with stars / `J` / `X`, then copy only the keepers to the destination folder.
+<!-- 📸 Screenshot placeholder 1: main grid with real photos and ratings, dark theme, ≥1600px wide, save as assets/screenshot-main.jpg and replace the image below -->
 
-A complete RAW first-pass culling workflow for photographers — insert the card, preview, rate, and archive.
+<p align="center">
+  <a href="assets/screenshot-light-grid.jpg"><img src="assets/screenshot-light-grid.jpg" alt="ImageFilter main window" width="820"></a>
+</p>
 
-- Grid thumbnail preview with instant browsing; LrC-style star ratings for the first pass
-- Native support for mainstream RAW formats, with a dedicated built-in DNG decoder
-- Automatic blur / overexposure / burst-duplicate detection to assist rating
-- Template-based naming and auto-archiving; MD5 verification keeps data intact
-- Everything is processed locally — photos never leave your machine
+## Why ImageFilter
 
----
+- **Browse from the card, no import first** — cards are detected the moment you insert them, thumbnails appear in seconds
+- **Keyboard-first culling** — `J` keep, `X` reject, `1`–`5` stars, one-key color labels; the same muscle memory as Lightroom
+- **1:1 focus check** — press `Z` in the viewer to zoom to actual pixels and drag around; toolbar button and live zoom percentage included
+- **Blur / exposure / duplicate detection** — soft shots, blown highlights, and burst duplicates are flagged for you; you make the final call
+- **Import only the keepers** — auto-organize by date / camera / sequence, with a completion report: imported, skipped, and failed files at a glance
+- **One-click picks export** — copy your starred or labeled selects to a folder for the client, XMP sidecars included
+- **Seamless Lightroom handoff** — ratings and labels go into XMP sidecars and show up in Lightroom, no re-culling
+- **Data safety first** — no delete feature, never overwrites existing files, MD5 verification after copying, sidecars only — originals untouched (see FAQ)
+- **Auto-update** — upgrade in-app when a new version ships
 
-> **Development status**
-> - Still in active development — ideas and feedback are welcome!
-> - macOS builds may have known issues due to a lack of build environment; please file an issue if you hit one.
-> - Thanks to all contributors!
+<!-- 📸 Screenshot placeholder 2: viewer at 1:1 zoom, save as assets/screenshot-viewer-1to1.jpg -->
+<!-- 📸 Screenshot placeholder 3: import completion report, save as assets/screenshot-import-report.jpg -->
+<!-- 📸 Screenshot placeholder 4: shortcut cheat sheet (press ?), save as assets/screenshot-shortcuts.jpg -->
 
----
+## Download & Install
 
-## Screenshots
-
-<table>
-  <tr>
-    <td align="center" width="50%"><a href="assets/screenshot-light-grid.jpg"><img src="assets/screenshot-light-grid.jpg" alt="Light · Main UI"></a><br><sub>Light · Main UI</sub></td>
-    <td align="center" width="50%"><a href="assets/screenshot-light-clean.jpg"><img src="assets/screenshot-light-clean.jpg" alt="Light · Grid"></a><br><sub>Light · Grid</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><a href="assets/screenshot-light-empty.jpg"><img src="assets/screenshot-light-empty.jpg" alt="Light · Empty state"></a><br><sub>Light · Empty state</sub></td>
-    <td align="center" width="50%"><a href="assets/screenshot-dark-empty.jpg"><img src="assets/screenshot-dark-empty.jpg" alt="Dark · Empty state"></a><br><sub>Dark · Empty state</sub></td>
-  </tr>
-</table>
-
-Double-click a photo to open the fullscreen viewer: scroll to zoom, drag to pan, rotate, and rate directly from the viewer. The UI supports dark / light themes, Chinese / English switching, and the Windows Mica glass background.
-
-## Installation
-
-Download the installer for your platform from [Releases](https://github.com/XUTENGXIANG/ImageFilter/releases):
+Windows 10 / 11. Get the latest build from [Releases](https://github.com/XUTENGXIANG/ImageFilter/releases/latest):
 
 | File | Description |
 |------|-------------|
-| `ImageFilter_x64-setup.exe` | NSIS installer (recommended) |
+| `ImageFilter_x64-setup.exe` | Installer (recommended) |
 | `ImageFilter_x64_zh-CN.msi` | MSI installer |
-| `ImageFilter-Mobile-<version>.apk` | Android client (same LAN as the desktop app) |
 
-Double-click to install. If downloads are slow, use the [official website](https://tensyn.online/#download) or the links on [Releases](https://github.com/XUTENGXIANG/ImageFilter/releases). macOS builds are available on [Releases](https://github.com/XUTENGXIANG/ImageFilter/releases).
+Double-click and follow the prompts. If downloads are slow, use the [official website](https://tensyn.online/#download).
 
-The Android client connects over the local network: open **Settings → Gallery Service**
-on the desktop, turn the service on, then pair by scanning the QR code or entering the
-address manually. The service is off by default and listens on the LAN only.
+> **"Windows protected your PC" on install?**
+> The installer is not code-signed yet (signing is being arranged through a free open-source program), which is what triggers this warning — it does not mean the software is unsafe. Click "More info" → "Run anyway". The project is open source; you can audit the code or build it yourself.
+
+Experimental macOS and Android builds are on [Releases](https://github.com/XUTENGXIANG/ImageFilter/releases), but **Windows is the primary platform** and macOS is not fully verified on real hardware. The Android client connects to the desktop app over your LAN (enable **Settings → Gallery Service** on the desktop and pair by QR code; the service is off by default and LAN-only).
 
 ## Quick Start
 
-1. Connect an SD card or camera — the device is detected automatically in the left sidebar
-2. Click the device, browse folders, and open the target folder to view photos
-3. Single-click to select a photo (click again to deselect); `Shift`-click for range selection
-4. Choose a destination folder at the bottom and click "Import"
+1. **Insert the card** — SD card or camera; the device appears in the sidebar instantly
+2. **Cull** — open the photo folder and rate with `J` / `X` / `1`–`5`; double-click for the viewer and press `Z` to check focus at 1:1
+3. **Import** — pick a destination folder at the bottom and click Import; only keepers are copied, and you get a completion report
 
-### Keyboard Shortcuts
+Organize on import with templates: `{date}` date taken, `{camera}` camera model, `{seq}` sequence number, `{original}` original file name. For example `{date}/{camera}/{seq}.{ext}` produces `2026-08-10/Sony_A7M4/0001.ARW`, with ratings and labels written to `0001.xmp`.
+
+## Supported Formats
+
+| Type | Formats |
+|------|---------|
+| RAW | Sony ARW, Canon CR2 / CR3, Nikon NEF, Fujifilm RAF, Olympus ORF, Panasonic RW2, Pentax PEF, Samsung SRW, DNG |
+| DNG note | Includes **JPEG XL-compressed DNG** from Lightroom HDR / panorama merges — previews work |
+| Images | JPG, PNG, TIFF, WebP, HEIC / HEIF, GIF, BMP |
+| Video | MP4, MOV, AVI, MKV (browse & import) |
+
+## Keyboard Shortcuts
+
+Press `?` or `F1` in the app for the full cheat sheet. The essentials:
 
 | Key | Action |
 |-----|--------|
-| `J` | Keep (3 stars) |
-| `X` | Reject (0 stars) |
+| `J` / `X` | Keep (3 stars) / Reject (0 stars) |
 | `1`–`5` | Star rating |
-| `←` / `→` | Previous / next photo in viewer |
+| `Ctrl`/`Alt` + `1`–`5` | Color label (`+0` clears) |
+| Arrow keys | Move in grid; previous / next in viewer |
+| `Enter` / `Space` | Open viewer / select |
+| `Z` | Viewer 1:1 zoom / back to fit |
+| `+` / `-` / `0` | Viewer zoom / reset view |
 | `R` / `Shift+R` | Rotate in viewer |
-| `0` | Reset view in viewer |
+| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo |
+| `?` / `F1` | Shortcut cheat sheet |
 
-### Naming Rules
+## FAQ
 
-Organize files automatically on import with templates:
+**Can it delete or damage my photos?**
+No. There is no delete feature. Import and export only copy, never overwrite existing files (name clashes are renamed or skipped), copies are MD5-verified, and ratings/labels go to XMP sidecars — originals are never modified. Files on your card stay exactly as they were.
 
-- `{date}` — date taken (2026-08-10)
-- `{camera}` — camera model (Sony_A7M4)
-- `{seq}` — sequence number (0001)
-- `{original}` — original file name
+**How does it work with Lightroom?**
+Ratings and color labels are written to XMP sidecars. Import the destination folder into Lightroom and your marks are already there. A Lightroom handoff helper is included on Windows.
 
-Example: `{date}/{camera}/{seq}.{ext}` produces `2026-08-10/Sony_A7M4/0001.ARW`
+**How accurate is blur/duplicate detection?**
+It flags, you decide: blur, over/underexposure, and near-duplicate bursts are marked so you can skim fast. Known blind spots: very noisy high-ISO blur may be missed, and sharp low-contrast scenes (fog, snow) may be flagged. The 1:1 focus check is the final word.
 
-Resulting folder after import:
+**Are my photos uploaded anywhere?**
+No. Everything is local — no account, no cloud. Auto-update only checks the version manifest on GitHub.
 
-```text
-2026-08-10/
-  Sony_A7M4/
-    0001.ARW
-    0001.xmp
-    0002.ARW
-    0002.xmp
-```
+**Why the install warning?**
+The installer is not code-signed yet, and Windows warns about all unsigned software. Signing via a free open-source program is in progress; until then, "Run anyway" installs it, or build from source if you prefer.
 
-## Tech Stack
-
-| Layer | Technology |
-|-------|------------|
-| Framework | Tauri 2, React 19, TypeScript |
-| UI | Tailwind CSS 4, shadcn/ui, IconPark |
-| RAW decoding | rawler, WIC, tinydng, zune-jpeg, fast_image_resize |
-| Thumbnails | Windows Shell (WIC / IShellItemImageFactory) first, fallback to embedded preview + zune-jpeg; disk cache |
-| Image analysis | image_hasher (perceptual hash) + Laplacian / histogram |
-| Storage | SQLite (import history / rules) + XMP sidecars |
-| Mobile | Android Compose, Coil 3, OkHttp |
-| LAN service | axum 0.8, mDNS |
+**macOS / mobile support?**
+Windows first. macOS builds exist but are not fully verified; the Android client can browse and cull over your LAN via the desktop app. Issues with your OS version are welcome.
 
 ## Development
 
 Requirements: Node.js 20+, stable Rust, MSVC Build Tools.
 
 ```bash
-# Clone the repository
 git clone https://github.com/XUTENGXIANG/ImageFilter.git
 cd ImageFilter
-
-# Install dependencies
 npm install
-
-# Development mode (hot reload)
-npx tauri dev
-
-# Build installers
-npx tauri build
+npx tauri dev    # dev mode (hot reload)
+npx tauri build  # build installers into src-tauri/target/release/bundle/
 ```
 
-Build output goes to `src-tauri/target/release/bundle/`.
+Stack: Tauri 2 + React 19 + TypeScript, Rust backend (rawler and friends for RAW decoding), SQLite for import history. Read the [handoff doc](docs/ImageFilter-交接与上手.md) before contributing; see the [docs index](docs/README.md) and [release notes](docs/ImageFilter-更新说明.md).
 
-### Dev-mode notes (for developers)
+## Feedback
 
-`npx tauri dev` does three things in order:
+Bugs, ideas, and camera-format requests: [GitHub Issues](https://github.com/XUTENGXIANG/ImageFilter/issues). Version, OS, and reproduction steps help a lot.
 
-1. Runs `beforeDevCommand` (`npm run dev`) to start the Vite dev server on port **1420**
-2. Compiles the Rust backend (`src-tauri/`; 2–5 min on first run, incremental afterwards)
-3. Launches `image-filter.exe` with the app window
-
-Window config (`tauri.conf.json`): 1200×800, min 900×600, **borderless** (the title bar is a React component; drag via `data-tauri-drag-region`).
-
-**Port 1420 occupied (common gotcha)**: stale vite processes survive window close and cause `beforeDevCommand terminated with non-zero status`.
-
-```bash
-netstat -ano | findstr ":1420" | findstr LISTEN   # find the PID
-taskkill /PID <PID> /F                            # kill it, then restart
-npx tauri dev
-```
-
-**Running in the background** (when the terminal is blocked):
-
-```bash
-npx tauri dev 2>&1 | tee dev.log
-tasklist | findstr image-filter    # confirm the window process is up
-```
-
-**Hot reload**: frontend changes apply instantly via Vite HMR; Rust changes trigger an incremental rebuild and window restart. Before touching `viewer.tsx`'s loading state machine, read section 5 of `docs/ImageFilter-交接与上手.md` (every branch exists to fix a visual bug — don't "simplify" them).
-
-**Versioning**: bump `package.json`, `tauri.conf.json` and `src-tauri/Cargo.toml` together;
-Android reads `android/version.properties` and the Gradle build verifies it matches the
-desktop files. Increment `versionCode` for every Android release. Tag `vX.Y.Z` and push;
-the GitHub Actions workflows build the installers and APK.
-
-## Project Structure
-
-```
-src/                  # React frontend
-  App.tsx             # Main UI (three-pane layout + floating toolbars)
-  useScanner.ts       # State management and business logic
-  viewer.tsx          # Image viewer (progressive loading)
-  i18n/               # Chinese / English translations
-  components/         # Floating panels / toolbars / photo cards
-src-tauri/            # Rust backend
-  src/
-    scanner/          # Devices / browsing / EXIF / image decoding
-    server/           # Embedded LAN gallery service (axum + mDNS + pairing)
-    analyzer.rs       # Blur / exposure / duplicate detection
-    importer.rs       # Import engine
-    win_wic.rs        # Windows WIC decoding
-    tinydng.rs        # DNG decoding (FFI)
-  third_party/tinydng # DNG decoder C++ sources
-android/              # Android Compose client
-docs/                 # Handoff docs, project log, SDD plans and evidence
-```
-
-## Docs
-
-- [Handoff & onboarding](docs/ImageFilter-交接与上手.md) — read this first
-- [Documentation index](docs/README.md) — all docs, archive and SDD
-- [Release notes](docs/ImageFilter-更新说明.md) — version changes
-
-## Known limitations
-
-- macOS builds are not fully verified on real hardware; include the OS version and reproduction steps in issues.
-- The Android client is LAN-only: enable Gallery Service on the desktop and keep both devices on the same network.
-- Lightroom handoff is Windows-only; silent import is not supported yet.
-- There is no delete action; XMP writes only sidecars and never modifies originals.
-
-## Contributing
-
-Read [Handoff & onboarding](docs/ImageFilter-交接与上手.md) first — the code map, invariants and verification tools live there.
-
-For issues, include the version, OS and reproduction steps. For UI changes, attach a screenshot or recording; for import or sidecar changes, include the test files and results.
-
-## Feedback & acknowledgements
-
-Report issues and suggestions via [GitHub Issues](https://github.com/XUTENGXIANG/ImageFilter/issues).
-
-The project builds on Tauri, rawler, image_hasher, axum and other open-source projects; thanks to their maintainers.
+Built on Tauri, rawler, jxl, and other open-source projects — thanks to their maintainers.
 
 ## License
 
-Released under the **GNU Affero General Public License v3.0 or later** (`AGPL-3.0-or-later`) — full text in [LICENSE](LICENSE), third-party notices in [NOTICE](NOTICE).
+**AGPL-3.0-or-later** (GNU Affero General Public License v3.0 or later). Full text in [LICENSE](LICENSE), third-party notices in [NOTICE](NOTICE).
 
-This is a **strong copyleft** license. You may use, modify and distribute this software freely, but any distribution must ship the complete Corresponding Source, and derivative works must also be licensed under AGPL-3.0. Note AGPL section 13 in particular: if you modify the program and let users interact with it **over a network** (for example the Android client talking to the desktop sync service), you must offer those users the Corresponding Source.
+In short: use, modify, and distribute freely, but distributions must include the complete source and derivatives must stay AGPL; offering a modified version over a network also requires providing source (AGPL section 13). Closed-source distribution is not permitted. Provided "as is", without warranty. Copyright holder: **XUTENGXIANG** (2026).
 
-**Closed-source distribution or embedding into closed-source products is no longer permitted.** Commercial use is allowed, but remains bound by copyleft.
-
-The software is provided "as is", without warranty of any kind. Copyright holder: **XUTENGXIANG** (2026).
-
-**Historical licensing**: releases up to and including v1.3.0 were published under the MIT License. That grant remains valid and irrevocable for those who received those versions; its text is archived at [`docs/archive/LICENSE-MIT-1.3.0.txt`](docs/archive/LICENSE-MIT-1.3.0.txt). **From the releases after v1.3.0 onward, MIT is no longer offered — new versions are licensed under AGPL-3.0-or-later only.**
-
-Corresponding Source: <https://github.com/XUTENGXIANG/ImageFilter>
-
-That requirement is wired into the distribution path: the Windows installers (NSIS / MSI) show the license in the setup wizard and drop `LICENSE.txt` and `NOTICE.txt` into the install directory (removed on uninstall), and every source file carries `SPDX-License-Identifier: AGPL-3.0-or-later`.
-
+Historical licensing: releases up to and including v1.3.0 were MIT-licensed; that grant remains valid for those who received them (archived at [`docs/archive/LICENSE-MIT-1.3.0.txt`](docs/archive/LICENSE-MIT-1.3.0.txt)). Later releases are AGPL-3.0-or-later only. Corresponding source: <https://github.com/XUTENGXIANG/ImageFilter>
