@@ -142,6 +142,14 @@ npx tauri build  # 构建安装包，产物在 src-tauri/target/release/bundle/
 
 项目依赖 Tauri、rawler、jxl 等开源项目，感谢它们的维护者。
 
+## Code signing policy
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+
+- 只签署由 GitHub Actions 从本仓库（<https://github.com/XUTENGXIANG/ImageFilter>）源码构建的 Windows 安装包（NSIS），不在本地构建后签名。
+- 作者、代码审核与发布审批均由仓库所有者 XUTENGXIANG 负责；每次发布签名需人工审批后才执行。
+- 签名后的安装包通过 [GitHub Releases](https://github.com/XUTENGXIANG/ImageFilter/releases) 和[官网下载页](https://tensyn.online/#download)分发。
+
 ## 许可
 
 **AGPL-3.0-or-later**（GNU Affero 通用公共许可证第 3 版或更新版本），完整文本见 [LICENSE](LICENSE)，第三方声明见 [NOTICE](NOTICE)。

@@ -142,6 +142,14 @@ Bugs, ideas, and camera-format requests: [GitHub Issues](https://github.com/XUTE
 
 Built on Tauri, rawler, jxl, and other open-source projects — thanks to their maintainers.
 
+## Code signing policy
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+
+- Only Windows installers (NSIS) built by GitHub Actions from this repository (<https://github.com/XUTENGXIANG/ImageFilter>) are signed; no locally built binaries are signed.
+- Authoring, code review, and release approval are all handled by the repository owner, XUTENGXIANG. Every release signing request requires manual approval before it is executed.
+- Signed installers are distributed via [GitHub Releases](https://github.com/XUTENGXIANG/ImageFilter/releases) and the [official download page](https://tensyn.online/#download).
+
 ## License
 
 **AGPL-3.0-or-later** (GNU Affero General Public License v3.0 or later). Full text in [LICENSE](LICENSE), third-party notices in [NOTICE](NOTICE).
