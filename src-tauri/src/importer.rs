@@ -43,6 +43,14 @@ struct ImportedFile {
 ///   · `skipped`  = 目标已存在且内容相同(既不覆盖也不计数, 但**不是失败**);
 ///   · `failed`   = 复制/校验/任务失败;
 ///   · 不变式: `imported + skipped + failed == file_paths.len()`。
+/// 单张失败的明细(导入报告里逐条列出, 让用户知道是哪张、为什么)。
+#[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportFailure {
+    pub file_name: String,
+    pub reason: String,
+}
+
 #[derive(Debug, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportSummary {
@@ -50,6 +58,14 @@ pub struct ImportSummary {
     pub skipped: u32,
     pub renamed: u32,
     pub failed: u32,
+    /// 真正复制进归档的字节数(只算 imported, 跳过的不算 —— 报告里写"共 X")。
+    pub total_bytes: u64,
+    /// 整批耗时(毫秒), 命令入口计时。
+    pub elapsed_ms: u64,
+    /// 实际落盘的根目录(含 custom_folder), 报告里"打开目标文件夹"用它。
+    pub dest_dir: String,
+    /// 失败明细, 长度 == failed。
+    pub failures: Vec<ImportFailure>,
 }
 
 /// 导入过程中的计数累积。单独成结构是为了能单测(命令体拿不到 Channel/State):
@@ -60,6 +76,8 @@ struct ImportTally {
     skipped: u32,
     renamed: u32,
     failed: u32,
+    total_bytes: u64,
+    failures: Vec<ImportFailure>,
 }
 
 impl ImportTally {
@@ -70,22 +88,31 @@ impl ImportTally {
             return;
         }
         self.imported += 1;
+        self.total_bytes += f.size;
         if f.renamed {
             self.renamed += 1;
         }
     }
 
-    /// 一次失败(复制/校验/任务失败)
-    fn record_error(&mut self) {
+    /// 一次失败(复制/校验/任务失败), 带上文件名与原因进报告
+    fn record_error(&mut self, file_name: &str, reason: String) {
         self.failed += 1;
+        self.failures.push(ImportFailure {
+            file_name: file_name.to_string(),
+            reason,
+        });
     }
 
-    fn summary(self) -> ImportSummary {
+    fn summary(self, elapsed_ms: u64, dest_dir: String) -> ImportSummary {
         ImportSummary {
             imported: self.imported,
             skipped: self.skipped,
             renamed: self.renamed,
             failed: self.failed,
+            total_bytes: self.total_bytes,
+            elapsed_ms,
+            dest_dir,
+            failures: self.failures,
         }
     }
 }
@@ -505,6 +532,7 @@ pub async fn import_photos(
         PathBuf::from(&dest_dir).join(sanitize_path(&custom_folder))
     };
     let mut tally = ImportTally::default();
+    let started = std::time::Instant::now();
     let total = file_paths.len().max(1);
 
     for (i, path_str) in file_paths.iter().enumerate() {
@@ -584,23 +612,24 @@ pub async fn import_photos(
                     .send(ImportProgress {
                         file_name: file_name.clone(),
                         status: "error".into(),
-                        message: e,
+                        message: e.clone(),
                         percent: 0,
                     })
                     .ok();
-                tally.record_error();
+                tally.record_error(&file_name, e);
                 continue;
             }
             Err(e) => {
+                let reason = format!("任务失败: {}", e);
                 on_progress
                     .send(ImportProgress {
                         file_name: file_name.clone(),
                         status: "error".into(),
-                        message: format!("任务失败: {}", e),
+                        message: reason.clone(),
                         percent: 0,
                     })
                     .ok();
-                tally.record_error();
+                tally.record_error(&file_name, reason);
                 continue;
             }
         };
@@ -646,7 +675,151 @@ pub async fn import_photos(
             .ok();
     }
 
-    Ok(tally.summary())
+    Ok(tally.summary(
+        started.elapsed().as_millis() as u64,
+        base_dir.to_string_lossy().to_string(),
+    ))
+}
+
+/// 精选导出结果统计。口径与 ImportSummary 一致: exported 含 renamed,
+/// skipped = 目标已有相同内容, failed 带明细。sidecars = 一并复制的 .xmp 数。
+#[derive(Debug, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportSummary {
+    pub exported: u32,
+    pub skipped: u32,
+    pub renamed: u32,
+    pub failed: u32,
+    pub sidecars: u32,
+    pub total_bytes: u64,
+    pub elapsed_ms: u64,
+    pub dest_dir: String,
+    pub failures: Vec<ImportFailure>,
+}
+
+/// 精选导出本体(阻塞 I/O, 命令层 spawn_blocking 调用; 单独成函数便于单测)。
+///
+/// 数据安全与导入完全同一套: 走 [`copy_one`] —— 目标相同内容跳过、不同内容
+/// 改名 `_1`, **绝不覆盖**; 只复制不移动, 源文件不动。平铺到目标文件夹
+/// (保持原文件名), XMP 边车跟随最终文件名一并复制。
+fn export_picks_blocking(file_paths: &[String], dest_dir: &Path) -> Result<ExportSummary, String> {
+    std::fs::create_dir_all(dest_dir).map_err(|e| format!("创建目标文件夹失败: {}", e))?;
+    let started = std::time::Instant::now();
+    let mut out = ExportSummary {
+        dest_dir: dest_dir.to_string_lossy().to_string(),
+        ..Default::default()
+    };
+    for path_str in file_paths {
+        let src = Path::new(path_str);
+        let Some(file_name) = src.file_name().map(|n| n.to_os_string()) else {
+            out.failed += 1;
+            out.failures.push(ImportFailure {
+                file_name: path_str.clone(),
+                reason: "路径没有文件名".into(),
+            });
+            continue;
+        };
+        let name_str = file_name.to_string_lossy().to_string();
+        // 重复导出同一张: copy_one 只比计划名, 计划名被异内容占用时会一路
+        // 生成 _2/_3… 堆副本。先扫一遍同名变体, 已有相同内容就跳过。
+        if let Some(existing) = find_identical_variant(src, dest_dir, &name_str) {
+            out.skipped += 1;
+            match copy_sidecar(src, &existing, dest_dir) {
+                Ok(Some(_)) => out.sidecars += 1,
+                Ok(None) => {}
+                Err(e) => out.failures.push(ImportFailure {
+                    file_name: name_str,
+                    reason: format!("边车未复制: {}", e),
+                }),
+            }
+            continue;
+        }
+        match copy_one(src, dest_dir, Path::new(&file_name)) {
+            Ok(f) => {
+                if f.skipped {
+                    out.skipped += 1;
+                } else {
+                    out.exported += 1;
+                    out.total_bytes += f.size;
+                    if f.renamed {
+                        out.renamed += 1;
+                    }
+                }
+                // 边车: 照片跳过时也要补(与导入同理)。边车失败不算照片失败,
+                // 但要在报告里说清 —— 记进 failures 明细, 不动 failed 计数。
+                let photo_dest_abs = if f.dest_path.is_absolute() {
+                    f.dest_path.clone()
+                } else {
+                    dest_dir.join(&f.dest_path)
+                };
+                match copy_sidecar(src, &photo_dest_abs, dest_dir) {
+                    Ok(Some(_)) => out.sidecars += 1,
+                    Ok(None) => {}
+                    Err(e) => out.failures.push(ImportFailure {
+                        file_name: name_str,
+                        reason: format!("边车未复制: {}", e),
+                    }),
+                }
+            }
+            Err(e) => {
+                out.failed += 1;
+                out.failures.push(ImportFailure {
+                    file_name: name_str,
+                    reason: e,
+                });
+            }
+        }
+    }
+    out.elapsed_ms = started.elapsed().as_millis() as u64;
+    Ok(out)
+}
+
+/// 在目标文件夹里找与源文件内容相同的同名变体(原名 / `_1` / `_2` …)。
+/// 只认哈希相等, 找不到返回 None(交给 copy_one 正常复制/改名)。
+fn find_identical_variant(src: &Path, dest_dir: &Path, file_name: &str) -> Option<PathBuf> {
+    let src_hash = file_md5(src).ok()?;
+    let stem = Path::new(file_name)
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let ext = Path::new(file_name)
+        .extension()
+        .map(|e| e.to_string_lossy().to_string())
+        .unwrap_or_default();
+    for n in 0..=999u32 {
+        let cand_name = if n == 0 {
+            file_name.to_string()
+        } else if ext.is_empty() {
+            format!("{}_{}", stem, n)
+        } else {
+            format!("{}_{}.{}", stem, n, ext)
+        };
+        let cand = dest_dir.join(&cand_name);
+        if cand.is_file() && file_md5(&cand).map(|h| h == src_hash).unwrap_or(false) {
+            return Some(cand);
+        }
+        if n > 0 && !cand.exists() {
+            // 变体是连续生成的, 断号之后不会再有 —— 提前停, 不扫满 999 次
+            // (但原名不存在时 _1 可能存在, 所以只在 n>=1 后断号才停)
+            if n >= 2 {
+                break;
+            }
+        }
+    }
+    None
+}
+
+/// 精选导出: 把前端按星级/色标筛出的照片复制到指定文件夹。
+#[tauri::command]
+pub async fn export_picks(
+    file_paths: Vec<String>,
+    dest_dir: String,
+) -> Result<ExportSummary, String> {
+    tokio::task::spawn_blocking(move || {
+        export_picks_blocking(&file_paths, Path::new(&dest_dir))
+    })
+    .await
+    .map_err(|e| format!("任务失败: {}", e))?
 }
 
 #[cfg(test)]
@@ -897,9 +1070,9 @@ mod tests {
         tally.record(&fake_imported(false, false)); // 普通成功
         tally.record(&fake_imported(false, true)); // 改名成功
         tally.record(&fake_imported(true, false)); // 已存在且相同 → 跳过
-        tally.record_error(); // 失败
+        tally.record_error("bad.jpg", "复制失败".into()); // 失败
 
-        let s = tally.summary();
+        let s = tally.summary(123, "D:/archive".into());
         assert_eq!(
             (s.imported, s.skipped, s.renamed, s.failed),
             (2, 1, 1, 1),
@@ -995,5 +1168,64 @@ mod tests {
         assert_eq!(sanitize_path("CONAN"), "CONAN");
         assert_eq!(sanitize_path("COM10"), "COM10");
         assert_eq!(sanitize_path("Canon EOS R5"), "Canon_EOS_R5");
+    }
+
+    /// 导入报告的统计: 字节只算真正导入的, 失败明细带文件名+原因。
+    #[test]
+    fn import_tally_reports_bytes_and_failure_details() {
+        let mut tally = ImportTally::default();
+        let mut ok = fake_imported(false, false);
+        ok.size = 100;
+        tally.record(&ok);
+        let mut skipped = fake_imported(true, false);
+        skipped.size = 999; // 跳过的不计入总字节
+        tally.record(&skipped);
+        tally.record_error("bad.arw", "复制失败".into());
+
+        let s = tally.summary(42, "D:/archive".into());
+        assert_eq!(s.total_bytes, 100);
+        assert_eq!(s.elapsed_ms, 42);
+        assert_eq!(s.dest_dir, "D:/archive");
+        assert_eq!(s.failures.len(), 1);
+        assert_eq!(s.failures[0].file_name, "bad.arw");
+        assert_eq!(s.failures[0].reason, "复制失败");
+    }
+
+    /// 精选导出: 复制不移动、边车跟随、重名不同内容改名不覆盖、相同跳过。
+    #[test]
+    fn export_picks_copies_sidecar_and_never_overwrites() {
+        let root = test_root("export");
+        let src_dir = root.join("src");
+        let dest_dir = root.join("picks");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        std::fs::create_dir_all(&dest_dir).unwrap();
+
+        let a = src_dir.join("IMG_1.ARW");
+        std::fs::write(&a, b"photo-a").unwrap();
+        std::fs::write(src_dir.join("IMG_1.xmp"), b"<xmp/>").unwrap();
+        // 目标已有同名但内容不同 → 必须改名, 原文件原样保留
+        std::fs::write(dest_dir.join("IMG_1.ARW"), b"someone-else").unwrap();
+        let missing = src_dir.join("IMG_404.ARW");
+
+        let paths = vec![
+            a.to_string_lossy().to_string(),
+            missing.to_string_lossy().to_string(),
+        ];
+        let s = export_picks_blocking(&paths, &dest_dir).unwrap();
+        assert_eq!((s.exported, s.renamed, s.failed), (1, 1, 1));
+        assert_eq!(s.sidecars, 1, "边车应跟随改名后的照片");
+        assert_eq!(s.total_bytes, 7);
+        assert_eq!(std::fs::read(dest_dir.join("IMG_1.ARW")).unwrap(), b"someone-else");
+        assert_eq!(std::fs::read(dest_dir.join("IMG_1_1.ARW")).unwrap(), b"photo-a");
+        assert!(dest_dir.join("IMG_1_1.xmp").is_file(), "边车名要与改名后的照片配对");
+        assert!(a.is_file(), "只复制不移动, 源文件还在");
+        assert_eq!(s.failures.len(), 1);
+        assert_eq!(s.failures[0].file_name, "IMG_404.ARW");
+
+        // 再导一次: 内容相同 → 跳过, 不重复复制
+        let s2 = export_picks_blocking(&paths[..1], &dest_dir).unwrap();
+        assert_eq!((s2.exported, s2.skipped), (0, 1));
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

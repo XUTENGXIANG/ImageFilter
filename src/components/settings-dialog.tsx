@@ -34,6 +34,7 @@ import type { Lang } from "../i18n";
 import { xmpErrKey, type XmpMode, type XmpStatus } from "../xmp";
 import type { LrcSendMode } from "../lightroom";
 import { checkForUpdate, type UpdateDetail, type UpdateState } from "../updater";
+import { checkAutoUpdate, installUpdate, type Update } from "../auto-update";
 import type { LightroomProbe } from "../types";
 
 interface Props {
@@ -1092,6 +1093,9 @@ export function SettingsDialog({
   // 浏览器里(纯 vite / 探针)也能显示出版本, 真机上永远走 getVersion()。
   const [version, setVersion] = useState<string>(__APP_VERSION__);
   const [update, setUpdate] = useState<UpdateState>({ kind: "idle" });
+  // 自动更新插件查到的待安装更新; 有值时按钮再点一下就是下载安装
+  const [pendingUpdate, setPendingUpdate] = useState<Update | null>(null);
+  const [installPct, setInstallPct] = useState<number | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -1114,6 +1118,9 @@ export function SettingsDialog({
   // 刻意**不新增行、不换布局**: 结果替换按钮自己的字面, 这一行的几何和原来那行
   // 版本号逐像素相同 —— 否则设置面板会多出一条滚动条(见下方 max-h 的注释)。
   const { updateLabel, updateHint } = (() => {
+    if (installPct !== null) {
+      return { updateLabel: t("update.downloadingPct", { n: installPct }), updateHint: undefined };
+    }
     switch (update.kind) {
       case "checking":
         return { updateLabel: t("settings.checkingUpdate"), updateHint: undefined };
@@ -1134,19 +1141,41 @@ export function SettingsDialog({
     }
   })();
 
-  const updateBusy = update.kind === "checking";
+  const installing = installPct !== null;
+  const updateBusy = update.kind === "checking" || installing;
 
-  // 有新版时这一下是"去下载页", 其余情况是"查一次"。
-  // openUrl 走系统默认浏览器(不引第二个 http 权限, 也不在 webview 里开新窗口);
-  // 兜底的 window.open 只在 non-Tauri 上下文(浏览器探针)里会被用到。
-  const onUpdateClick = () => {
+  // 手动检查更新: 先走自动更新插件(能直接下载安装); 插件失败
+  // (latest.json 尚不存在/无网)退回旧逻辑比版本号, 有新版跳发布页。
+  // 查到可安装更新时按钮变成"有新版本", 再点一下下载安装并重启。
+  const onUpdateClick = async () => {
     if (updateBusy) return;
+    if (pendingUpdate) {
+      setInstallPct(0);
+      try {
+        await installUpdate(pendingUpdate, (pct) => setInstallPct(pct ?? 0));
+      } catch {
+        setInstallPct(null);
+        setPendingUpdate(null);
+        setUpdate({ kind: "error", detail: { code: "unexpected" } });
+      }
+      return;
+    }
     if (update.kind === "available") {
       openUrl(update.url).catch(() => { window.open(update.url, "_blank", "noopener"); });
       return;
     }
     setUpdate({ kind: "checking" });
-    checkForUpdate(version).then(setUpdate);
+    try {
+      const found = await checkAutoUpdate();
+      if (found) {
+        setPendingUpdate(found);
+        setUpdate({ kind: "available", version: found.version, url: "" });
+      } else {
+        setUpdate({ kind: "latest", version });
+      }
+    } catch {
+      checkForUpdate(version).then(setUpdate);
+    }
   };
 
   // 边车状态: 拼进上面那一行的 desc, **不新增整行** —— 加行要让对话框重新算总高(会话 ③ 第 28 项)。

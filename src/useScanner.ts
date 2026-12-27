@@ -4,7 +4,7 @@ import { useState, useCallback, useRef, useMemo, useEffect } from "react";
 import { invoke, convertFileSrc, Channel } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import i18n from "./i18n";
-import type { DriveInfo, ScannedPhoto, FolderEntry, FolderNode, ImportProgress, AnalysisResult, FlagFilter, DecisionRead, DecisionWrite, WriteSummary, XmpProbe, ImportHistoryItem, ImportRule, ImportSummary, LightroomProbe } from "./types";
+import type { DriveInfo, ScannedPhoto, FolderEntry, FolderNode, ImportProgress, AnalysisResult, FlagFilter, DecisionRead, DecisionWrite, WriteSummary, XmpProbe, ImportHistoryItem, ImportRule, ImportSummary, ExportSummary, LightroomProbe } from "./types";
 import {
   EMPTY_HISTORY, applyLabelPatch, applyRatingPatch, applySelectionPatch, patchPath,
   popRedo, popUndo, pushPatch,
@@ -689,6 +689,9 @@ export function useScanner() {
   const [customFolder, setCustomFolder] = useState("");
   const [useCustomFolder, setUseCustomFolder] = useState(false);
   const [importResult, setImportResult] = useState<ImportSummary | null>(null);
+  // 导入完成报告(弹窗): 与 importResult(导入栏四行明细, 5 秒自动消失)分开 ——
+  // 报告要等用户看完手动关, 含失败明细/总大小/耗时。LrC 链不弹(那边有自己的进度框)。
+  const [importReport, setImportReport] = useState<ImportSummary | null>(null);
 
   // ── Phase 6 / 6.2 · 命名方案(import_rules) ──────────────────────────
   // 模板 + 方案名**同一次提交**更新(半更新会写出"名字对不上模板"的假状态)。
@@ -880,7 +883,8 @@ export function useScanner() {
     async (
       paths: string[],
       destOverride?: string,
-      folderOverride?: string
+      folderOverride?: string,
+      showReport = true
     ): Promise<ImportSummary | null> => {
       const dest = destOverride ?? destDir;
       if (!dest || paths.length === 0) return null;
@@ -916,6 +920,7 @@ export function useScanner() {
         setImportError(null);
         setImportResult(summary);
         setTimeout(() => setImportResult(null), 5000);
+        if (showReport) setImportReport(summary);
         return summary;
       } catch (err: any) {
         console.error("import failed:", err);
@@ -1173,6 +1178,19 @@ export function useScanner() {
   }, []);
 
 
+  /** 精选导出: 选目标文件夹(与导入目标分开, 不互相覆盖选择) */
+  const pickExportDest = useCallback(async (): Promise<string | null> => {
+    const dir = await open({ directory: true, title: i18n.t("exportPicks.pickDest") });
+    return (dir as string | null) ?? null;
+  }, []);
+
+  /** 精选导出: 后端复制(绝不覆盖/边车跟随), 返回统计给对话框展示 */
+  const runExport = useCallback(
+    async (paths: string[], destDir: string): Promise<ExportSummary> =>
+      invoke<ExportSummary>("export_picks", { filePaths: paths, destDir }),
+    []
+  );
+
   /**
    * Phase 7 · 「导入 LrC」= 先导入 + 再打开 LrC 的导入页面(页面上只有这批照片)。
    *
@@ -1215,7 +1233,7 @@ export function useScanner() {
       // 3. 导入(原文件逐字节复制 + 双端 MD5, 与手动导入同一条实现)
       setLrcSent(null);
       setLrcPhase("importing");
-      const summary = await runImport(paths, plan.destDir, plan.staged ? "" : scheme.folder);
+      const summary = await runImport(paths, plan.destDir, plan.staged ? "" : scheme.folder, false);
       if (!summary) return; // runImport 内部已经提示过错误
 
       // 4. 一张都没进去(全跳过) → 别打开 LrC, 否则那里是空的
@@ -1363,7 +1381,7 @@ export function useScanner() {
     drives, selectedDrive, folderTree, activeFolder, photos,
     selectedPhoto, thumbnails, browsing, loadingFolder,
     detectDrives, browseDrive, loadFolder, loadThumbnail, loadExif, setSelectedPhoto,
-    importing, importProgress, importDone, importError, importResult, destDir,
+    importing, importProgress, importDone, importError, importResult, importReport, setImportReport, destDir,
     // Phase 6 / 6.1: 导入历史(列表 + 总数 + 加载入口)。组件只读它, 不许自己 invoke。
     importHistory: { items: historyItems, total: historyTotal, loading: historyLoading, error: historyError, load: loadImportHistory },
     selectedPaths, handlePhotoClick, selectAll, clearSelection,
@@ -1384,7 +1402,7 @@ export function useScanner() {
     // Phase 2: canUndo/canRedo 已导出, 但当前 UI(帮助文案)只写静态说明, 暂未消费
     // —— 若要加"撤销"按钮/置灰状态, 直接用这两个布尔值即可(它们随栈变化重渲染)
     undo, redo, canUndo, canRedo, lastUndoPath,
-    pickDestDir, startImport, preloadFull, togglePreloadFull,
+    pickDestDir, startImport, pickExportDest, runExport, preloadFull, togglePreloadFull,
     autoAdvance, toggleAutoAdvance,
     // Phase 5: XMP 边车 —— 档位 / ask 弹窗 / 设置页状态行 / 一次性提示。
     // 队列、flush、探测都是内部实现, **不导出**(组件里不许直接 invoke write_decisions)

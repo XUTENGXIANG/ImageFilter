@@ -33,6 +33,7 @@ interface Props {
   onClearSelection: () => void;
   onAnalyzeAll: () => void;
   onStopAnalysis: () => void;
+  onExportPicks: () => void;
   expanded: boolean;
   onToggle: () => void;
 }
@@ -58,6 +59,7 @@ export function PhotoToolbar({
   onClearSelection,
   onAnalyzeAll,
   onStopAnalysis,
+  onExportPicks,
   expanded,
   onToggle,
 }: Props) {
@@ -137,6 +139,12 @@ export function PhotoToolbar({
               组内不拆行 —— 只给 AI 按钮加 ml-auto 的话, 后面的箭头会被挤到下一行的最左边
               (用户实机反馈: 收起的箭头跑到第二行左端)。 */}
           <div className="ml-auto shrink-0 flex items-center gap-2">
+          <button
+            onClick={onExportPicks}
+            className="relative hit-24 shrink-0 whitespace-nowrap text-[10px] px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-400"
+          >
+            {t("exportPicks.button")}
+          </button>
           <button
             onClick={() => analyzing ? onStopAnalysis() : onAnalyzeAll()}
             title={!analyzing && analyzeCount > 0 ? t("toolbar.aiSelected", { n: analyzeCount }) : undefined}

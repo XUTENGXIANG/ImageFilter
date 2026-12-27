@@ -28,6 +28,11 @@ import {
 import { PhotoToolbar } from "./components/photo-toolbar";
 import { ImportBar } from "./components/import-bar";
 import { LrcProgressDialog } from "./components/lrc-progress-dialog";
+import { ShortcutSheet } from "./components/shortcut-sheet";
+import { ImportReportDialog } from "./components/import-report-dialog";
+import { ExportPicksDialog } from "./components/export-picks-dialog";
+import { UpdateDialogHost } from "./components/update-dialog";
+import { isShortcutSheetKey } from "./shortcuts";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "./components/ui/dialog";
@@ -250,6 +255,8 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
     importDone,
     importError,
     importResult,
+    importReport,
+    setImportReport,
     // Phase 6 / 6.1: 导入历史(列表 + 总数 + 加载入口), 只透传给 ImportBar 里的历史对话框
     importHistory,
     // Phase 6 / 6.2: 命名方案(下拉 + 另存为), 只透传给高级选项面板
@@ -269,6 +276,8 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
     setFileRule,
     pickDestDir,
     startImport,
+    pickExportDest,
+    runExport,
     preloadFull,
     togglePreloadFull,
     autoAdvance,
@@ -303,6 +312,33 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
   // 会被急切求值, 声明放在后面会触发 TDZ(ReferenceError: Cannot access before initialization)
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [viewerOrigin, setViewerOrigin] = useState<{ x: number; y: number; w: number; h: number } | undefined>(undefined);
+  // 快捷键速查(? / F1)与精选导出对话框的开关
+  const [shortcutSheetOpen, setShortcutSheetOpen] = useState(false);
+  const [exportPicksOpen, setExportPicksOpen] = useState(false);
+
+  // ? / F1 开关速查。捕获阶段监听: 查看器打开时 Esc 必须先关速查而不是关查看器,
+  // 冒泡阶段的话 viewer 的 window 监听会同时收到 Esc 把查看器一起关掉。
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      const inField = tag === "INPUT" || tag === "TEXTAREA";
+      if (shortcutSheetOpen && e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setShortcutSheetOpen(false);
+        return;
+      }
+      if (isShortcutSheetKey({
+        key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, inField,
+      })) {
+        e.preventDefault();
+        e.stopPropagation();
+        setShortcutSheetOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
+  }, [shortcutSheetOpen]);
 
   // 切换文件夹时关闭查看器: photos 会被整体替换, 查看器不能继续持有旧列表的索引
   useEffect(() => {
@@ -994,6 +1030,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
           onClearSelection={clearSelection}
           onAnalyzeAll={() => runAnalysis(analysisScope)}
           onStopAnalysis={stopAnalysis}
+          onExportPicks={() => setExportPicksOpen(true)}
           expanded={toolbarOpen}
           onToggle={() => setToolbarOpen((v) => !v)}
         />
@@ -1135,6 +1172,23 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
         </div>
       </FloatingPanel>
       </div>{/* close inner flex row */}
+      <ShortcutSheet open={shortcutSheetOpen} onOpenChange={setShortcutSheetOpen} />
+      <UpdateDialogHost />
+      <ImportReportDialog
+        report={importReport}
+        onClose={() => setImportReport(null)}
+        onOpenFolder={(dir) => invoke("open_folder", { path: dir })}
+      />
+      <ExportPicksDialog
+        open={exportPicksOpen}
+        onOpenChange={setExportPicksOpen}
+        photos={photos}
+        ratings={ratings}
+        labels={labels}
+        onPickDest={pickExportDest}
+        onExport={runExport}
+        onOpenFolder={(dir) => invoke("open_folder", { path: dir })}
+      />
       {/* 图片查看器 — 双击打开 */}
       {viewerIndex !== null && sortedPhotos.length > 0 && (
         <PhotoViewer

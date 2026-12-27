@@ -14,6 +14,19 @@ export default {
     close: "关闭",
   },
 
+  // ── 自动更新弹窗 ──
+  update: {
+    title: "有新版本 {v}",
+    titleGeneric: "软件更新",
+    noNotes: "新版本已发布，是否现在下载并安装？安装后应用会自动重启。",
+    downloading: "正在下载更新…",
+    downloadingPct: "正在下载更新… {n}%",
+    installFailed: "更新失败，请稍后重试，或到 GitHub 发布页手动下载。",
+    installNow: "立即更新",
+    later: "以后再说",
+    close: "关闭",
+  },
+
   // ── 设置面板 ──
   settings: {
     title: "设置",
@@ -125,6 +138,68 @@ export default {
     ctxEmpty: "空白: 刷新/导入全部/AI分析",
     ctxDevice: "设备: 打开/弹出设备(可移动)",
     ctxFolder: "文件夹: 打开/导入全部",
+    openViewer: "打开查看器",
+  },
+
+  // ── 快捷键速查(? / F1) ──
+  shortcuts: {
+    title: "键盘快捷键速查",
+    groupBrowse: "浏览(网格)",
+    groupMark: "标记",
+    groupViewer: "查看器",
+    groupGeneral: "通用",
+    gridNav: "移动焦点",
+    gridHomeEnd: "第一张 / 最后一张",
+    select: "勾选 / 取消勾选",
+    labelClear: "清除颜色标签",
+    redo: "重做",
+    zoom: "放大 / 缩小",
+    closeViewer: "关闭查看器",
+    openSheet: "打开 / 关闭本速查",
+  },
+
+  // ── 导入完成报告 ──
+  report: {
+    title: "导入完成",
+    titleWithFailures: "导入完成(有失败)",
+    imported: "成功导入 {n} 张",
+    renamed: "其中 {n} 张重名，已改名",
+    skipped: "{n} 张已存在相同内容，跳过",
+    failed: "{n} 张失败",
+    totalSize: "共 {size}",
+    elapsed: "耗时 {time}",
+    dest: "目标文件夹",
+    openDest: "打开目标文件夹",
+    close: "关闭",
+    failuresTitle: "失败明细",
+  },
+
+  // ── 精选导出 ──
+  exportPicks: {
+    button: "精选导出",
+    title: "导出精选照片",
+    desc: "把符合条件的照片复制到指定文件夹(只复制不移动，重名绝不覆盖，XMP 边车一并复制)",
+    minStars: "星级至少",
+    anyStars: "不限",
+    labels: "颜色标签",
+    anyLabels: "不限(点色点选择)",
+    matched: "当前文件夹符合条件: {n} 张",
+    noneMatched: "没有符合条件的照片，先选星级或色标",
+    pickDest: "选择导出文件夹",
+    dest: "导出到: {dir}",
+    start: "导出 {n} 张",
+    exporting: "导出中...",
+    doneTitle: "导出完成",
+    done: "成功导出 {n} 张",
+    renamed: "其中 {n} 张重名，已改名",
+    skipped: "{n} 张已存在相同内容，跳过",
+    sidecars: "一并复制 XMP 边车 {n} 个",
+    failed: "{n} 张失败",
+    totalSize: "共 {size}",
+    elapsed: "耗时 {time}",
+    openDest: "打开导出文件夹",
+    close: "关闭",
+    error: "导出失败: {msg}",
   },
 
   // ── 设备面板 ──

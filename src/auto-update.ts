@@ -1,0 +1,54 @@
+// Copyright (c) 2026 XUTENGXIANG
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// ═══════════════════════════════════════════════════════
+// 自动更新 —— 官方 tauri-plugin-updater 的薄封装。
+//
+// 流程: check() 拉 GitHub Release 的 latest.json → 有新版返回 Update 对象
+// (版本号 + 更新说明) → 用户确认后 downloadAndInstall() 下载、验签、安装
+// → relaunch() 重启。验签公钥在 tauri.conf.json, 私钥只在发布者手里,
+// 所以下载到的包被篡改会被拒绝, 不会装上假更新。
+//
+// 与旧的 updater.ts(只比版本号、跳发布页)分工: 本文件负责"真更新",
+// 旧文件保留作兜底 —— latest.json 还不存在(首个带自动更新的版本发布前)
+// 或插件检查失败时, 设置面板退回旧的比版本号逻辑。
+// ═══════════════════════════════════════════════════════
+
+import { check, type Update } from "@tauri-apps/plugin-updater";
+import { relaunch } from "@tauri-apps/plugin-process";
+
+export type { Update };
+
+/** 检查更新。无新版返回 null; 网络/配置错误抛异常(调用方决定静默还是提示)。 */
+export async function checkAutoUpdate(): Promise<Update | null> {
+  return check();
+}
+
+/**
+ * 下载并安装, 完成后重启应用。
+ * onProgress 收到 0~100 的百分比(总大小未知时只报已下载字节, 百分比为 null)。
+ * 注意: Windows 上安装程序接管后应用会退出, relaunch 可能不会执行到,
+ * 这是正常行为(安装器 passive 模式装完会重新拉起)。
+ */
+export async function installUpdate(
+  update: Update,
+  onProgress?: (percent: number | null) => void,
+): Promise<void> {
+  let total = 0;
+  let downloaded = 0;
+  await update.downloadAndInstall((event) => {
+    switch (event.event) {
+      case "Started":
+        total = event.data.contentLength ?? 0;
+        onProgress?.(total > 0 ? 0 : null);
+        break;
+      case "Progress":
+        downloaded += event.data.chunkLength;
+        onProgress?.(total > 0 ? Math.min(100, Math.round((downloaded / total) * 100)) : null);
+        break;
+      case "Finished":
+        onProgress?.(100);
+        break;
+    }
+  });
+  await relaunch();
+}

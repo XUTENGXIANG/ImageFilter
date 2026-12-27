@@ -57,11 +57,26 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["SimpChinese", "English"],
+        "languages": [
+          "SimpChinese",
+          "English"
+        ],
         "displayLanguageSelector": true
       },
       "wix": {
         "language": "zh-CN"
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU2NUYyMkVFNEYzQ0UzM0EKUldRNjR6eFA3aUpmVmp2WmlxYU9CaE9LdEFoRGVGUGN2NGtacGdWUVR4RVZQM0xZR04rY0NtMTkK",
+      "endpoints": [
+        "https://github.com/XUTENGXIANG/ImageFilter/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

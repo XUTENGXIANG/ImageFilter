@@ -68,11 +68,38 @@ export interface ImportProgress {
  *   · failed   = 复制/校验/任务失败;
  *   · 不变式: imported + skipped + failed == 本次传入的张数。
  */
+export interface ImportFailure {
+  fileName: string;
+  reason: string;
+}
+
 export interface ImportSummary {
   imported: number;
   skipped: number;
   renamed: number;
   failed: number;
+  /** 真正复制进归档的字节数(只算 imported) */
+  totalBytes: number;
+  /** 整批耗时(毫秒) */
+  elapsedMs: number;
+  /** 实际落盘根目录(含子文件夹), "打开目标文件夹"用它 */
+  destDir: string;
+  /** 失败明细, 长度 == failed */
+  failures: ImportFailure[];
+}
+
+/** 精选导出结果(口径与 ImportSummary 一致, exported 含 renamed) */
+export interface ExportSummary {
+  exported: number;
+  skipped: number;
+  renamed: number;
+  failed: number;
+  /** 一并复制的 XMP 边车数 */
+  sidecars: number;
+  totalBytes: number;
+  elapsedMs: number;
+  destDir: string;
+  failures: ImportFailure[];
 }
 
 /**
