@@ -1,6 +1,6 @@
 // Copyright (c) 2026 XUTENGXIANG
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useEffect, useState, useMemo, useRef, useCallback, memo } from "react";
+import { useEffect, useLayoutEffect, useState, useMemo, useRef, useCallback, memo } from "react";
 import { createPortal } from "react-dom";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
@@ -49,6 +49,8 @@ import type { Patch } from "./undo";
 import { LABEL_ORDER, isLabelChord, type Label } from "./labels";
 import { xmpErrKey, type XmpNotice } from "./xmp";
 import { lrcErrKey, type LrcNotice } from "./lightroom";
+import { animateSpring, prefersReducedMotion, MOTION_TUNING, type SpringHandle } from "./motion/spring";
+import { edgeSpringConfigs, flipDelta, shouldSnapMorph, toastTransform, type Rect } from "./motion/geometry";
 
 /**
  * 撤销/重做的 toast 文案。
@@ -148,7 +150,7 @@ const PhotoGridItem = memo(function PhotoGridItem({
   label?: Label;
   onToggle: (path: string, mods: { ctrlKey: boolean; shiftKey: boolean }) => void;
   onRate: (path: string, stars: number) => void;
-  onOpenViewer: (photo: ScannedPhoto, rect: { x: number; y: number; w: number; h: number }) => void;
+  onOpenViewer: (photo: ScannedPhoto, rect: { x: number; y: number; w: number; h: number; aspect?: number }) => void;
   onFocus: (photo: ScannedPhoto) => void;
   onCtx: (photo: ScannedPhoto) => void;
   loadThumb: (path: string) => void;
@@ -171,7 +173,7 @@ const PhotoGridItem = memo(function PhotoGridItem({
     markLoaded();
   }, [photo, onToggle, markLoaded]);
 
-  const handleOpen = useCallback((rect: { x: number; y: number; w: number; h: number }) => {
+  const handleOpen = useCallback((rect: { x: number; y: number; w: number; h: number; aspect?: number }) => {
     onOpenViewer(photo, rect);
   }, [photo, onOpenViewer]);
 
@@ -312,7 +314,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
   // 注意: 必须声明在下面的键盘快捷键 effect 之前 —— 该 effect 的依赖数组在渲染时
   // 会被急切求值, 声明放在后面会触发 TDZ(ReferenceError: Cannot access before initialization)
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
-  const [viewerOrigin, setViewerOrigin] = useState<{ x: number; y: number; w: number; h: number } | undefined>(undefined);
+  const [viewerOrigin, setViewerOrigin] = useState<{ x: number; y: number; w: number; h: number; aspect?: number } | undefined>(undefined);
   // 快捷键速查(? / F1)与精选导出对话框的开关
   const [shortcutSheetOpen, setShortcutSheetOpen] = useState(false);
   const [exportPicksOpen, setExportPicksOpen] = useState(false);
@@ -359,15 +361,49 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
   // (位置在 Ctrl+Z effect 之前: 那个 effect 的依赖数组会被急切求值, showToast 若是
   //  const 声明在后面就触发 TDZ — 与 viewerIndex 是同一条纪律)
   type ToastTone = "success" | "error" | "info";
-  const [toast, setToast] = useState<{ text: string; tone: ToastTone } | null>(null);
+  // visible 与 text 分开: 消失动画期间文案保留(旧实现先清空文案再淡出,
+  // 看到的是一个空盒子在缩)。seq 让同文案连发也能重新弹跳。
+  const [toast, setToast] = useState<{ text: string; tone: ToastTone; visible: boolean; seq: number } | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
+  const toastRef = useRef<HTMLDivElement | null>(null);
+  const toastHandleRef = useRef<SpringHandle | null>(null);
+  const toastWasVisibleRef = useRef(false);
   // ms 默认 1200(既有手感不变); 失败提示传 4000 —— "写入 .xmp 失败：存储卡处于写保护（只读）"
   // 这类长文案 1.2s 读不完(会话 ② 已记录)。tone 只影响配色；文案本身仍要说清成功/失败。
   const showToast = (msg: string, ms = 1200, tone: ToastTone = "info") => {
-    setToast({ text: msg, tone });
+    setToast((prev) => ({ text: msg, tone, visible: true, seq: (prev?.seq ?? 0) + 1 }));
     window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), ms);
+    toastTimer.current = window.setTimeout(() => {
+      setToast((prev) => (prev ? { ...prev, visible: false } : prev));
+    }, ms);
   };
+  // toast 形变弹簧: 入场 bouncy 拉伸落定, 出场 snappy 收回;
+  // 新 toast 打断出场时继承速度反向, 已在场时给一个冲量再弹一下。
+  useEffect(() => {
+    const el = toastRef.current;
+    if (!toast || !el) return;
+    const prev = toastHandleRef.current;
+    const from = prev && !prev.done ? prev.value[0] : toastWasVisibleRef.current ? 1 : 0;
+    const velocity = prev && !prev.done
+      ? prev.velocity[0]
+      : toast.visible && toastWasVisibleRef.current ? 3 : 0;
+    prev?.stop();
+    toastWasVisibleRef.current = toast.visible;
+    toastHandleRef.current = animateSpring({
+      from: [from],
+      to: [toast.visible ? 1 : 0],
+      config: toast.visible ? "bouncy" : "snappy",
+      velocity: [velocity],
+      restEps: 0.001,
+      decorative: true,
+      onUpdate: ([p]) => {
+        const tr = toastTransform(p);
+        el.style.opacity = String(tr.opacity);
+        el.style.visibility = tr.opacity <= 0.01 && !toast.visible ? "hidden" : "visible";
+        el.style.transform = `translate(-50%, ${tr.translateY}px) scale(${tr.scaleX}, ${tr.scaleY})`;
+      },
+    });
+  }, [toast]);
 
   // Phase 5: 边车的一次性提示(档位降级/写入失败/队列溢出)。
   // hook 只给"发生了什么"(notice.seq 保证每次都重新触发), 文案在这里用 i18n 拼。
@@ -596,11 +632,16 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
   ], [photos, selectedDrive, startImport, selectAll, browseDrive, runAnalysis, t]);
 
   // 照片网格 — 稳定回调(配合 PhotoGridItem memo, 避免整表重渲染)
-  const openViewer = useCallback((photo: ScannedPhoto, rect: { x: number; y: number; w: number; h: number }) => {
+  // sortedPhotos 用 ref 持有: 评分/标签/分析任一变化都会换数组引用,
+  // openViewer 若依赖它, 所有 PhotoGridItem 的 memo 一起失效全量重渲染,
+  // 网格动效的帧率先被这个吃掉。ref 读到的永远是最新列表。
+  const sortedPhotosRef = useRef(sortedPhotos);
+  sortedPhotosRef.current = sortedPhotos;
+  const openViewer = useCallback((photo: ScannedPhoto, rect: { x: number; y: number; w: number; h: number; aspect?: number }) => {
     if (photo.isVideo) return; // 视频暂不支持预览
     setViewerOrigin(rect);
-    setViewerIndex(sortedPhotos.indexOf(photo));
-  }, [sortedPhotos]);
+    setViewerIndex(sortedPhotosRef.current.indexOf(photo));
+  }, []);
 
   const selectPhoto = useCallback((photo: ScannedPhoto) => {
     setSelectedPhoto(photo);
@@ -638,7 +679,9 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
       const photo = sortedPhotos.find((p) => p.path === path);
       if (!photo || photo.isVideo) return;
       const r = card.getBoundingClientRect();
-      openViewer(photo, { x: r.x, y: r.y, w: r.width, h: r.height });
+      const img = card.querySelector("img");
+      const aspect = img && img.naturalWidth ? img.naturalWidth / img.naturalHeight : undefined;
+      openViewer(photo, { x: r.x, y: r.y, w: r.width, h: r.height, aspect });
       return;
     }
     if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
@@ -822,6 +865,253 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
 
     return () => window.clearTimeout(timer);
   }, [preloadFull, viewerIndex, visiblePaths, photos]);
+
+  // ── 网格物理动效: 选中框 morph + 筛选/排序 FLIP ──────────────────
+  // 覆盖层是单个 DOM, 四边独立弹簧(前导 stiff/后随 gentle)在格子间
+  // 流动拉伸; 它在滚动内容内部, 滚动时天然贴合不滞后。
+  // FLIP 只动视口内可见卡片且封顶 flipMaxCards: 屏外写 transform 会
+  // 击穿 content-visibility 的跳过渲染。消失的卡片直接移除不做离场
+  // (ghost 会留布局洞); 新出现的 materialize。列数变化不做 FLIP
+  // (滑杆拖动是连续变化, 逐格 FLIP 只会跟手打架), 选中框靠
+  // ResizeObserver 瞬时跟随。
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const gridScrollRef = useRef<HTMLDivElement | null>(null);
+  const selectionOverlayRef = useRef<HTMLDivElement | null>(null);
+  const prevOrderRef = useRef<string[] | null>(null);
+  const prevRectsRef = useRef(new Map<string, Rect>());
+  const flipHandleRef = useRef<SpringHandle | null>(null);
+  const materializeHandleRef = useRef<SpringHandle | null>(null);
+  const animatedCardsRef = useRef(new Set<HTMLElement>());
+  const overlayHandleRef = useRef<SpringHandle | null>(null);
+  const overlayPresentRef = useRef<Rect | null>(null);
+  const overlayTargetRef = useRef<Rect | null>(null);
+  const overlayPathRef = useRef<string | null>(null);
+  const selectedPath = selectedPhoto?.path ?? null;
+
+  const writeOverlay = useCallback((r: Rect) => {
+    const el = selectionOverlayRef.current;
+    if (!el) return;
+    overlayPresentRef.current = r;
+    // 向外扩 2px: 旧 ring-2 是画在卡片外侧的 box-shadow, border 默认
+    // 画在盒内会吃掉照片边缘 2px
+    el.style.transform = `translate(${r.x - 2}px, ${r.y - 2}px)`;
+    el.style.width = `${Math.max(0, r.w + 4)}px`;
+    el.style.height = `${Math.max(0, r.h + 4)}px`;
+  }, []);
+
+  const clearCardAnimations = useCallback(() => {
+    flipHandleRef.current?.stop();
+    materializeHandleRef.current?.stop();
+    flipHandleRef.current = null;
+    materializeHandleRef.current = null;
+    animatedCardsRef.current.forEach((el) => {
+      el.style.transform = "";
+      el.style.opacity = "";
+      el.style.zIndex = "";
+    });
+    animatedCardsRef.current.clear();
+  }, []);
+
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    const scroll = gridScrollRef.current;
+    const order = sortedPhotos.map((p) => p.path);
+    const prevOrder = prevOrderRef.current;
+    const orderChanged = !!prevOrder && (
+      prevOrder.length !== order.length || prevOrder.some((p, i) => p !== order[i])
+    );
+
+    const els = new Map<string, HTMLElement>();
+    grid?.querySelectorAll<HTMLElement>("[data-photo-path]").forEach((el) => {
+      if (el.dataset.photoPath) els.set(el.dataset.photoPath, el);
+    });
+    const layoutRect = (el: HTMLElement): Rect => ({
+      x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight,
+    });
+
+    if (orderChanged && grid && scroll) {
+      // 连切筛选打断上一轮: 先清掉旧 transform 再量新布局, 防写旧 DOM
+      clearCardAnimations();
+      const prevSet = new Set(prevOrder);
+      const overlap = order.filter((p) => prevRectsRef.current.has(p)).length;
+      const sameFolder = order.length > 0 && prevOrder.length > 0
+        && overlap / Math.min(order.length, prevOrder.length) > 0.5;
+      if (sameFolder && !prefersReducedMotion()) {
+        const sr = scroll.getBoundingClientRect();
+        const flipItems: { el: HTMLElement; dx: number; dy: number }[] = [];
+        const matItems: HTMLElement[] = [];
+        // 批量读: 只读视口内(visiblePaths 预筛 + rect 复核), 封顶
+        for (const path of order) {
+          if (flipItems.length + matItems.length >= MOTION_TUNING.flipMaxCards) break;
+          if (!visiblePaths.has(path)) continue;
+          const el = els.get(path);
+          if (!el) continue;
+          const vr = el.getBoundingClientRect();
+          if (vr.bottom < sr.top || vr.top > sr.bottom || vr.right < sr.left || vr.left > sr.right) continue;
+          const prev = prevRectsRef.current.get(path);
+          if (prev) {
+            const d = flipDelta(prev, layoutRect(el));
+            if (Math.abs(d.x) > 1 || Math.abs(d.y) > 1) flipItems.push({ el, dx: d.x, dy: d.y });
+          } else if (!prevSet.has(path)) {
+            matItems.push(el);
+          }
+          // 之前存在但没捕获到 rect(当时在屏外): 原地出现, 不假装 materialize
+        }
+        // 批量写 invert, 再弹簧回位
+        if (flipItems.length > 0) {
+          flipItems.forEach(({ el, dx, dy }) => {
+            el.style.transform = `translate(${dx}px, ${dy}px)`;
+            el.style.zIndex = "5";
+            animatedCardsRef.current.add(el);
+          });
+          const from = flipItems.flatMap(({ dx, dy }) => [dx, dy]);
+          flipHandleRef.current = animateSpring({
+            from,
+            to: from.map(() => 0),
+            config: "gentle",
+            restEps: 0.05,
+            onUpdate: (values) => {
+              flipItems.forEach(({ el }, i) => {
+                el.style.transform = `translate(${values[i * 2]}px, ${values[i * 2 + 1]}px)`;
+              });
+            },
+            onRest: () => {
+              flipItems.forEach(({ el }) => {
+                el.style.transform = "";
+                el.style.zIndex = "";
+                animatedCardsRef.current.delete(el);
+              });
+            },
+          });
+        }
+        if (matItems.length > 0) {
+          matItems.forEach((el) => {
+            el.style.opacity = "0";
+            el.style.transform = "scale(0.92)";
+            animatedCardsRef.current.add(el);
+          });
+          materializeHandleRef.current = animateSpring({
+            from: matItems.flatMap(() => [0.92, 0]),
+            to: matItems.flatMap(() => [1, 1]),
+            config: "snappy",
+            restEps: 0.001,
+            decorative: true,
+            onUpdate: (values) => {
+              matItems.forEach((el, i) => {
+                el.style.transform = `scale(${values[i * 2]})`;
+                el.style.opacity = String(Math.min(1, Math.max(0, values[i * 2 + 1])));
+              });
+            },
+            onRest: () => {
+              matItems.forEach((el) => {
+                el.style.transform = "";
+                el.style.opacity = "";
+                animatedCardsRef.current.delete(el);
+              });
+            },
+          });
+        }
+      }
+    }
+
+    // 捕获当前可见卡片 rect 供下一次 FLIP(内容坐标, 与 scrollTop 无关,
+    // 筛选时滚动位置跳动不污染位移计算)
+    if (prevRectsRef.current.size > order.length + 256) prevRectsRef.current.clear();
+    visiblePaths.forEach((path) => {
+      const el = els.get(path);
+      if (el) prevRectsRef.current.set(path, layoutRect(el));
+    });
+    prevOrderRef.current = order;
+
+    // ── 选中框覆盖层 ──
+    const overlay = selectionOverlayRef.current;
+    const selectedEl = selectedPath ? els.get(selectedPath) : undefined;
+    if (!overlay || !selectedEl || !selectedPath) {
+      // 选中不在当前筛选列表: 隐藏, 不留一个框在旧位置
+      overlayHandleRef.current?.stop();
+      overlayPresentRef.current = null;
+      overlayTargetRef.current = null;
+      overlayPathRef.current = null;
+      if (overlay) overlay.style.opacity = "0";
+      return;
+    }
+    prevRectsRef.current.set(selectedPath, layoutRect(selectedEl));
+    const rect = layoutRect(selectedEl);
+    const prevTarget = overlayTargetRef.current;
+    const pathChanged = overlayPathRef.current !== selectedPath;
+    overlayTargetRef.current = rect;
+    overlayPathRef.current = selectedPath;
+    overlay.style.opacity = "1";
+    const present = overlayPresentRef.current;
+    const rectChanged = !prevTarget
+      || Math.abs(prevTarget.x - rect.x) > 0.5 || Math.abs(prevTarget.y - rect.y) > 0.5
+      || Math.abs(prevTarget.w - rect.w) > 0.5 || Math.abs(prevTarget.h - rect.h) > 0.5;
+    if (!present || (pathChanged && shouldSnapMorph(present, rect, window.innerHeight))) {
+      overlayHandleRef.current?.stop();
+      writeOverlay(rect);
+      return;
+    }
+    if (!pathChanged && !rectChanged) return;
+    const prev = overlayHandleRef.current;
+    const velocity = prev && !prev.done ? prev.velocity : [0, 0, 0, 0];
+    prev?.stop();
+    overlayHandleRef.current = animateSpring({
+      from: [present.x, present.y, present.x + present.w, present.y + present.h],
+      to: [rect.x, rect.y, rect.x + rect.w, rect.y + rect.h],
+      config: edgeSpringConfigs(present, rect),
+      velocity,
+      restEps: 0.05,
+      onUpdate: ([l, t, r, b]) => writeOverlay({ x: l, y: t, w: r - l, h: b - t }),
+      onRest: () => writeOverlay(rect),
+    });
+  }, [sortedPhotos, visiblePaths, selectedPath, clearCardAnimations, writeOverlay]);
+
+  const visiblePathsRef = useRef(visiblePaths);
+  visiblePathsRef.current = visiblePaths;
+
+  // 网格宽度/卡片尺寸变化(面板展开、列数滑杆、窗口缩放): 选中框瞬时
+  // 贴合不滞后, FLIP 取消(布局基准已变), rect 重新捕获。
+  // 只看宽度: 筛选时网格高度变化不该误杀刚启动的 FLIP。
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    let lastW = grid.clientWidth;
+    let lastCardW = 0;
+    const ro = new ResizeObserver(() => {
+      const w = grid.clientWidth;
+      const card = grid.querySelector<HTMLElement>("[data-photo-path]");
+      const cardW = card?.offsetWidth ?? 0;
+      const widthChanged = Math.abs(w - lastW) > 1;
+      const cardChanged = lastCardW > 0 && Math.abs(cardW - lastCardW) > 1;
+      lastW = w;
+      if (cardW) lastCardW = cardW;
+      if (!widthChanged && !cardChanged) return;
+      clearCardAnimations();
+      const overlay = selectionOverlayRef.current;
+      const path = overlayPathRef.current;
+      const el = path
+        ? Array.from(grid.querySelectorAll<HTMLElement>("[data-photo-path]"))
+            .find((c) => c.dataset.photoPath === path)
+        : undefined;
+      if (overlay && el) {
+        overlayHandleRef.current?.stop();
+        const rect = { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
+        overlayTargetRef.current = rect;
+        writeOverlay(rect);
+      }
+      prevRectsRef.current.clear();
+      grid.querySelectorAll<HTMLElement>("[data-photo-path]").forEach((c) => {
+        const p = c.dataset.photoPath;
+        if (p && visiblePathsRef.current.has(p)) {
+          prevRectsRef.current.set(p, {
+            x: c.offsetLeft, y: c.offsetTop, w: c.offsetWidth, h: c.offsetHeight,
+          });
+        }
+      });
+    });
+    ro.observe(grid);
+    return () => ro.disconnect();
+  }, [clearCardAnimations, writeOverlay]);
 
   const previewSrc = selectedPhoto
     ? (thumbnails[selectedPhoto.path] && thumbnails[selectedPhoto.path] !== "__err__"
@@ -1063,7 +1353,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
         <PixelMenu items={emptyMenuItems}>
         {/* 中心主区域 — 照片网格/空状态/加载中 */}
         <ScrollFadeZone className="absolute inset-0">
-<div className="h-full overflow-auto px-3 pt-[calc(var(--top-bar-h,0px)+0.75rem)] pb-[calc(var(--bottom-bar-h,0px)+0.75rem)] no-scrollbar">
+<div ref={gridScrollRef} className="h-full overflow-auto px-3 pt-[calc(var(--top-bar-h,0px)+0.75rem)] pb-[calc(var(--bottom-bar-h,0px)+0.75rem)] no-scrollbar">
           {browsing || loadingFolder ? (
             <div className="flex items-center justify-center h-full">
               <div className="flex flex-col items-center gap-3">
@@ -1117,7 +1407,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
                   >{t("toolbar.clearFilters")}</button>
                 </div>
               )}
-            <div className="grid photo-grid gap-2 content-start" onKeyDown={handleGridKeyDown}>
+            <div ref={gridRef} className="relative grid photo-grid gap-2 content-start" onKeyDown={handleGridKeyDown}>
               {sortedPhotos.map((photo) => (
                 <PhotoGridItem
                   key={photo.path}
@@ -1143,6 +1433,14 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
                   loadThumb={loadThumbnail}
                 />
               ))}
+              {/* 选中框覆盖层: 单个 DOM 四边弹簧 morph, 卡片自身不画 ring */}
+              <div
+                ref={selectionOverlayRef}
+                data-selection-overlay
+                aria-hidden="true"
+                className="pointer-events-none absolute left-0 top-0 z-10 rounded-lg border-2 border-brand shadow-lg shadow-brand/20 transition-opacity duration-200"
+                style={{ opacity: 0, width: 0, height: 0 }}
+              />
             </div>
             </div>
             </PixelMenu>
@@ -1225,6 +1523,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
           labelModifier={labelModifier}
           onClose={() => setViewerIndex(null)}
           originRect={viewerOrigin}
+          gridFit={gridFit}
           thumbnails={thumbnails}
           selectedPaths={selectedPaths}
           onToggleSelect={toggleSelect}
@@ -1324,18 +1623,19 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
           留在应用根节点里时 z-index 再高也可能被盖住或被 overflow 裁掉。 */}
       {createPortal(
         <div
+          ref={toastRef}
           role="status"
           aria-live="polite"
           aria-atomic="true"
-          className={`fixed top-16 left-1/2 -translate-x-1/2 px-4 py-2 rounded-2xl text-white text-sm shadow-2xl z-[9999] transition-[opacity,transform] duration-300 ${
-            toast ? "opacity-100 scale-100" : "opacity-0 scale-95 pointer-events-none"
-          } ${
+          aria-hidden={!toast?.visible}
+          className={`fixed top-16 left-1/2 px-4 py-2 rounded-2xl text-white text-sm shadow-2xl z-[9999] pointer-events-none ${
             toast?.tone === "error"
               ? "bg-danger-strong/90"
               : toast?.tone === "success"
                 ? "bg-brand-solid"
                 : "bg-zinc-700/95"
           }`}
+          style={{ opacity: 0, visibility: "hidden", transform: "translate(-50%, -12px) scale(1.05, 0.94)" }}
         >
           {toast?.text}
         </div>,

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 XUTENGXIANG
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { InputHTMLAttributes } from "react";
+import { useRef, type InputHTMLAttributes } from "react";
+import { MOTION_TUNING, velocityStretch } from "@/motion/spring";
 
 import { cn } from "@/lib/utils";
 
@@ -42,6 +43,15 @@ export function Slider({
 }: SliderProps) {
   const raw = max === min ? 0 : ((value - min) / (max - min)) * 100;
   const pct = Math.min(100, Math.max(0, raw));
+  // 手柄是伪元素, JS 够不到: 用 CSS 变量驱动按下放大/拖动速度拉伸,
+  // 变量在 input 上, 伪元素继承。原生 range 不替换, 键盘语义原样保留。
+  const dragRef = useRef<{ x: number; t: number } | null>(null);
+  const setThumbVars = (el: HTMLInputElement, scale: number | null, stretch: number | null) => {
+    if (scale === null) el.style.removeProperty("--thumb-scale");
+    else el.style.setProperty("--thumb-scale", String(scale));
+    if (stretch === null) el.style.removeProperty("--thumb-stretch");
+    else el.style.setProperty("--thumb-stretch", String(stretch));
+  };
 
   return (
     <div className={cn("slider-root flex min-w-0 items-center gap-2", className)}>
@@ -68,6 +78,31 @@ export function Slider({
           aria-valuetext={valueText}
           className="thumb-slider relative block w-full cursor-pointer"
           style={{ ...style, background: "transparent" }}
+          onPointerDown={(e) => {
+            dragRef.current = { x: e.clientX, t: performance.now() };
+            setThumbVars(e.currentTarget, MOTION_TUNING.thumbPressScale, 1);
+          }}
+          onPointerMove={(e) => {
+            const drag = dragRef.current;
+            if (!drag) return;
+            const now = performance.now();
+            const dt = Math.max(1, now - drag.t);
+            const speed = Math.abs(e.clientX - drag.x) / (dt / 1000);
+            dragRef.current = { x: e.clientX, t: now };
+            setThumbVars(
+              e.currentTarget,
+              MOTION_TUNING.thumbPressScale,
+              1 + velocityStretch(speed, MOTION_TUNING.thumbMaxStretch),
+            );
+          }}
+          onPointerUp={(e) => {
+            dragRef.current = null;
+            setThumbVars(e.currentTarget, null, null);
+          }}
+          onPointerCancel={(e) => {
+            dragRef.current = null;
+            setThumbVars(e.currentTarget, null, null);
+          }}
           {...props}
         />
       </div>

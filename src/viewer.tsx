@@ -1,6 +1,6 @@
 // Copyright (c) 2026 XUTENGXIANG
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 // ═══════════════════════════════════════════════════════
@@ -12,9 +12,20 @@ import type { ScannedPhoto } from "./types";
 import type { Patch } from "./undo";
 import { LABEL_BG, LABEL_ORDER, isLabelChord, type Label } from "./labels";
 import {
-  anchoredOffset, clampOffset, clampScale, fitScale, pixelScale, reanchoredOffset, zoomPercent,
+  anchoredOffset, clampOffset, clampScale, fitScale, panBounds, pixelScale, reanchoredOffset, zoomPercent,
 } from "./viewer-zoom";
 import { Tip } from "./components/tip";
+import {
+  animateInertia, animateSpring, rubberBandClamp, VelocityTracker,
+  MOTION_TUNING, type InertiaHandle, type SpringHandle, type SpringPreset,
+} from "./motion/spring";
+import {
+  clamp01, containRect, interpRect, lerp, morphChrome, navigationDirection,
+  sourceRect, wheelZoomFactor, type Rect,
+} from "./motion/geometry";
+import { popElement } from "./motion/dom";
+
+export interface ViewerOriginRect { x: number; y: number; w: number; h: number; aspect?: number }
 
 interface Props {
   photos: ScannedPhoto[];
@@ -27,7 +38,9 @@ interface Props {
   /** 打标签用的修饰键(Ctrl / Alt, 在设置里选; 见 labels.ts 的 isLabelChord) */
   labelModifier: "ctrl" | "alt";
   onClose: () => void;
-  originRect?: { x: number; y: number; w: number; h: number }; // 缩略图位置
+  originRect?: ViewerOriginRect; // 缩略图位置(+照片宽高比, 共享元素 morph 用)
+  /** 网格缩略图 fit/fill: 决定 morph 起点是留边矩形还是整格裁切 */
+  gridFit: "fit" | "fill";
   thumbnails: Record<string, string>; // 已有缩略图缓存 (秒显)
   selectedPaths: Set<string>; // 多选状态(与缩略图联动)
   onToggleSelect: (path: string) => void; // 切换勾选
@@ -74,30 +87,42 @@ function fitScaleOf(el: HTMLImageElement): number {
   );
 }
 
-export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, labelModifier, onClose, originRect, thumbnails, selectedPaths, onToggleSelect, autoAdvance, onUndo, onRedo, undoTargetPath, onUndoToast }: Props) {
+export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, labelModifier, onClose, originRect, gridFit, thumbnails, selectedPaths, onToggleSelect, autoAdvance, onUndo, onRedo, undoTargetPath, onUndoToast }: Props) {
   const { t } = useTranslation();
   const [cur, setCur] = useState(index);
-  // 缩放动画: entering=true 从缩略图位置放大; leaving=true 缩回后关闭
-  const [entered, setEntered] = useState(false);
+  // ── 物理动效状态分工 ──────────────────────────────────────────
+  // 逻辑目标(targetRef + scale state): 百分比语义、1:1 判定、
+  // 锚点公式都按它算, 动画终点与旧定时过渡时代逐值一致。
+  // 呈现值在 presentRef 里, 弹簧逐帧直写 DOM transform, 不触发重渲染。
   const [leaving, setLeaving] = useState(false);
+  const [entered, setEntered] = useState(false);
+  const [cloneVisible, setCloneVisible] = useState(false);
+  const [cloneSrc, setCloneSrc] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
   const lastSwitchRef = useRef(0);
   const [src, setSrc] = useState<string | null>(null);   // 高清图 (preview/full)
   const [showSrc, setShowSrc] = useState(false);          // 高清图淡入
   const [fallbackThumbs, setFallbackThumbs] = useState<Record<string, string>>({});
   const [scale, setScale] = useState(1);
-  // 连续累计角度(可为负/超过 360), 不要取模成 0/90/180/270: CSS rotate() 过渡按数值线性插值,
-  // 0 → 270 会顺时针绕 270° 而不是逆时针 90°(270 → 0 同理), 视觉上就是"先转一大圈"。
-  const [rotation, setRotation] = useState(0);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  // 连续累计角度(可为负/超过 360), 不要取模成 0/90/180/270: 弹簧按数值走,
+  // 取模会让 270 → 0 绕一大圈而不是逆时针 90°(旧 CSS 过渡同理)。
   const [pixelView, setPixelView] = useState(false);       // 1:1 实际像素模式标记
   const [fit, setFit] = useState(0);                       // 适应窗口比例(显示当前缩放 % 用; 0=图未就绪)
+  const [displayScale, setDisplayScale] = useState(1);     // 呈现缩放(百分比显示跟手走, 按整数 % 节流同步)
   const imgRef = useRef<HTMLImageElement | null>(null);    // 高清图(读 naturalWidth / 布局盒)
   const areaRef = useRef<HTMLDivElement | null>(null);     // 图片区容器(算鼠标相对中心坐标)
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
+  const footerRef = useRef<HTMLDivElement | null>(null);
+  const slideWrapRef = useRef<HTMLDivElement | null>(null); // 外层: 切图位移 + morph 淡入缩放
+  const stageRef = useRef<HTMLDivElement | null>(null);     // 内层: 缩放/平移/旋转(缩略图+高清图一起动)
+  const cloneRef = useRef<HTMLDivElement | null>(null);     // 共享元素克隆图
   const hoverRef = useRef({ x: 0, y: 0 });                 // 鼠标相对容器中心; 没进过图区就是 {0,0}
   const anchorRef = useRef({ x: 0, y: 0 });                // 上次 1:1 计算用的锚点(src 换图后重锚用)
   const natRef = useRef({ w: 0, h: 0 });                   // 上次 1:1 计算时的自然尺寸(同上)
   const lastResetPathRef = useRef<string | null>(null);    // 只有真换图才重置缩放/旋转/偏移
   const dragRef = useRef<{ startX: number; startY: number; ox: number; oy: number; dragging: boolean }>({ startX: 0, startY: 0, ox: 0, oy: 0, dragging: false });
+  const trackerRef = useRef(new VelocityTracker());
   const loadedSrcRef = useRef<Record<string, string>>({});
   const currentPathRef = useRef<string | null>(null);
   // 用户"正在看的那张"的路径 — 只由打开/切换写入(加载流程不写),
@@ -105,6 +130,169 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
   const anchorPathRef = useRef<string | null>(photos[index]?.path ?? null);
   const prefetchingRef = useRef<Set<string>>(new Set());
   const prefetchTimerRef = useRef<number | undefined>(undefined);
+  const curRef = useRef(cur);
+  curRef.current = cur;
+  const leavingRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const fitRef = useRef(0);
+  const lastPercentRef = useRef<number | null>(null);
+  const popTimersRef = useRef<number[]>([]);
+  const starRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const labelRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const checkRef = useRef<HTMLButtonElement | null>(null);
+
+  // 呈现值与逻辑目标
+  const presentRef = useRef({ scale: 1, x: 0, y: 0, rot: 0, slideX: 0, slideScale: 1 });
+  const targetRef = useRef({ scale: 1, x: 0, y: 0, rot: 0 });
+  const zoomHandleRef = useRef<SpringHandle | null>(null);
+  const rotHandleRef = useRef<SpringHandle | null>(null);
+  const slideHandleRef = useRef<SpringHandle | null>(null);
+  const inertiaHandleRef = useRef<InertiaHandle | null>(null);
+  const morphHandleRef = useRef<SpringHandle | null>(null);
+  const morphRef = useRef<{
+    p: number; target: 0 | 1; clone: boolean; from: Rect | null; to: Rect | null;
+  }>({ p: 0, target: 1, clone: false, from: null, to: null });
+
+  const photo = photos[cur];
+
+  // ── DOM 直写 ──────────────────────────────────────────────────
+  const writeStage = useCallback(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const p = presentRef.current;
+    el.style.transform = `translate(${p.x}px, ${p.y}px) rotate(${p.rot}deg) scale(${p.scale})`;
+  }, []);
+
+  const writeSlide = useCallback(() => {
+    const el = slideWrapRef.current;
+    if (!el) return;
+    const p = presentRef.current;
+    // 无克隆图时 morph 靠微缩放+淡入: 额外乘一个 morph 缩放
+    const morphScale = morphRef.current.clone ? 1 : lerp(0.97, 1, clamp01(morphRef.current.p));
+    el.style.transform = `translateX(${p.slideX}px) scale(${p.slideScale * morphScale})`;
+  }, []);
+
+  const writeMorph = useCallback((p: number) => {
+    morphRef.current.p = p;
+    const chrome = morphChrome(clamp01(p));
+    if (backdropRef.current) backdropRef.current.style.opacity = String(chrome.backdrop);
+    if (slideWrapRef.current) {
+      slideWrapRef.current.style.opacity = String(morphRef.current.clone ? chrome.stage : clamp01(p));
+    }
+    for (const [el, dir] of [[toolbarRef.current, -1], [footerRef.current, 1]] as const) {
+      if (!el) continue;
+      el.style.opacity = String(chrome.chrome);
+      el.style.transform = `translateY(${dir * 8 * (1 - chrome.chrome)}px)`;
+    }
+    const clone = cloneRef.current;
+    const { from, to } = morphRef.current;
+    if (clone && from && to) {
+      const r = interpRect(from, to, p);
+      // 宽高逐帧写: 只有这一张克隆图, 布局成本可忽略; 换来的是
+      // object-cover 裁切渐变(fill 网格展开被裁部分)且像素不被非等比拉伸。
+      clone.style.transform = `translate(${r.x}px, ${r.y}px)`;
+      clone.style.width = `${r.w}px`;
+      clone.style.height = `${r.h}px`;
+      clone.style.borderRadius = `${lerp(8, 0, clamp01(p))}px`;
+    }
+    writeSlide();
+  }, [writeSlide]);
+
+  const syncLogical = useCallback((s: number, x: number, y: number) => {
+    targetRef.current.scale = s;
+    targetRef.current.x = x;
+    targetRef.current.y = y;
+    setScale(s);
+  }, []);
+
+  const noteDisplayScale = useCallback((s: number) => {
+    const pct = zoomPercent(s, fitRef.current);
+    if (pct !== lastPercentRef.current) {
+      lastPercentRef.current = pct;
+      setDisplayScale(s);
+    }
+  }, []);
+
+  // ── 缩放/平移弹簧(log 空间缩放: 等比感恒定, 过冲是比例过冲不是像素过冲) ──
+  const startZoomPan = useCallback((config: SpringPreset, toScale: number, toX: number, toY: number) => {
+    inertiaHandleRef.current?.stop();
+    inertiaHandleRef.current = null;
+    const prev = zoomHandleRef.current;
+    const velocity = prev && !prev.done ? prev.velocity : [0, 0, 0];
+    prev?.stop();
+    const p = presentRef.current;
+    zoomHandleRef.current = animateSpring({
+      from: [Math.log(p.scale), p.x, p.y],
+      to: [Math.log(toScale), toX, toY],
+      config,
+      velocity,
+      restEps: 0.0005,
+      onUpdate: ([logS, x, y]) => {
+        p.scale = Math.exp(logS);
+        p.x = x;
+        p.y = y;
+        writeStage();
+        noteDisplayScale(p.scale);
+      },
+      onRest: () => {
+        p.scale = toScale;
+        p.x = toX;
+        p.y = toY;
+        writeStage();
+        setDisplayScale(toScale);
+        lastPercentRef.current = zoomPercent(toScale, fitRef.current);
+      },
+    });
+  }, [writeStage, noteDisplayScale]);
+
+  const startRotation = useCallback((toRot: number, config: SpringPreset = "snappy") => {
+    const prev = rotHandleRef.current;
+    const velocity = prev && !prev.done ? prev.velocity : [0];
+    prev?.stop();
+    const p = presentRef.current;
+    rotHandleRef.current = animateSpring({
+      from: [p.rot],
+      to: [toRot],
+      config,
+      velocity,
+      restEps: 0.01,
+      onUpdate: ([r]) => {
+        p.rot = r;
+        writeStage();
+      },
+    });
+  }, [writeStage]);
+
+  const rotateBy = useCallback((delta: number) => {
+    const to = targetRef.current.rot + delta;
+    targetRef.current.rot = to;
+    startRotation(to);
+  }, [startRotation]);
+
+  // 切图滑入: 新图从方向侧滑入+微缩放落定。只动外层, 与内层缩放旋转互不打架;
+  // 连按时从当前呈现值重开并继承速度, 不排队、不阻塞 navigateTo/评分。
+  const startSlide = useCallback((dir: -1 | 1) => {
+    const prev = slideHandleRef.current;
+    const velocity = prev && !prev.done ? prev.velocity : [0, 0];
+    prev?.stop();
+    const p = presentRef.current;
+    p.slideX = dir * MOTION_TUNING.photoSlidePx;
+    p.slideScale = MOTION_TUNING.photoSlideScale;
+    writeSlide();
+    slideHandleRef.current = animateSpring({
+      from: [p.slideX, Math.log(p.slideScale)],
+      to: [0, 0],
+      config: "snappy",
+      velocity,
+      restEps: 0.0005,
+      onUpdate: ([x, logS]) => {
+        p.slideX = x;
+        p.slideScale = Math.exp(logS);
+        writeSlide();
+      },
+    });
+  }, [writeSlide]);
 
   const commitLoaded = useCallback((path: string, ready: string) => {
     loadedSrcRef.current[path] = ready;
@@ -139,11 +327,15 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
     }, 250);
   }, [prefetchNeighbors]);
 
-  const photo = photos[cur];
-
-  const navigateTo = useCallback((next: number) => {
+  const navigateTo = useCallback((next: number, explicitDir?: number) => {
     const target = photos[next];
     if (!target) return;
+    const dir = navigationDirection(curRef.current, next, explicitDir);
+    // 开场 morph 还没落定就切图: 克隆图还是上一张的, 直接完成 morph
+    // 让舞台接管, 免得旧图克隆盖在新图上面
+    if (morphRef.current.target === 1 && morphRef.current.p < 1) {
+      morphHandleRef.current?.finish();
+    }
     currentPathRef.current = target.path;
     anchorPathRef.current = target.path;
     const cached = loadedSrcRef.current[target.path];
@@ -154,20 +346,141 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
       // 不主动清空当前图: 新图就绪前保留旧图, 避免空 src 黑帧
     }
     setCur(next);
-  }, [photos]);
+    if (dir !== 0) startSlide(dir);
+  }, [photos, startSlide]);
 
-  // 进入动画: 先渲染缩略图矩形, 30ms后过渡到全屏
-  useEffect(() => {
-    const t = window.setTimeout(() => setEntered(true), 30);
-    return () => window.clearTimeout(t);
+  // ── 共享元素 morph: 克隆缩略图从卡片 rect 生长到 contain rect ──
+  // 旧实现是 clip-path 全屏重绘; 克隆图只动一张图的盒子, 便宜得多,
+  // 且照片本身在移动(空间连续), 不是一块黑幕在扩张。
+  const thumbSrcOf = useCallback((path: string): string | null => {
+    const t = thumbnails[path];
+    if (t && t !== "__err__") return t;
+    return fallbackThumbs[path] ?? null;
+  }, [thumbnails, fallbackThumbs]);
+
+  const aspectOf = useCallback((p: ScannedPhoto): number | null => {
+    const { imageWidth: w, imageHeight: h } = p.exif;
+    if (w && h) return w / h;
+    const el = imgRef.current;
+    if (el && el.naturalWidth && lastResetPathRef.current === p.path) {
+      return el.naturalWidth / el.naturalHeight;
+    }
+    return null;
   }, []);
 
-  // 关闭: 先缩回缩略图位置再真正关闭
+  const startMorphSpring = useCallback((to: 0 | 1) => {
+    morphRef.current.target = to;
+    const handle = morphHandleRef.current;
+    if (handle) {
+      // 可打断: 改目标即可, 当前呈现值与速度原样继承
+      handle.retarget([to]);
+      return;
+    }
+    morphHandleRef.current = animateSpring({
+      from: [morphRef.current.p],
+      to: [to],
+      config: "gentle",
+      restEps: 0.0005,
+      onUpdate: ([p]) => writeMorph(p),
+      onRest: () => {
+        if (morphRef.current.target === 1) {
+          setEntered(true);
+          setCloneVisible(false);
+          writeMorph(1);
+        } else {
+          onCloseRef.current();
+        }
+      },
+    });
+  }, [writeMorph]);
+
+  // 进入: 首帧前量好 rect 并把克隆图摆到卡片位置, 再弹簧生长。
+  // 无 originRect/无缩略图/量不到宽高比时退化为淡入+微缩放。
+  useLayoutEffect(() => {
+    const area = areaRef.current;
+    const first = photos[index];
+    let cloned = false;
+    if (area && first && originRect) {
+      const aspect = originRect.aspect ?? aspectOf(first);
+      const thumb = thumbSrcOf(first.path);
+      if (aspect && thumb) {
+        const a = area.getBoundingClientRect();
+        morphRef.current.from = sourceRect(originRect, aspect, gridFit);
+        morphRef.current.to = containRect(
+          { x: a.x, y: a.y, w: a.width, h: a.height },
+          aspect,
+          first.exif.imageWidth ?? Infinity,
+          first.exif.imageHeight ?? Infinity,
+        );
+        morphRef.current.clone = true;
+        setCloneSrc(thumb);
+        setCloneVisible(true);
+        cloned = true;
+      }
+    }
+    if (!cloned) morphRef.current.clone = false;
+    writeMorph(0);
+    writeStage();
+    startMorphSpring(1);
+    // 只在挂载时跑一次: originRect/photos 是打开那一刻的快照
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 关闭: 按当前照片现测网格卡片 rect 缩回去(切过图也缩回对的那张);
+  // 查不到/卡片在屏外/正在缩放旋转时退化为淡出+微缩放。
+  // 关闭中途可打断: Esc 或点图片区反向长回来(见键盘/鼠标处理)。
   const handleClose = useCallback(() => {
-    if (leaving) return;
+    if (leavingRef.current) {
+      // 已在关闭中又点关闭按钮 = 确认关闭, 直接到位
+      morphHandleRef.current?.finish();
+      return;
+    }
+    const p = presentRef.current;
+    const area = areaRef.current;
+    let cloned = false;
+    if (photo && area && Math.abs(p.scale - 1) < 0.01 && ((p.rot % 360) + 360) % 360 === 0) {
+      const aspect = aspectOf(photo);
+      const thumb = thumbSrcOf(photo.path) ?? src;
+      const card = Array.from(document.querySelectorAll<HTMLElement>("[data-photo-path]"))
+        .find((el) => el.dataset.photoPath === photo.path);
+      const r = card?.getBoundingClientRect();
+      const onScreen = r && r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth;
+      if (aspect && thumb && r && onScreen) {
+        const a = area.getBoundingClientRect();
+        morphRef.current.from = sourceRect({ x: r.x, y: r.y, w: r.width, h: r.height }, aspect, gridFit);
+        morphRef.current.to = containRect(
+          { x: a.x, y: a.y, w: a.width, h: a.height },
+          aspect,
+          photo.exif.imageWidth ?? Infinity,
+          photo.exif.imageHeight ?? Infinity,
+        );
+        morphRef.current.clone = true;
+        setCloneSrc(thumb);
+        setCloneVisible(true);
+        cloned = true;
+      }
+    }
+    if (!cloned) morphRef.current.clone = false;
+    leavingRef.current = true;
     setLeaving(true);
-    window.setTimeout(onClose, 250);
-  }, [leaving, onClose]);
+    setEntered(false);
+    if (cloned) {
+      // 等克隆图挂载一帧再反向, 免得它从旧位置闪现
+      writeMorph(morphRef.current.p);
+      requestAnimationFrame(() => {
+        if (leavingRef.current) startMorphSpring(0);
+      });
+    } else {
+      startMorphSpring(0);
+    }
+  }, [photo, aspectOf, thumbSrcOf, src, gridFit, writeMorph, startMorphSpring]);
+
+  const reverseClose = useCallback(() => {
+    if (!leavingRef.current) return;
+    leavingRef.current = false;
+    setLeaving(false);
+    startMorphSpring(1);
+  }, [startMorphSpring]);
 
   // 评分后自动前进: 最后一张直接关闭查看器回网格(不回卷到第一张, 否则 culling 永不结束)。
   //
@@ -179,7 +492,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
   // 2. 不要 await 图片加载完成再前进: 等加载会把"评分"变成有延迟的动作, 只刷新键位流即可。
   const autoNext = useCallback(() => {
     if (!autoAdvance) return;
-    if (cur + 1 < photos.length) navigateTo(cur + 1);
+    if (cur + 1 < photos.length) navigateTo(cur + 1, 1);
     else handleClose();
   }, [autoAdvance, cur, photos.length, navigateTo, handleClose]);
 
@@ -194,14 +507,18 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
       { w: el.offsetWidth, h: el.offsetHeight },
       atScale,
       { w: area.clientWidth, h: area.clientHeight },
-      rotation,
+      targetRef.current.rot,
     );
-  }, [rotation]);
+  }, []);
 
   // 量当前图的适应比例(工具栏显示缩放 % 用)。图加载完/窗口尺寸变了都要重量。
   const measureFit = useCallback(() => {
     const el = imgRef.current;
-    if (el) setFit(fitScaleOf(el));
+    if (el) {
+      const f = fitScaleOf(el);
+      fitRef.current = f;
+      setFit(f);
+    }
   }, []);
   useEffect(() => {
     window.addEventListener("resize", measureFit);
@@ -217,6 +534,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
   //   之后 cx = k·px + offset.x'      →  offset.x' = cx − k·(cx − offset.x)/scale
   // 文档给的 offset.x + (cx − offset.x)(1 − k) 是本式在 scale === 1 时的特例;
   // 用户可能已滚轮缩放到别的倍数再按 Z, 所以这里用通式(scale===1 时与文档完全一致)。
+  // 弹簧化后公式按"逻辑目标"算, 动画终点与旧瞬时版逐值一致, 只是路上走弹簧。
   const applyPixelView = useCallback((anchor: { x: number; y: number }) => {
     const el = imgRef.current;
     if (!el) return false;                            // 高清图还没挂载
@@ -225,24 +543,33 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
     const k = pixelScale(fitNow);                     // 夹到既有 0.2–8 缩放上下限
     anchorRef.current = anchor;
     natRef.current = { w: el.naturalWidth, h: el.naturalHeight };
+    fitRef.current = fitNow;
     setFit(fitNow);
-    setOffset(clampPan(anchoredOffset(anchor, offset, scale, k), k));
-    setScale(k);
+    const target = targetRef.current;
+    const off = clampPan(anchoredOffset(anchor, { x: target.x, y: target.y }, target.scale, k), k);
+    syncLogical(k, off.x, off.y);
     setPixelView(true);
+    startZoomPan("gentle", k, off.x, off.y);
     return true;
-  }, [offset, scale, clampPan]);
+  }, [clampPan, syncLogical, startZoomPan]);
 
   // 用独立标记判定是否处于 1:1, 而不是 scale > 1: 小图(小于窗口)的 1:1 比例 < 1,
   // 用 scale > 1 判定会陷入"再按 Z 又进 1:1"的死循环。
   const togglePixelView = useCallback(() => {
-    if (pixelView) { setScale(1); setOffset({ x: 0, y: 0 }); setPixelView(false); return; }
+    if (pixelView) {
+      syncLogical(1, 0, 0);
+      setPixelView(false);
+      startZoomPan("gentle", 1, 0, 0);
+      return;
+    }
     // 旋转 90/270 时图面点与鼠标位置不再满足"平移 + 等比缩放", 退回以视图中心为锚
-    applyPixelView(rotation % 360 === 0 ? hoverRef.current : { x: 0, y: 0 });
-  }, [pixelView, rotation, applyPixelView]);
+    applyPixelView(targetRef.current.rot % 360 === 0 ? hoverRef.current : { x: 0, y: 0 });
+  }, [pixelView, applyPixelView, syncLogical, startZoomPan]);
 
   // 内嵌预览图换成全解码图后 naturalWidth 变了(例如 1616 → 6000), 若仍在 1:1 需按新尺寸
   // 重算, 并把锚点上的图面内容钉回原位: offset' = anchor − (naturalNew / naturalOld)·(anchor − offset)
   // (由 k·布局盒 = natural 恒等式推出, 与容器尺寸无关)
+  // 这是"钉住内容"的修正, 不是用户动作: 瞬时到位, 不走弹簧(走弹簧反而让内容漂移)。
   const reapplyPixelView = useCallback(() => {
     const el = imgRef.current;
     if (!el || !el.naturalWidth || !natRef.current.w) return;
@@ -254,11 +581,36 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
       y: el.naturalHeight / natRef.current.h,
     };
     const k = pixelScale(fitNow);
+    fitRef.current = fitNow;
     setFit(fitNow);
-    setOffset(clampPan(reanchoredOffset(a, offset, ratio), k));
+    const target = targetRef.current;
+    const off = clampPan(reanchoredOffset(a, { x: target.x, y: target.y }, ratio), k);
     natRef.current = { w: el.naturalWidth, h: el.naturalHeight };
-    setScale(k);
-  }, [offset, clampPan]);
+    zoomHandleRef.current?.stop();
+    presentRef.current.scale = k;
+    presentRef.current.x = off.x;
+    presentRef.current.y = off.y;
+    syncLogical(k, off.x, off.y);
+    setDisplayScale(k);
+    writeStage();
+  }, [clampPan, syncLogical, writeStage]);
+
+  // 星级/标签/勾选点按弹跳(小庆祝元素, 允许过冲)。逐颗错峰 35ms,
+  // 动画不阻塞评分与自动前进 —— 星在工具栏上, 切图后照样看得见。
+  const popStars = useCallback((stars: number) => {
+    for (let i = 0; i < stars; i++) {
+      const el = starRefs.current[i];
+      if (!el) continue;
+      if (i === 0) popElement(el);
+      else popTimersRef.current.push(window.setTimeout(() => popElement(el), i * 35));
+    }
+  }, []);
+
+  const rateAndAdvance = useCallback((path: string, stars: number) => {
+    popStars(Math.max(1, stars));
+    onRate(path, stars);
+    autoNext();
+  }, [popStars, onRate, autoNext]);
 
   // 渐进加载: 先内嵌JPEG秒开, 后台全解码后无感替换
   useEffect(() => {
@@ -270,9 +622,19 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
     // 随之重跑 —— 不守卫的话"在 1:1 下打分"(自动前进关闭时)会被弹回适应窗口。
     if (lastResetPathRef.current !== path) {
       lastResetPathRef.current = path;
+      zoomHandleRef.current?.stop();
+      rotHandleRef.current?.stop();
+      inertiaHandleRef.current?.stop();
+      inertiaHandleRef.current = null;
+      presentRef.current.scale = 1;
+      presentRef.current.x = 0;
+      presentRef.current.y = 0;
+      presentRef.current.rot = 0;
+      targetRef.current = { scale: 1, x: 0, y: 0, rot: 0 };
+      writeStage();
       setScale(1);
-      setOffset({ x: 0, y: 0 });
-      setRotation(0);
+      setDisplayScale(1);
+      lastPercentRef.current = null;
       setPixelView(false);
     }
     if (cached) {
@@ -369,7 +731,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
         prefetchTimerRef.current = undefined;
       }
     };
-  }, [photo, photos, cur, commitLoaded, schedulePrefetch]);
+  }, [photo, photos, cur, commitLoaded, schedulePrefetch, writeStage]);
 
   // 列表被星级筛选/评分变更收缩后重锚: 始终显示"原来看的那张"。
   // 若它已不在列表中(典型场景: 开着 ≥N 星筛选, 在查看器里给它打了更低的星),
@@ -398,12 +760,48 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
     navTimer.current = window.setTimeout(() => setShowNav(false), 2000);
   };
 
+  // 卸载时停掉所有弹簧, 免得回调写已卸载的 DOM
+  useEffect(() => () => {
+    zoomHandleRef.current?.stop();
+    rotHandleRef.current?.stop();
+    slideHandleRef.current?.stop();
+    inertiaHandleRef.current?.stop();
+    morphHandleRef.current?.stop();
+    popTimersRef.current.forEach((id) => window.clearTimeout(id));
+  }, []);
+
+  // +/-/0 缩放命令: 目标累加在 targetRef 上, 连按保速可打断
+  const zoomCommand = useCallback((factor: number) => {
+    setPixelView(false);
+    const target = targetRef.current;
+    const next = clampScale(target.scale * factor);
+    const off = next <= 1 ? { x: 0, y: 0 } : clampPan({ x: target.x, y: target.y }, next);
+    syncLogical(next, off.x, off.y);
+    startZoomPan("snappy", next, off.x, off.y);
+  }, [clampPan, syncLogical, startZoomPan]);
+
+  const resetView = useCallback(() => {
+    setPixelView(false);
+    syncLogical(1, 0, 0);
+    startZoomPan("gentle", 1, 0, 0);
+    // 旋转回到最近的整圈(视觉同 0°, 路径最短, 不绕大圈)
+    const toRot = Math.round(targetRef.current.rot / 360) * 360;
+    targetRef.current.rot = toRot;
+    startRotation(toRot, "gentle");
+  }, [syncLogical, startZoomPan, startRotation]);
+
   // Keyboard: ←/→ navigate, Esc close, +/- zoom, J/X/1-5 rate
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       // 长按(auto-repeat)不重复触发一次性动作(评分): 自动前进开启时长按 3
-      // 会把后续几十张全打成 3 星。←/→ 不在名单内, 保留长按连翻。
+      // 会把后续几十张全部打成 3 星。←/→ 不在名单内, 保留长按连翻。
       if (e.repeat && NON_REPEAT_KEYS.has(e.key.toLowerCase())) return;
+      // 关闭中途打断: Esc/方向键把查看器长回来(速度连续反向), 这一次按键只做反悔
+      if (leavingRef.current && (e.key === "Escape" || e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        e.preventDefault();
+        reverseClose();
+        return;
+      }
       // Phase 2: 查看器内的 Ctrl+Z / Ctrl+Shift+Z。
       // App 的 window 监听器在查看器打开时**整体早退**(App.tsx 的 viewerIndex 判断),
       // 所以这里是查看器内撤销的唯一入口, 不会双触发。
@@ -437,80 +835,165 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
       const labelKey = e.key.toLowerCase();
       if (isLabelChord(e, labelModifier) && labelKey >= "0" && labelKey <= "5") {
         if (labelKey === "0") onLabel(photo.path, null);
-        else onLabel(photo.path, LABEL_ORDER[Number(labelKey) - 1]);
+        else {
+          onLabel(photo.path, LABEL_ORDER[Number(labelKey) - 1]);
+          popElement(labelRefs.current[Number(labelKey) - 1]);
+        }
         e.preventDefault();
         return;
       }
       if (e.key === "Escape") { handleClose(); }
-      else if (e.key === "ArrowLeft") { navigateTo((cur - 1 + photos.length) % photos.length); }
-      else if (e.key === "ArrowRight") { navigateTo((cur + 1) % photos.length); }
-      else if (e.key === "=" || e.key === "+") { setPixelView(false); setScale((s) => clampScale(s * 1.25)); }
-      else if (e.key === "-") { setPixelView(false); setScale((s) => clampScale(s / 1.25)); }
-      else if (e.key === "0") { setPixelView(false); setScale(1); setOffset({ x: 0, y: 0 }); setRotation(0); }
-      else if (e.key.toLowerCase() === "r") { setRotation((r) => (e.shiftKey ? r - 90 : r + 90)); }
+      else if (e.key === "ArrowLeft") { navigateTo((cur - 1 + photos.length) % photos.length, -1); }
+      else if (e.key === "ArrowRight") { navigateTo((cur + 1) % photos.length, 1); }
+      else if (e.key === "=" || e.key === "+") { zoomCommand(1.25); }
+      else if (e.key === "-") { zoomCommand(1 / 1.25); }
+      else if (e.key === "0") { resetView(); }
+      else if (e.key.toLowerCase() === "r") { rotateBy(e.shiftKey ? -90 : 90); }
       // Z: 适应窗口 <-> 1:1 实际像素。不抢 Ctrl/Cmd/Alt, 免得与将来的 Ctrl+Z 撤销冲突
       else if (e.key.toLowerCase() === "z" && !e.ctrlKey && !e.metaKey && !e.altKey) { togglePixelView(); }
-      else if (e.key.toLowerCase() === "j") { onRate(photo.path, 3); autoNext(); }
-      else if (e.key.toLowerCase() === "x") { onRate(photo.path, 0); autoNext(); }
-      else if (e.key >= "1" && e.key <= "5") { onRate(photo.path, Number(e.key)); autoNext(); }
-      else if (e.key === " ") { e.preventDefault(); onToggleSelect(photo.path); } // 空格: 切换勾选
+      else if (e.key.toLowerCase() === "j") { rateAndAdvance(photo.path, 3); }
+      else if (e.key.toLowerCase() === "x") { rateAndAdvance(photo.path, 0); }
+      else if (e.key >= "1" && e.key <= "5") { rateAndAdvance(photo.path, Number(e.key)); }
+      else if (e.key === " ") {
+        e.preventDefault();
+        popElement(checkRef.current);
+        onToggleSelect(photo.path);
+      } // 空格: 切换勾选
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [photo, cur, photos.length, navigateTo, handleClose, onRate, onToggleSelect, autoNext, togglePixelView, onUndo, onRedo, undoTargetPath, onUndoToast, onLabel, labelModifier]);
+  }, [photo, cur, photos, navigateTo, handleClose, reverseClose, onToggleSelect, togglePixelView, onUndo, onRedo, undoTargetPath, onUndoToast, onLabel, labelModifier, zoomCommand, resetView, rotateBy, rateAndAdvance]);
 
-  // Wheel zoom — 缩到<=1时居中(重置offset)。滚轮改过缩放就不再是 1:1(否则 Z 会陷入死循环)
+  // Wheel zoom — 目标累加 + stiff 弹簧跟随, 离散格子变连续缩放。
+  // 锚点选鼠标位置(iOS 照片同款: 指哪放大哪); 旋转时锚点公式不成立, 退回中心。
+  // 缩到 <=1 时居中(重置 offset)。滚轮改过缩放就不再是 1:1(否则 Z 会陷入死循环)
   const onWheel = useCallback((e: React.WheelEvent) => {
     e.preventDefault();
+    if (leavingRef.current) return;
     setPixelView(false);
-    setScale((s) => {
-      const next = clampScale(e.deltaY < 0 ? s * 1.15 : s / 1.15);
-      if (next <= 1) setOffset({ x: 0, y: 0 });
-      return next;
-    });
-  }, []);
+    const target = targetRef.current;
+    const next = clampScale(target.scale * wheelZoomFactor(e.deltaY, e.deltaMode));
+    // 惯性滑行中滚轮: 以当前呈现位置为基准, 不跳回滑行前的目标
+    const base = inertiaHandleRef.current && !inertiaHandleRef.current.done
+      ? { x: presentRef.current.x, y: presentRef.current.y }
+      : { x: target.x, y: target.y };
+    let off: { x: number; y: number };
+    if (next <= 1) {
+      off = { x: 0, y: 0 };
+    } else {
+      const anchor = target.rot % 360 === 0 ? hoverRef.current : { x: 0, y: 0 };
+      off = clampPan(anchoredOffset(anchor, base, target.scale, next), next);
+    }
+    syncLogical(next, off.x, off.y);
+    startZoomPan("stiff", next, off.x, off.y);
+  }, [clampPan, syncLogical, startZoomPan]);
 
   // Drag pan — 放大时可拖; 1:1 的小图 scale 可能 <1 也允许进拖拽,
-  // 边界计算会把图比容器小的轴夹回 0, 拖不偏、也拖不丢
+  // 边界计算会把图比容器小的轴夹回 0, 拖不偏、也拖不丢。
+  // 拖拽 1:1 跟手 + 越界橡皮筋; 松手带速度惯性滑行, 撞边弹簧回弹;
+  // 抓住滑行中的图立即停(呈现值即新基准, 不跳)。
   const onMouseDown = (e: React.MouseEvent) => {
+    if (leavingRef.current) {
+      // 关闭中途点图片区 = 反悔, 长回来; 点按钮不算(关闭按钮是确认关闭)
+      if (!(e.target as HTMLElement).closest("button")) reverseClose();
+      return;
+    }
+    if (e.button !== 0) return;
+    if ((e.target as HTMLElement).closest("button")) return;
     if (scale <= 1 && !pixelView) return;
-    dragRef.current = { startX: e.clientX, startY: e.clientY, ox: offset.x, oy: offset.y, dragging: true };
+    inertiaHandleRef.current?.stop();
+    inertiaHandleRef.current = null;
+    if (zoomHandleRef.current && !zoomHandleRef.current.done) {
+      // 抓住正在缩放的图: 冻结在呈现值, 逻辑目标同步过来
+      zoomHandleRef.current.stop();
+      syncLogical(presentRef.current.scale, presentRef.current.x, presentRef.current.y);
+      setDisplayScale(presentRef.current.scale);
+    }
+    dragRef.current = {
+      startX: e.clientX, startY: e.clientY,
+      ox: presentRef.current.x, oy: presentRef.current.y, dragging: true,
+    };
+    trackerRef.current.reset(e.clientX, e.clientY, performance.now());
+    setDragging(true);
   };
   const onMouseMove = (e: React.MouseEvent) => {
     showNavOnMove();
     if (!dragRef.current.dragging) return;
-    setOffset(clampPan({
+    const el = imgRef.current;
+    const area = areaRef.current;
+    const raw = {
       x: dragRef.current.ox + (e.clientX - dragRef.current.startX),
       y: dragRef.current.oy + (e.clientY - dragRef.current.startY),
-    }, scale));
+    };
+    if (el && area) {
+      const { maxX, maxY } = panBounds(
+        { w: el.offsetWidth, h: el.offsetHeight },
+        presentRef.current.scale,
+        { w: area.clientWidth, h: area.clientHeight },
+        targetRef.current.rot,
+      );
+      presentRef.current.x = rubberBandClamp(raw.x, -maxX, maxX, area.clientWidth);
+      presentRef.current.y = rubberBandClamp(raw.y, -maxY, maxY, area.clientHeight);
+    } else {
+      presentRef.current.x = raw.x;
+      presentRef.current.y = raw.y;
+    }
+    trackerRef.current.push(e.clientX, e.clientY, performance.now());
+    writeStage();
   };
-  const onMouseUp = () => { dragRef.current.dragging = false; };
+  const endDrag = () => {
+    if (!dragRef.current.dragging) return;
+    dragRef.current.dragging = false;
+    setDragging(false);
+    const el = imgRef.current;
+    const area = areaRef.current;
+    const p = presentRef.current;
+    if (!el || !area) {
+      syncLogical(targetRef.current.scale, p.x, p.y);
+      return;
+    }
+    const { maxX, maxY } = panBounds(
+      { w: el.offsetWidth, h: el.offsetHeight },
+      p.scale,
+      { w: area.clientWidth, h: area.clientHeight },
+      targetRef.current.rot,
+    );
+    const v = trackerRef.current.velocity(performance.now());
+    const outOfBounds = p.x < -maxX || p.x > maxX || p.y < -maxY || p.y > maxY;
+    if (outOfBounds || Math.hypot(v.x, v.y) > 30) {
+      inertiaHandleRef.current = animateInertia({
+        from: [p.x, p.y],
+        velocity: [v.x, v.y],
+        bounds: [[-maxX, maxX], [-maxY, maxY]],
+        onUpdate: ([x, y]) => {
+          p.x = x;
+          p.y = y;
+          writeStage();
+        },
+        onRest: () => syncLogical(targetRef.current.scale, p.x, p.y),
+      });
+    } else {
+      syncLogical(targetRef.current.scale, p.x, p.y);
+    }
+  };
 
   if (!photo) return null;
   const rating = ratings[photo.path] || 0;
-  const percent = zoomPercent(scale, fit); // null = 图还没量出适应比例
-
-  // 缩放动画 clip-path: 始终保留属性, 从缩略图矩形过渡到全屏 inset(0)
-  const clipPathVal = originRect && (!entered || leaving)
-    ? `inset(${originRect.y}px calc(100% - ${originRect.x + originRect.w}px) calc(100% - ${originRect.y + originRect.h}px) ${originRect.x}px round 12px)`
-    : "inset(0px round 0px)";
-  const clipStyle: React.CSSProperties = {
-    clipPath: clipPathVal,
-    transition: "clip-path 250ms cubic-bezier(0.4, 0, 0.2, 1)",
-    willChange: "clip-path, opacity",
-  };
+  const percent = zoomPercent(displayScale, fit); // null = 图还没量出适应比例
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/95 flex flex-col overflow-hidden"
-      style={clipStyle}
+      className="fixed inset-0 z-50 flex flex-col overflow-hidden"
       onWheel={onWheel}
       onMouseDown={onMouseDown}
       onMouseMove={onMouseMove}
-      onMouseUp={onMouseUp}
+      onMouseUp={endDrag}
+      onMouseLeave={endDrag}
     >
+      {/* 黑底单独一层: morph 时先压暗, 网格从底下透出来 */}
+      <div ref={backdropRef} className="absolute inset-0 bg-black/95" style={{ opacity: 0 }} />
       {/* 顶部工具栏 — 可拖拽窗口 */}
-      <div data-tauri-drag-region className="flex items-center justify-between px-4 py-2 flex-shrink-0 select-none">
+      <div ref={toolbarRef} data-tauri-drag-region className="relative z-30 flex items-center justify-between px-4 py-2 flex-shrink-0 select-none" style={{ opacity: 0 }}>
         <div className="flex items-center gap-2" data-tauri-drag-region>
           <span className="text-xs text-zinc-400">{photo.fileName}</span>
           <span className="text-[10px] text-zinc-600">
@@ -525,7 +1008,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
         <div className="flex items-center gap-1">
           {/* 勾选框 — 与缩略图多选联动, 空格键切换 */}
           <Tip label={selectedPaths.has(photo.path) ? t("viewer.unselect") : t("viewer.select")}>
-          <button data-tauri-drag-region={false} onClick={() => onToggleSelect(photo.path)}
+          <button ref={checkRef} data-tauri-drag-region={false} onClick={() => { popElement(checkRef.current); onToggleSelect(photo.path); }}
             className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-colors ${
               selectedPaths.has(photo.path) ? "bg-emerald-500 border-emerald-500" : "border-zinc-500 hover:border-zinc-300"
             }`}
@@ -535,12 +1018,12 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
           </Tip>
           {/* 旋转按钮 — 逆时针/顺时针 */}
           <Tip label={t("viewer.rotateCCW")}>
-          <button data-tauri-drag-region={false} onClick={() => setRotation((r) => r - 90)}
+          <button data-tauri-drag-region={false} onClick={() => rotateBy(-90)}
             className="w-8 h-8 flex items-center justify-center rounded hover:bg-zinc-800 text-zinc-400"
           ><Rotate theme="filled" size="15" strokeWidth={3} style={{ transform: "scaleX(-1)" }} /></button>
           </Tip>
           <Tip label={t("viewer.rotateCW")}>
-          <button data-tauri-drag-region={false} onClick={() => setRotation((r) => r + 90)}
+          <button data-tauri-drag-region={false} onClick={() => rotateBy(90)}
             className="w-8 h-8 flex items-center justify-center rounded hover:bg-zinc-800 text-zinc-400"
           ><RotateOne theme="filled" size="15" strokeWidth={3} /></button>
           </Tip>
@@ -554,11 +1037,12 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
           </Tip>
           {/* Phase 4 · 颜色标签 — 点亮的那个再点一次 = 清除(与星条按钮同款 toggle;
               键盘走 Ctrl/Alt + 1-5 / 0, 键盘只赋值不 toggle) */}
-          {LABEL_ORDER.map((l) => (
+          {LABEL_ORDER.map((l, i) => (
             <Tip key={l} label={t(`label.${l}`)} className="flex items-center">
             <button
+              ref={(el) => { labelRefs.current[i] = el; }}
               data-tauri-drag-region={false}
-              onClick={() => onLabel(photo.path, labels[photo.path] === l ? null : l)}
+              onClick={() => { popElement(labelRefs.current[i]); onLabel(photo.path, labels[photo.path] === l ? null : l); }}
               className={`w-4 h-4 rounded-full border transition-opacity ${
                 labels[photo.path] === l
                   ? "ring-2 ring-white/80 border-white/80 opacity-100"
@@ -569,8 +1053,8 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
           ))}
           {/* 星级 */}
           {[1, 2, 3, 4, 5].map((s) => (
-            <button key={s} data-tauri-drag-region={false} onClick={() => { onRate(photo.path, rating === s ? 0 : s); autoNext(); }}
-              className={`text-sm px-0.5 ${rating >= s ? "text-amber-400" : "text-zinc-600 hover:text-zinc-400"}`}
+            <button key={s} ref={(el) => { starRefs.current[s - 1] = el; }} data-tauri-drag-region={false} onClick={() => rateAndAdvance(photo.path, rating === s ? 0 : s)}
+              className={`text-sm px-0.5 ${rating >= s ? "text-amber-400" : "text-zinc-600 hover:text-amber-500"}`}
             >★</button>
           ))}
           <button data-tauri-drag-region={false} onClick={handleClose} className="ml-3 w-8 h-8 flex items-center justify-center rounded hover:bg-zinc-800 text-zinc-400">
@@ -579,10 +1063,12 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
         </div>
       </div>
 
-      {/* 图片区 — 缩略图铺底秒显, 高清图加载后淡入替换 */}
+      {/* 图片区 — 缩略图铺底秒显, 高清图加载后淡入替换。
+          外层 slideWrap 管切图位移, 内层 stage 管缩放/平移/旋转,
+          缩略图与高清图同在 stage 里一起动, 不脱节。 */}
       <div
         ref={areaRef}
-        className="flex-1 relative overflow-hidden flex items-center justify-center select-none"
+        className="relative z-10 flex-1 overflow-hidden select-none"
         onMouseMove={(e) => {
           // 鼠标相对"图片区中心"的坐标: 容器中心 = 图片布局盒中心(img 被 justify/items-center 居中),
           // 与锚点公式用的布局坐标同一个系
@@ -592,65 +1078,66 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
         }}
         onMouseLeave={() => { hoverRef.current = { x: 0, y: 0 }; }}   // 鼠标移出图区后按 Z → 以视图中心为锚
       >
-        {/* 缩略图 (秒显) */}
-        {(() => {
-          const thumb = thumbnails[photo.path] && thumbnails[photo.path] !== "__err__"
-            ? thumbnails[photo.path]
-            : fallbackThumbs[photo.path];
-          return thumb && thumb !== "__err__" ? (
-            <img
-              src={thumb}
-              alt=""
-              draggable={false}
-              className="absolute inset-0 w-full h-full object-contain transition-opacity duration-300"
-              style={{ opacity: src && showSrc ? 0 : 1 }}
-            />
-          ) : null;
-        })()}
-        {/* 高清图 (preview/full, 淡入) — 拖拽时禁用transform过渡保证跟手 */}
-        {src ? (
-          <img
-            ref={imgRef}
-            src={src}
-            alt={photo.fileName}
-            draggable={false}
-            decoding="async"
-            className="max-w-full max-h-full object-contain"
-            // 预览图换成全解码图后 naturalWidth 变了: 仍在 1:1 就按新尺寸重算并把锚点钉住。
-            // 只在"同一张图"上重锚: 换图时 lastResetPathRef 还没追上 currentPathRef, 此时
-            // 该由加载 effect 去重置缩放, 这里重锚会与它竞态(理论最坏 1 帧)
-            onLoad={() => {
-              measureFit();
-              if (pixelView && lastResetPathRef.current === currentPathRef.current) reapplyPixelView();
-            }}
-            style={{
-              transform: `translate(${offset.x}px, ${offset.y}px) rotate(${rotation}deg) scale(${scale})`,
-              cursor: scale > 1 || pixelView ? "grab" : "default",
-              opacity: showSrc ? 1 : 0,
-              transition: dragRef.current.dragging
-                ? "opacity 300ms ease"
-                : "opacity 300ms ease, transform 100ms",
-            }}
-          />
-        ) : null}
+        <div ref={slideWrapRef} className="absolute inset-0" style={{ opacity: 0 }}>
+          <div ref={stageRef} className="absolute inset-0 flex items-center justify-center">
+            {/* 缩略图 (秒显) */}
+            {(() => {
+              const thumb = thumbnails[photo.path] && thumbnails[photo.path] !== "__err__"
+                ? thumbnails[photo.path]
+                : fallbackThumbs[photo.path];
+              return thumb && thumb !== "__err__" ? (
+                <img
+                  src={thumb}
+                  alt=""
+                  draggable={false}
+                  className="absolute inset-0 w-full h-full object-contain transition-opacity duration-300"
+                  style={{ opacity: src && showSrc ? 0 : 1 }}
+                />
+              ) : null;
+            })()}
+            {/* 高清图 (preview/full, 淡入)。transform 在 stage 上, 这里不写,
+                免得与弹簧直写打架; 只留 opacity 过渡。 */}
+            {src ? (
+              <img
+                ref={imgRef}
+                src={src}
+                alt={photo.fileName}
+                draggable={false}
+                decoding="async"
+                className="relative max-w-full max-h-full object-contain transition-opacity duration-300"
+                // 预览图换成全解码图后 naturalWidth 变了: 仍在 1:1 就按新尺寸重算并把锚点钉住。
+                // 只在"同一张图"上重锚: 换图时 lastResetPathRef 还没追上 currentPathRef, 此时
+                // 该由加载 effect 去重置缩放, 这里重锚会与它竞态(理论最坏 1 帧)
+                onLoad={() => {
+                  measureFit();
+                  if (pixelView && lastResetPathRef.current === currentPathRef.current) reapplyPixelView();
+                }}
+                style={{
+                  cursor: dragging ? "grabbing" : scale > 1 || pixelView ? "grab" : "default",
+                  opacity: showSrc ? 1 : 0,
+                }}
+              />
+            ) : null}
+          </div>
+        </div>
 
-        {/* 左右切换按钮 — 鼠标静止2秒淡出 */}
-        <Tip label={t("viewer.prev")} className={`absolute left-3 top-1/2 -translate-y-1/2 ${showNav ? "opacity-100" : "opacity-0"}`}>
+        {/* 左右切换按钮 — 鼠标静止2秒淡出; morph 完成前不出现 */}
+        <Tip label={t("viewer.prev")} className={`absolute left-3 top-1/2 -translate-y-1/2 z-20 transition-opacity duration-300 ${showNav && entered && !leaving ? "opacity-100" : "opacity-0 pointer-events-none"}`}>
         <button
-          onClick={(e) => { e.stopPropagation(); navigateTo((cur - 1 + photos.length) % photos.length); }}
+          onClick={(e) => { e.stopPropagation(); navigateTo((cur - 1 + photos.length) % photos.length, -1); }}
           className={`w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 text-white/80 hover:text-white flex items-center justify-center transition-opacity duration-300`}
         ><Left theme="filled" size="18" strokeWidth={3} /></button>
         </Tip>
-        <Tip label={t("viewer.next")} className={`absolute right-3 top-1/2 -translate-y-1/2 ${showNav ? "opacity-100" : "opacity-0"}`}>
+        <Tip label={t("viewer.next")} className={`absolute right-3 top-1/2 -translate-y-1/2 z-20 transition-opacity duration-300 ${showNav && entered && !leaving ? "opacity-100" : "opacity-0 pointer-events-none"}`}>
         <button
-          onClick={(e) => { e.stopPropagation(); navigateTo((cur + 1) % photos.length); }}
+          onClick={(e) => { e.stopPropagation(); navigateTo((cur + 1) % photos.length, 1); }}
           className={`w-10 h-10 rounded-full bg-black/35 hover:bg-black/60 text-white/80 hover:text-white flex items-center justify-center transition-opacity duration-300`}
         ><Right theme="filled" size="18" strokeWidth={3} /></button>
         </Tip>
       </div>
 
       {/* 底部提示 */}
-      <div className="flex items-center justify-center gap-3 py-2 flex-shrink-0 text-[10px] text-zinc-600">
+      <div ref={footerRef} className="relative z-30 flex items-center justify-center gap-3 py-2 flex-shrink-0 text-[10px] text-zinc-600" style={{ opacity: 0 }}>
         <span>{t("viewer.nav")}</span>
         <span>{t("viewer.zoom")}</span>
         <span>{t("viewer.actual")}</span>
@@ -659,6 +1146,22 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
         <span>{t("viewer.rotate")}</span>
         <span>{t("viewer.rate")}</span>
       </div>
+
+      {/* 共享元素克隆图: fixed 定位, 盒子在卡片 rect 与 contain rect 间 morph。
+          pointer-events-none, 不挡任何交互; morph 落定即卸载。 */}
+      {cloneVisible && cloneSrc && (
+        <div
+          ref={cloneRef}
+          className="fixed left-0 top-0 z-20 overflow-hidden pointer-events-none"
+          style={(() => {
+            const { from, to, p } = morphRef.current;
+            const r = from && to ? interpRect(from, to, p) : { x: 0, y: 0, w: 0, h: 0 };
+            return { width: r.w, height: r.h, borderRadius: lerp(8, 0, clamp01(p)), transform: `translate(${r.x}px, ${r.y}px)` };
+          })()}
+        >
+          <img src={cloneSrc} alt="" draggable={false} className="w-full h-full object-cover" />
+        </div>
+      )}
     </div>
   );
 }

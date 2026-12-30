@@ -54,6 +54,24 @@ export function reanchoredOffset(anchor: Point, offset: Point, ratio: Point): Po
 /** 平移边界: 图片居中显示, offset 最多把图边推到容器边, 不能把图拖丢到屏幕外。
  *  显示尺寸 = 布局盒 × scale; 旋转 90/270 时宽高互换。
  *  图比容器小的一轴不许平移(offset 归 0), 免得小图被拖偏。 */
+/** 平移边界的半幅: offset 允许在 [-maxX, maxX] × [-maxY, maxY] 内。
+ *  clampOffset(硬钳)与查看器的橡皮筋/惯性回弹共用同一份边界定义,
+ *  免得拖拽时一个边界、松手回弹到另一个边界。 */
+export function panBounds(
+  layout: Size,
+  scale: number,
+  container: Size,
+  rotation = 0,
+): { maxX: number; maxY: number } {
+  const quarterTurn = ((rotation % 180) + 180) % 180 === 90;
+  const shownW = (quarterTurn ? layout.h : layout.w) * scale;
+  const shownH = (quarterTurn ? layout.w : layout.h) * scale;
+  return {
+    maxX: Math.max(0, (shownW - container.w) / 2),
+    maxY: Math.max(0, (shownH - container.h) / 2),
+  };
+}
+
 export function clampOffset(
   offset: Point,
   layout: Size,
@@ -61,11 +79,7 @@ export function clampOffset(
   container: Size,
   rotation = 0,
 ): Point {
-  const quarterTurn = ((rotation % 180) + 180) % 180 === 90;
-  const shownW = (quarterTurn ? layout.h : layout.w) * scale;
-  const shownH = (quarterTurn ? layout.w : layout.h) * scale;
-  const maxX = Math.max(0, (shownW - container.w) / 2);
-  const maxY = Math.max(0, (shownH - container.h) / 2);
+  const { maxX, maxY } = panBounds(layout, scale, container, rotation);
   return {
     x: Math.min(maxX, Math.max(-maxX, offset.x)),
     y: Math.min(maxY, Math.max(-maxY, offset.y)),

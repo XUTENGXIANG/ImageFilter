@@ -1,6 +1,8 @@
 // Copyright (c) 2026 XUTENGXIANG
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { animateSpring, type SpringHandle } from "./motion/spring";
+import { clamp01 } from "./motion/geometry";
 import { useTranslation } from "react-i18next";
 import { Left, Right } from "@icon-park/react";
 import { Tip } from "./components/tip";
@@ -18,16 +20,62 @@ export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, ch
   const { t } = useTranslation();
   const [open, setOpen] = useState(defaultOpen);
   const isLeft = side === "left";
+  const rootRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const handleRef = useRef<SpringHandle | null>(null);
+  const widthRef = useRef(defaultOpen ? 256 : 24);
+  const firstRef = useRef(true);
+  const initialOpen = useRef(defaultOpen).current;
 
   useEffect(() => {
     if (autoOpenKey) setOpen(true);
   }, [autoOpenKey]);
 
+  // 宽度弹簧(可打断): 256 <-> 24。内容 opacity 随宽度进度同步,
+  // inert/aria 仍按 open 立即切换(收起动画中途也不能 Tab 进去)。
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const content = contentRef.current;
+    if (!root || !content) return;
+    if (firstRef.current) {
+      firstRef.current = false;
+      root.style.width = `${widthRef.current}px`;
+      content.style.opacity = open ? "1" : "0";
+      return;
+    }
+    const target = open ? 256 : 24;
+    const prev = handleRef.current;
+    const velocity = prev && !prev.done ? prev.velocity : [0];
+    prev?.stop();
+    handleRef.current = animateSpring({
+      from: [widthRef.current],
+      to: [target],
+      config: "gentle",
+      velocity,
+      restEps: 0.05,
+      onUpdate: ([w]) => {
+        widthRef.current = w;
+        root.style.width = `${Math.max(24, w)}px`;
+        content.style.opacity = String(clamp01((w - 24) / 180));
+      },
+      onRest: () => {
+        widthRef.current = target;
+        root.style.width = `${target}px`;
+        content.style.opacity = open ? "1" : "0";
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  useEffect(() => () => handleRef.current?.stop(), []);
+
   return (
-    <div className={`relative z-40 flex-shrink-0 self-stretch flex flex-col transition-[width] duration-300 ease-in-out ${open ? "w-64" : "w-6"}`}>
+    <div ref={rootRef} className="relative z-40 flex-shrink-0 self-stretch flex flex-col" style={{ width: initialOpen ? 256 : 24 }}>
       <div className={`flex flex-1 min-h-0 overflow-hidden ${isLeft ? "justify-start" : "justify-end"}`}>
         <div
-          className={`h-full w-64 p-3 transition-opacity duration-200 ${open ? "opacity-100" : "opacity-0 pointer-events-none"}`}
+          ref={contentRef}
+          className={`h-full w-64 p-3 ${open ? "" : "pointer-events-none"}`}
+          style={{ opacity: initialOpen ? 1 : 0 }}
           inert={!open}
           aria-hidden={!open}
         >

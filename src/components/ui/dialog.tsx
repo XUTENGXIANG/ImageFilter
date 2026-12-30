@@ -5,6 +5,18 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { useTranslation } from "react-i18next"
 
 import { cn } from "@/lib/utils"
+import { animateSpring, MOTION_TUNING } from "@/motion/spring"
+import { growScale, lerp, clamp01 } from "@/motion/geometry"
+
+// 触发点捕获: 记录最近一次指针按下位置, 弹窗在 600ms 内打开就从
+// 那个点生长(transform-origin 对准触发点), 程序化/键盘打开则中心生长。
+// 不要求每个调用点透传 rect —— 设置/帮助/导出/历史自动受益。
+let lastPointer: { x: number; y: number; t: number } | null = null
+if (typeof document !== "undefined") {
+  document.addEventListener("pointerdown", (e) => {
+    lastPointer = { x: e.clientX, y: e.clientY, t: performance.now() }
+  }, true)
+}
 import { Button } from "@/components/ui/button"
 import { Close } from "@icon-park/react"
 
@@ -32,7 +44,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate z-50 bg-black/10 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-open:duration-200 data-closed:animate-out data-closed:fade-out-0 data-closed:duration-150",
         className
       )}
       {...props}
@@ -49,13 +61,46 @@ function DialogContent({
   showCloseButton?: boolean
 }) {
   const { t } = useTranslation();
+  const popupRef = React.useRef<HTMLDivElement | null>(null);
+  // 入场弹簧: 从触发点(或中心)生长。摘掉 tw-animate 的 animate-in ——
+  // 它的 fill both 会压住内联 transform, 弹簧写了也看不见。
+  // 出场保留 Base UI ending style 的 CSS 近似(退出时序是 Base UI 的
+  // 风险点, 不为全弹簧退出冒险), 曲线换弹簧感过冲。
+  // 注意 -translate-x/y-1/2 是 Tailwind v4 独立 translate 属性负责居中,
+  // 弹簧 transform 只写 scale/上浮, 两者叠加不冲突。
+  React.useLayoutEffect(() => {
+    const el = popupRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (lastPointer && performance.now() - lastPointer.t < 600) {
+      el.style.transformOrigin = `${lastPointer.x - rect.left}px ${lastPointer.y - rect.top}px`;
+    } else {
+      el.style.transformOrigin = "center";
+    }
+    const handle = animateSpring({
+      from: [0],
+      to: [1],
+      config: "snappy",
+      restEps: 0.001,
+      onUpdate: ([p]) => {
+        el.style.opacity = String(clamp01(p * 1.4));
+        el.style.transform = `translateY(${lerp(MOTION_TUNING.dialogRisePx, 0, p)}px) scale(${growScale(p)})`;
+      },
+      onRest: () => {
+        el.style.opacity = "";
+        el.style.transform = "";
+      },
+    });
+    return () => handle.stop();
+  }, []);
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Popup
+        ref={popupRef}
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none sm:max-w-sm data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-closed:duration-150 data-closed:ease-[cubic-bezier(0.34,1.4,0.64,1)]",
           className
         )}
         {...props}

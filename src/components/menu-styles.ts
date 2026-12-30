@@ -19,6 +19,14 @@ export const MENU_ITEM =
  * 所以进出都能动 —— 这比只做"挂载时播一次 animation"更完整（收起也有过渡）。
  */
 export const MENU_TRANSITION =
-  "origin-[var(--transform-origin)] transition-[opacity,transform] duration-150 ease-out " +
-  "data-[starting-style]:opacity-0 data-[starting-style]:-translate-y-1 " +
-  "data-[ending-style]:opacity-0 data-[ending-style]:-translate-y-1";
+  "origin-[var(--transform-origin)] transition-[opacity,transform,scale,translate] duration-200 ease-[cubic-bezier(0.34,1.4,0.64,1)] " +
+  "data-[starting-style]:opacity-0 data-[starting-style]:scale-[0.96] data-[starting-style]:-translate-y-1 " +
+  "data-[ending-style]:opacity-0 data-[ending-style]:scale-[0.98] data-[ending-style]:-translate-y-0.5";
+
+/** Radix 右键菜单版: transform-origin 变量名不同, 动画同款。
+ *  Radix 用 data-state=open/closed + CSS animation 挂载入场;
+ *  出场由 Radix 等 animationend 后卸载。 */
+export const MENU_TRANSITION_RADIX =
+  "origin-[var(--radix-context-menu-content-transform-origin)] " +
+  "data-[state=open]:animate-[menu-grow_200ms_cubic-bezier(0.34,1.4,0.64,1)] " +
+  "data-[state=closed]:animate-[menu-shrink_120ms_ease-in]";

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 XUTENGXIANG
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as ContextMenuPrimitive from "@radix-ui/react-context-menu";
-import { MENU_CONTENT, MENU_ITEM } from "./components/menu-styles";
+import { MENU_CONTENT, MENU_ITEM, MENU_TRANSITION_RADIX } from "./components/menu-styles";
 
 export interface MenuItem {
   label: string;
@@ -18,7 +18,7 @@ interface Props {
 
 // 容器与项的视觉取自 menu-styles.ts —— 与下拉框共用同一份, 否则两种菜单会长得不一样
 const itemClass = MENU_ITEM;
-const contentClass = MENU_CONTENT;
+const contentClass = `${MENU_CONTENT} ${MENU_TRANSITION_RADIX}`;
 
 export function PixelMenu({ items, onOpenChange, children }: Props) {
   return (

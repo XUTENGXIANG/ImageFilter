@@ -1,6 +1,7 @@
 // Copyright (c) 2026 XUTENGXIANG
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { popElement } from "../motion/dom";
 import { useTranslation } from "react-i18next";
 import { UpOne, SortAmountUp, SortAmountDown } from "@icon-park/react";
 import { CollapsibleBar } from "./collapsible-bar";
@@ -66,6 +67,8 @@ export function PhotoToolbar({
   const { t } = useTranslation();
   // 筛选面板的开合是**纯本地 UI 状态**(不落盘、不入撤销栈, 与筛选值同待遇)
   const [filterOpen, setFilterOpen] = useState(false);
+  const filterBtnRef = useRef<HTMLButtonElement>(null);
+  const labelBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const filtersActive = labelFilter.length > 0 || flagFilter !== "all";
 
   // 标签筛选是多选: 命中**任一**即显示(见 docs 4.2)
@@ -127,7 +130,8 @@ export function PhotoToolbar({
           />
           {/* Phase 4: 标签 + 分析结果收进这里(那一行本来就满, 硬塞会挤爆) */}
           <button
-            onClick={() => setFilterOpen((v) => !v)}
+            ref={filterBtnRef}
+            onClick={() => { popElement(filterBtnRef.current, 0.7); setFilterOpen((v) => !v); }}
             className={`relative hit-24 shrink-0 whitespace-nowrap text-[10px] px-2 py-0.5 rounded ${
               filtersActive || filterOpen ? "bg-zinc-700 text-zinc-200" : "bg-zinc-800 text-zinc-500 hover:text-zinc-300"
             }`}
@@ -181,10 +185,11 @@ export function PhotoToolbar({
               className={`shrink-0 whitespace-nowrap px-1 rounded ${labelFilter.length === 0 ? "text-zinc-200 bg-zinc-700" : "text-zinc-600 hover:text-zinc-400"}`}
             >{t("toolbar.all")}</button>
             {/* 色卡用 title 而不是 Tip: 这一层有 overflow-hidden, Tip 的绝对定位气泡会被裁掉 */}
-            {LABEL_ORDER.map((l) => (
+            {LABEL_ORDER.map((l, i) => (
               <button
                 key={l}
-                onClick={() => toggleLabel(l)}
+                ref={(el) => { labelBtnRefs.current[i] = el; }}
+                onClick={() => { popElement(labelBtnRefs.current[i]); toggleLabel(l); }}
                 title={t(`label.${l}`)}
                 className={`shrink-0 w-4 h-4 rounded-full border ${
                   labelFilter.includes(l)

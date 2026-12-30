@@ -128,10 +128,13 @@ img {
   background: var(--thumb-color);
   border: none;
   cursor: pointer;
-  transition: transform 120ms ease-out;
+  /* 手柄伪元素 JS 够不到, 由 Slider 组件写 CSS 变量驱动:
+     --thumb-scale 按下放大(thumbPressScale), --thumb-stretch 拖动速度拉伸。
+     transition 用弹簧感过冲曲线近似, 变量逐帧更新时它负责平滑。 */
+  transform: scale(var(--thumb-scale, 1)) scaleX(var(--thumb-stretch, 1));
+  transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-.thumb-slider:hover::-webkit-slider-thumb { transform: scale(1.1); }
-.thumb-slider:active::-webkit-slider-thumb { transform: scale(1.15); }
+.thumb-slider:hover { --thumb-scale: 1.1; }
 /* 上面去掉了原生 outline, 必须给键盘用户留可见替代 (WCAG 2.4.7)。
    用 :focus-visible 而非 :focus —— 鼠标拖动滑块不显示轮廓。 */
 .thumb-slider:focus-visible {
@@ -157,7 +160,7 @@ img {
 .tree-caret i {
   display: inline-block;
   font-style: normal;
-  transition: transform 160ms ease-out;
+  transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 .tree-row[aria-expanded="true"] .tree-caret i {
   transform: rotate(90deg);
@@ -212,7 +215,7 @@ img {
    时长必须与 folder-tree-motion.ts 的 EXPAND_MS 一致。 */
 .tree-kids {
   overflow: hidden;
-  transition: height 200ms ease-in-out;
+  transition: height 200ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 /* 加载占位行。与真行同高(复用 .tree-row), 但**不能读成"这是个空文件夹"** ——
@@ -283,7 +286,7 @@ img {
    渲染的尺寸, 所以 2/4/8 列下实测 scrollHeight 与原值完全一致, 不会造成滚动条跳动。
    与 GPU 加速无关: blur 半径 8px→4px 帧时间几乎不变(8.6→8.3), 说明开销在"每个徽章一个
    合成层", 不在模糊采样 —— 减少**存活层数**才是杠杆。 */
-.photo-grid > * {
+.photo-grid > *:not([data-selection-overlay]) {
   content-visibility: auto;
   contain-intrinsic-size: auto 300px;
 }
@@ -491,6 +494,17 @@ img {
   .bg-grid {
     background-image: radial-gradient(rgba(0,0,0,0.04) 1px, transparent 1px);
   }
+}
+
+/* 右键菜单(Radix)生长/收缩: transform-origin 由 Radix 变量给出
+   (菜单从右键点击点长出来), 曲线与下拉菜单 MENU_TRANSITION 同款过冲 */
+@keyframes menu-grow {
+  from { opacity: 0; transform: scale(0.96) translateY(-4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes menu-shrink {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.98); }
 }
 
 /* ── 尊重"减少动效"偏好 (WCAG 2.3.3) ──

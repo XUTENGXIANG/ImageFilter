@@ -1,6 +1,8 @@
 // Copyright (c) 2026 XUTENGXIANG
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { animateSpring, type SpringHandle } from "../motion/spring";
+import { materializeElement } from "../motion/dom";
 import { useTranslation } from "react-i18next";
 import { Check, Close, FolderOpen, More, Right } from "@icon-park/react";
 import { AdvancedOptions } from "./advanced-options";
@@ -79,6 +81,41 @@ export function ImportBar({
 }: Props) {
   const { t } = useTranslation();
   const [historyOpen, setHistoryOpen] = useState(false);
+  // 确定性进度细条: 分母在导入开始那一刻冻结(selectedCount 之后可能
+  // 被用户改动, 分母漂移会让进度条倒退)。scaleX 弹簧平滑, 只写 transform。
+  const progressBarRef = useRef<HTMLDivElement>(null);
+  const progressHandleRef = useRef<SpringHandle | null>(null);
+  const progressPresentRef = useRef(0);
+  const frozenTotalRef = useRef(0);
+  const wasImportingRef = useRef(false);
+  useEffect(() => {
+    if (importing && !wasImportingRef.current) {
+      frozenTotalRef.current = Math.max(1, selectedCount);
+      progressPresentRef.current = 0;
+    }
+    wasImportingRef.current = importing;
+    const bar = progressBarRef.current;
+    if (!bar) return;
+    const target = importing
+      ? Math.min(1, importDone / Math.max(1, frozenTotalRef.current))
+      : 0;
+    const prev = progressHandleRef.current;
+    const velocity = prev && !prev.done ? prev.velocity : [0];
+    prev?.stop();
+    progressHandleRef.current = animateSpring({
+      from: [progressPresentRef.current],
+      to: [target],
+      config: "gentle",
+      velocity,
+      restEps: 0.001,
+      onUpdate: ([v]) => {
+        progressPresentRef.current = v;
+        bar.style.transform = `scaleX(${Math.min(1, Math.max(0, v))})`;
+        bar.style.opacity = importing || v > 0.001 ? "1" : "0";
+      },
+    });
+  }, [importing, importDone, selectedCount]);
+  useEffect(() => () => progressHandleRef.current?.stop(), []);
 
   return (
     <CollapsibleBar align="bottom" expanded={expanded} onToggle={onToggle}>
@@ -146,6 +183,14 @@ export function ImportBar({
             : t("import.importCount", { n: selectedCount })}
         </button>
       </div>
+      {/* 导入进度细条(scaleX 弹簧, 分母冻结见上) */}
+      <div className={`mx-3 h-0.5 rounded-full bg-zinc-800 overflow-hidden transition-opacity duration-300 ${importing ? "opacity-100" : "opacity-0"}`} aria-hidden="true">
+        <div
+          ref={progressBarRef}
+          className="h-full w-full origin-left rounded-full bg-brand"
+          style={{ transform: "scaleX(0)", opacity: 0 }}
+        />
+      </div>
       {importError && (
         <div className="px-3 pb-1 text-[10px] text-red-400">{t("import.error", { msg: importError })}</div>
       )}
@@ -197,8 +242,18 @@ export function ImportBar({
       />
       {importing && importProgress.length > 0 && (
         <div className="px-3 pb-1.5 max-h-16 overflow-auto no-scrollbar">
-          {importProgress.slice(-4).map((p, i) => (
-            <div key={`${i}-${p.fileName}`} className="text-[9px] text-zinc-500 flex gap-1.5">
+          {importProgress.slice(-4).map((p) => (
+            <div
+              key={p.fileName}
+              ref={(el) => {
+                // ref 回调每次渲染都跑: 用 dataset 标记只入场一次
+                if (el && !el.dataset.entered) {
+                  el.dataset.entered = "1";
+                  materializeElement(el, 0.96);
+                }
+              }}
+              className="text-[9px] text-zinc-500 flex gap-1.5"
+            >
               <span className={
                 p.status === "error" ? "text-red-400" :
                 p.status === "done" ? "text-brand-hover" :

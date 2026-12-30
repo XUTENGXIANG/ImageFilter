@@ -56,7 +56,7 @@ export function CollapsibleBar({ align, expanded, onToggle, collapseInside = fal
         <Collapse
           open={expanded}
           durationMs={300}
-          className={`${expanded ? "p-3" : "p-0"} transition-[padding] duration-200`}
+          className="p-3"
         >
           <div className="rounded-2xl border border-hairline overflow-hidden transition-colors duration-200 bg-zinc-900">
             {children}
