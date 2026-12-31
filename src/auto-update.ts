@@ -15,12 +15,10 @@
 
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { invoke } from "@tauri-apps/api/core";
+import { frontendLog } from "./frontend-log";
 
-/** 更新检查结果写进后端日志(排障用)。浏览器里跑(vite 预览)时 invoke 会失败, 静默忽略。 */
-function logUpdate(level: "info" | "warn" | "error", message: string) {
-  invoke("write_frontend_log", { level, message }).catch(() => {});
-}
+/** 更新检查结果写进后端日志(排障用), 走统一打点的去重/脱敏。 */
+const logUpdate = frontendLog;
 
 export type { Update };
 

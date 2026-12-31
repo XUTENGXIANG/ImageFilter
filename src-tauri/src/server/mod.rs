@@ -1342,6 +1342,7 @@ pub async fn set_enabled(
     // (被拒时直接返回: 开关保持原样 —— 通常就是 `false`, 也就是"这次没开成"。)
     if enabled {
         if let Some(reason) = guard_refusal(confirm_public) {
+            tracing::warn!("手机伴侣开启被拒: 公用/未知网络且未确认");
             // 用户可见的理由不许静默丢掉: 与启动失败同一条路, 界面从 `lastError` 读它。
             record_start_error(reason.clone());
             return Err(reason);
@@ -1391,12 +1392,18 @@ pub async fn set_enabled(
         // 那条路同一条纪律 —— ④ 失败时不回滚开关), 而"它会不会真的起来"由下一次判定说了算;
         // 自动启动那条路自己也会过同一道闸(`boot_with`), 所以盘上写着"开"**不等于**会静默监听。
         if let Some(reason) = guard_refusal(confirm_public) {
+            tracing::warn!("手机伴侣开启被拒: 落盘期间网络变为公用/未知且未确认");
             record_start_error(reason.clone());
             return Err(reason);
         }
         match start(st.clone()).await {
-            Ok(_) => status_of_state(st),
+            Ok(port) => {
+                // 只记端口, 绝不记 token/配对码。
+                tracing::info!(port, confirm_public, "手机伴侣已开启");
+                status_of_state(st)
+            }
             Err(e) => {
+                tracing::error!(error = %e, "手机伴侣开启失败");
                 record_start_error(e.clone());
                 Err(e)
             }
@@ -1433,6 +1440,7 @@ pub async fn set_enabled(
             record_start_error(msg.clone());
             return Err(msg);
         }
+        tracing::info!("手机伴侣已关闭");
         status_of_state(st)
     }
 }
@@ -1461,6 +1469,7 @@ pub async fn rotate_token(st: &ServerState, app_data_dir: &Path) -> Result<Serve
     let fresh = auth::try_new_token()?;
     st.config.write().map_err(|e| e.to_string())?.token = fresh;
     persist_or_realign(st, app_data_dir, ChangedFields::TOKEN, "新的配对码")?;
+    tracing::info!("手机伴侣配对码已轮换(已配对设备需重新配对)");
     status_of_state(st)
 }
 
@@ -1486,7 +1495,9 @@ pub async fn add_share(
         }
     }
     persist_or_realign(st, app_data_dir, ChangedFields::SHARES, "共享目录")?;
-    share_strings(st)
+    let shares = share_strings(st)?;
+    tracing::info!(path, shares = shares.len(), "手机伴侣共享目录已添加");
+    Ok(shares)
 }
 
 /// 移除一个共享根(按用户看到的那个字符串比较)。
@@ -1502,7 +1513,9 @@ pub async fn remove_share(
         cfg.shares.retain(|s| s.to_string_lossy() != path);
     }
     persist_or_realign(st, app_data_dir, ChangedFields::SHARES, "共享目录")?;
-    share_strings(st)
+    let shares = share_strings(st)?;
+    tracing::info!(path, shares = shares.len(), "手机伴侣共享目录已移除");
+    Ok(shares)
 }
 
 /// **开/关只读模式**(M4′ Task 3)。只改配置里的 `read_only` 并落盘 —— **不**碰服务生命周期:
@@ -1524,6 +1537,7 @@ pub async fn set_read_only(
 
     st.config.write().map_err(|e| e.to_string())?.read_only = read_only;
     persist_or_realign(st, app_data_dir, ChangedFields::READ_ONLY, "只读模式")?;
+    tracing::info!(read_only, "手机伴侣只读模式变更");
     status_of_state(st)
 }
 
@@ -1544,6 +1558,7 @@ pub fn open_pairing_window(st: &ServerState) -> Result<pairing::PairingWindow, S
         .open_window();
     sync_pair_advertisement(st);
     emit_pairing_changed(st);
+    tracing::info!(expires_at = window.expires_at, "配对窗口已打开");
     Ok(window)
 }
 
@@ -1555,6 +1570,7 @@ pub fn close_pairing_window(st: &ServerState) -> Result<(), String> {
         .close_window();
     sync_pair_advertisement(st);
     emit_pairing_changed(st);
+    tracing::info!("配对窗口已关闭");
     Ok(())
 }
 
@@ -1591,6 +1607,7 @@ pub async fn approve_pairing(
         return Err(format!("已允许这台设备, 但{}", e));
     }
     emit_pairing_changed(st);
+    tracing::info!(request_id, "配对已批准");
     Ok(())
 }
 
@@ -1603,6 +1620,7 @@ pub fn deny_pairing(st: &ServerState, request_id: &str) -> Result<(), String> {
         .deny(request_id)
         .map_err(pair_error_message)?;
     emit_pairing_changed(st);
+    tracing::info!(request_id, "配对已拒绝");
     Ok(())
 }
 
@@ -1625,6 +1643,7 @@ pub async fn forget_paired_device(
         .map_err(|e| e.to_string())?
         .forget(device_id);
     if !removed {
+        tracing::warn!("忘记已配对设备: 该设备不在列表中(幂等忽略)");
         return Ok(());
     }
     paired_into_config(st)?;
@@ -1634,6 +1653,7 @@ pub async fn forget_paired_device(
         return Err(e);
     }
     emit_pairing_changed(st);
+    tracing::info!("已配对设备已忘记");
     Ok(())
 }
 

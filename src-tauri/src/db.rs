@@ -203,7 +203,10 @@ async fn save_rule_inner(
     if name.is_empty() {
         return Err(Error::EmptyName);
     }
-    Ok(upsert_rule(pool, name, folder_template, file_template).await?)
+    let id = upsert_rule(pool, name, folder_template, file_template).await?;
+    // 设置变更: 记方案名与 id, 不记模板内容(用户输入)。
+    tracing::info!(rule_id = id, rule_name = %name, "导入方案已保存");
+    Ok(id)
 }
 
 #[tauri::command]

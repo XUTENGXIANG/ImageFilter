@@ -30,6 +30,7 @@ export default {
   // ── 设置面板 ──
   settings: {
     title: "设置",
+    cat: { general: "通用", appearance: "外观", browse: "浏览与选片", import: "导入与衔接", companion: "手机伴侣", about: "关于" },
     subtitle: "ImageFilter 应用设置",
     version: "版本 {v}",
     // 检查更新(只比版本号, 不下载不安装)。五种状态复用同一个按钮, 按钮字面即状态
@@ -396,6 +397,10 @@ export default {
   bars: {
     expand: "展开",
     collapse: "收起",
+    expandTop: "展开顶部工具栏",
+    collapseTop: "收起顶部工具栏",
+    expandBottom: "展开底部导入栏",
+    collapseBottom: "收起底部导入栏",
   },
 
   // ── 浮窗面板 ──

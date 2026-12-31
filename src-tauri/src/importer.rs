@@ -526,7 +526,7 @@ pub async fn import_photos(
     on_progress: tauri::ipc::Channel<ImportProgress>,
     state: tauri::State<'_, crate::db::DbState>,
 ) -> Result<ImportSummary, String> {
-    crate::applog::logged("import_photos", async move {
+    crate::applog::logged_timed("import_photos", async move {
     let base_dir = if custom_folder.is_empty() {
         PathBuf::from(&dest_dir)
     } else {
@@ -618,7 +618,9 @@ pub async fn import_photos(
                         percent: 0,
                     })
                     .ok();
-                tracing::warn!(file = %file_name, reason = %e, "导入单张失败");
+                if crate::applog::should_log_sample(tally.failed as usize + 1) {
+                    tracing::warn!(file = %file_name, reason = %e, "导入单张失败");
+                }
                 tally.record_error(&file_name, e);
                 continue;
             }
@@ -632,7 +634,9 @@ pub async fn import_photos(
                         percent: 0,
                     })
                     .ok();
-                tracing::warn!(file = %file_name, reason = %reason, "导入单张失败");
+                if crate::applog::should_log_sample(tally.failed as usize + 1) {
+                    tracing::warn!(file = %file_name, reason = %reason, "导入单张失败");
+                }
                 tally.record_error(&file_name, reason);
                 continue;
             }
@@ -692,7 +696,7 @@ pub async fn import_photos(
     );
     Ok(summary)
 
-    }.await)
+    }).await
 }
 
 /// 精选导出结果统计。口径与 ImportSummary 一致: exported 含 renamed,
@@ -778,7 +782,9 @@ fn export_picks_blocking(file_paths: &[String], dest_dir: &Path) -> Result<Expor
             }
             Err(e) => {
                 out.failed += 1;
-                tracing::warn!(file = %name_str, reason = %e, "精选导出单张失败");
+                if crate::applog::should_log_sample(out.failed as usize) {
+                    tracing::warn!(file = %name_str, reason = %e, "精选导出单张失败");
+                }
                 out.failures.push(ImportFailure {
                     file_name: name_str,
                     reason: e,
@@ -838,14 +844,14 @@ pub async fn export_picks(
     file_paths: Vec<String>,
     dest_dir: String,
 ) -> Result<ExportSummary, String> {
-    crate::applog::logged("export_picks", async move {
+    crate::applog::logged_timed("export_picks", async move {
     tokio::task::spawn_blocking(move || {
         export_picks_blocking(&file_paths, Path::new(&dest_dir))
     })
     .await
     .map_err(|e| format!("任务失败: {}", e))?
 
-    }.await)
+    }).await
 }
 
 #[cfg(test)]

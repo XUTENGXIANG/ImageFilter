@@ -27,6 +27,7 @@ export default {
 
   settings: {
     title: "Settings",
+    cat: { general: "General", appearance: "Appearance", browse: "Browse & cull", import: "Import & handoff", companion: "Phone companion", about: "About" },
     subtitle: "ImageFilter application settings",
     version: "Version {v}",
     // Update check (version compare only, no download). The button label doubles as the status.
@@ -380,6 +381,10 @@ export default {
   bars: {
     expand: "Expand",
     collapse: "Collapse",
+    expandTop: "Expand top toolbar",
+    collapseTop: "Collapse top toolbar",
+    expandBottom: "Expand bottom import bar",
+    collapseBottom: "Collapse bottom import bar",
   },
 
   panel: {

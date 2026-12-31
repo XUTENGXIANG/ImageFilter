@@ -28,6 +28,7 @@ import { SYNC_APPROVED_EVENT, SYNC_APPROVED_WINDOW_MS } from "./lib/sync";
 import {
   mergeDuplicateResults, summarizeAnalysis, type AnalysisSummary,
 } from "./analysis-summary";
+import { logInfo, logWarn, logSettingChange, describeError } from "./frontend-log";
 
 /** AI 分析结束的一次性提示: seq 保证每次都重新触发 App 的 toast。 */
 export type AnalysisNotice =
@@ -327,6 +328,7 @@ export function useScanner() {
 
   /** 用户在设置里改档位 */
   const setXmpMode = useCallback((m: XmpMode) => {
+    logSettingChange("xmp-mode");
     if (m === "off") {
       applyXmpMode("off");
       dropXmpQueue();
@@ -686,6 +688,7 @@ export function useScanner() {
    * 正交的开关, 而 import_rules 表里也没有这一列(save_rule 只有两个模板参数)。
    */
   const pickScheme = useCallback((name: string | null) => {
+    logSettingChange("import-scheme-pick");
     if (!name) {
       commitScheme(EMPTY_SCHEME); // "自定义(不套用方案)" = 回到平铺 + 原名
       return;
@@ -706,6 +709,7 @@ export function useScanner() {
         fileTemplate: scheme.file,
       });
       setRules(await invoke<ImportRule[]>("get_rules")); // 权威: 重拉(含新 id 与顺序)
+      logSettingChange("import-scheme-save");
       commitScheme({ name: trimmed, folder: scheme.folder, file: scheme.file });
       setSchemeError(null);
       return true;
@@ -721,6 +725,7 @@ export function useScanner() {
     try { return localStorage.getItem("imagefilter-preload-full") === "true"; } catch { return false; }
   });
   const togglePreloadFull = useCallback(() => {
+    logSettingChange("preload-full");
     setPreloadFull((prev) => {
       const next = !prev;
       try { localStorage.setItem("imagefilter-preload-full", String(next)); } catch {}
@@ -736,6 +741,7 @@ export function useScanner() {
     try { return localStorage.getItem("imagefilter-auto-advance") !== "false"; } catch { return true; }
   });
   const toggleAutoAdvance = useCallback(() => {
+    logSettingChange("auto-advance");
     setAutoAdvance((prev) => {
       const next = !prev;
       try { localStorage.setItem("imagefilter-auto-advance", String(next)); } catch {}
@@ -787,6 +793,7 @@ export function useScanner() {
   }
 
   const setLrcMode = useCallback((m: LrcSendMode) => {
+    logSettingChange("lightroom-mode");
     setLrcModeState(m);
     writeLrcMode(m);
   }, []);
@@ -826,6 +833,8 @@ export function useScanner() {
     ): Promise<ImportSummary | null> => {
       const dest = destOverride ?? destDir;
       if (!dest || paths.length === 0) return null;
+      logInfo(`导入开始(前端): count=${paths.length} dest=${dest}`);
+      const importStartedAt = performance.now();
 
       setImporting(true);
       setImportProgress([]);
@@ -855,12 +864,16 @@ export function useScanner() {
           customFolder: "",
           onProgress,
         });
+        logInfo(
+          `导入完成(前端): imported=${summary.imported} skipped=${summary.skipped} failed=${summary.failed} elapsedMs=${Math.round(performance.now() - importStartedAt)}`,
+        );
         setImportError(null);
         setImportResult(summary);
         setTimeout(() => setImportResult(null), 5000);
         if (showReport) setImportReport(summary);
         return summary;
       } catch (err: any) {
+        logWarn(`导入失败(前端): ${describeError(err)}`);
         console.error("import failed:", err);
         setImportError(String(err));
         return null;
@@ -922,8 +935,12 @@ export function useScanner() {
     setFolderTree(null);
     setActiveFolder("");
 
+    logInfo(`打开设备: ${mountPoint}`);
     try {
       const entry = await invoke<FolderEntry>("browse_directory", { dirPath: mountPoint });
+      logInfo(
+        `设备浏览完成: subfolders=${entry.subfolderCount} photos=${entry.photoCount} videos=${entry.videoCount}`,
+      );
       const root: FolderNode = {
         name: i18n.t("devices.root"),
         path: mountPoint,
@@ -935,6 +952,7 @@ export function useScanner() {
       };
       setFolderTree(root);
     } catch (err) {
+      logWarn(`设备浏览失败: ${describeError(err)}`);
       console.error("browse_directory failed:", err);
     } finally {
       setBrowsing(false);
@@ -957,6 +975,8 @@ export function useScanner() {
     // (改 ref 之前 lastClicked 状态同样跨文件夹残留 —— 顺手修掉这个死点击)
     lastClickedRef.current = null;
 
+    logInfo(`打开文件夹: ${folderPath}`);
+    const scanStartedAt = performance.now();
     try {
       const [photosList, subEntry] = await Promise.all([
         invoke<ScannedPhoto[]>("scan_directory", { dirPath: folderPath }),
@@ -964,6 +984,9 @@ export function useScanner() {
       ]);
 
       setPhotos(photosList);
+      logInfo(
+        `扫描完成: total=${photosList.length} raw=${photosList.filter((x) => x.isRaw).length} video=${photosList.filter((x) => x.isVideo).length} subfolders=${subEntry?.subfolderCount ?? -1} elapsedMs=${Math.round(performance.now() - scanStartedAt)}`,
+      );
 
       // Phase 5 · 边车 → 本地 合并(docs §5.2): 必须在 scan_directory **之后**、
       // 渲染之前完成。加载态(spinner)盖住这段时间, 用户看不到星级"跳一下";
@@ -1004,6 +1027,7 @@ export function useScanner() {
         });
       }
     } catch (err) {
+      logWarn(`打开文件夹失败: ${describeError(err)}`);
       console.error("loadFolder failed:", err);
     } finally {
       setLoadingFolder(false);
@@ -1120,8 +1144,19 @@ export function useScanner() {
 
   /** 精选导出: 后端复制(绝不覆盖/边车跟随), 返回统计给对话框展示 */
   const runExport = useCallback(
-    async (paths: string[], destDir: string): Promise<ExportSummary> =>
-      invoke<ExportSummary>("export_picks", { filePaths: paths, destDir }),
+    async (paths: string[], destDir: string): Promise<ExportSummary> => {
+      logInfo(`精选导出开始(前端): count=${paths.length} dest=${destDir}`);
+      try {
+        const summary = await invoke<ExportSummary>("export_picks", { filePaths: paths, destDir });
+        logInfo(
+          `精选导出完成(前端): exported=${summary.exported} skipped=${summary.skipped} failed=${summary.failed} elapsedMs=${summary.elapsedMs}`,
+        );
+        return summary;
+      } catch (err) {
+        logWarn(`精选导出失败(前端): ${describeError(err)}`);
+        throw err;
+      }
+    },
     []
   );
 
@@ -1236,6 +1271,7 @@ export function useScanner() {
 
   /** Stop ongoing analysis */
   const stopAnalysis = useCallback(() => {
+    logInfo("分析停止(前端): 用户手动停止");
     setAnalyzing(false);
     invoke("stop_analysis"); // fire-and-forget
   }, []);
@@ -1243,6 +1279,8 @@ export function useScanner() {
   /** AI analysis: blur + exposure + duplicates */
   const runAnalysis = useCallback(async (paths: string[]) => {
     if (paths.length === 0) return;
+    logInfo(`分析开始(前端): count=${paths.length}`);
+    const analysisStartedAt = performance.now();
     setAnalyzing(true);
 
     // Phase 4 · 增量合并(docs 4.4-B): 只丢掉**本次要分析的这些 path**的旧结果,
@@ -1283,6 +1321,14 @@ export function useScanner() {
     }
 
     setAnalyzing(false);
+    if (failure) {
+      logWarn(`分析失败(前端): ${failure} elapsedMs=${Math.round(performance.now() - analysisStartedAt)}`);
+    } else {
+      const sum = summarizeAnalysis(merged, paths);
+      logInfo(
+        `分析完成(前端): received=${sum.received}/${sum.requested} blurry=${sum.blurry} duplicate=${sum.duplicate} clean=${sum.clean} elapsedMs=${Math.round(performance.now() - analysisStartedAt)}`,
+      );
+    }
     // 结束提示: 成功给汇总(全正常也要说), 失败给原因 —— 不能静默。
     analysisNoticeSeq.current += 1;
     setAnalysisNotice(

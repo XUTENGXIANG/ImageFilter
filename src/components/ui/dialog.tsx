@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next"
 
 import { cn } from "@/lib/utils"
 import { animateSpring, MOTION_TUNING } from "@/motion/spring"
-import { growScale, lerp, clamp01 } from "@/motion/geometry"
+import { growScale, lerp, clamp01, smoothstep } from "@/motion/geometry"
 
 // 触发点捕获: 记录最近一次指针按下位置, 弹窗在 600ms 内打开就从
 // 那个点生长(transform-origin 对准触发点), 程序化/键盘打开则中心生长。
@@ -56,9 +56,12 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  stagger = false,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
+  /** 内容交错浮现: 直接子块按序错峰上浮(设置/使用说明用) */
+  stagger?: boolean
 }) {
   const { t } = useTranslation();
   const popupRef = React.useRef<HTMLDivElement | null>(null);
@@ -77,6 +80,10 @@ function DialogContent({
     } else {
       el.style.transformOrigin = "center";
     }
+    // 交错子块开场查一次缓存, 不在弹簧每帧 querySelectorAll
+    const blocks = stagger
+      ? Array.from(el.querySelectorAll<HTMLElement>("[data-dialog-stagger]"))
+      : [];
     const handle = animateSpring({
       from: [0],
       to: [1],
@@ -85,10 +92,24 @@ function DialogContent({
       onUpdate: ([p]) => {
         el.style.opacity = String(clamp01(p * 1.4));
         el.style.transform = `translateY(${lerp(MOTION_TUNING.dialogRisePx, 0, p)}px) scale(${growScale(p)})`;
+        if (blocks.length > 0) {
+          // 子块错峰: 第 i 块在进度 [i*step, i*step+0.55] 段浮现,
+          // 与壳同一条弹簧曲线, 不是各自定时 —— 中途关闭也不串。
+          blocks.forEach((b, i) => {
+            const start = i * MOTION_TUNING.dialogStaggerStep;
+            const q = smoothstep(p, start, start + 0.55);
+            b.style.opacity = String(q);
+            b.style.transform = `translateY(${MOTION_TUNING.dialogStaggerRisePx * (1 - q)}px)`;
+          });
+        }
       },
       onRest: () => {
         el.style.opacity = "";
         el.style.transform = "";
+        blocks.forEach((b) => {
+          b.style.opacity = "";
+          b.style.transform = "";
+        });
       },
     });
     return () => handle.stop();
@@ -100,7 +121,7 @@ function DialogContent({
         ref={popupRef}
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none sm:max-w-sm data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-closed:duration-150 data-closed:ease-[cubic-bezier(0.34,1.4,0.64,1)]",
+          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none sm:max-w-sm data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-closed:duration-200 data-closed:ease-[cubic-bezier(0.34,1.4,0.64,1)]",
           className
         )}
         {...props}

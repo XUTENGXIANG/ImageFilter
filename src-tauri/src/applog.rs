@@ -133,6 +133,10 @@ pub fn init(app_data_dir: &Path) -> PathBuf {
     tracing::info!(
         version = env!("CARGO_PKG_VERSION"),
         platform = std::env::consts::OS,
+        arch = std::env::consts::ARCH,
+        profile = if cfg!(debug_assertions) { "debug" } else { "release" },
+        pid = std::process::id(),
+        app_data_dir = %app_data_dir.display(),
         log_dir = %dir.display(),
         cleaned_old_logs = removed,
         "ImageFilter 启动"
@@ -186,6 +190,71 @@ pub fn logged<T, E: std::fmt::Display>(command: &str, result: Result<T, E>) -> R
         tracing::error!(command, error = %e, "命令失败");
     }
     result
+}
+
+/// 耗时人读格式: 毫秒数照给(可检索/可比对), 超过 1 秒再附秒数(一眼看懂量级)。
+/// 例: `123ms` / `1.23s (1234ms)` / `125.00s (125000ms)`。
+pub fn format_elapsed_ms(ms: u128) -> String {
+    if ms < 1000 {
+        format!("{}ms", ms)
+    } else {
+        format!("{:.2}s ({}ms)", ms as f64 / 1000.0, ms)
+    }
+}
+
+/// 逐文件失败日志的采样上限: 一批几千张全失败时, 每张一条 warn 能把日志刷爆,
+/// 而排障只需要前几条样本 + 结尾的汇总计数(各重命令的完成日志都带 failed 计数)。
+pub const SAMPLE_LOG_LIMIT: usize = 20;
+
+/// 第 `n` 次(从 1 数)同类逐文件事件要不要落一条样本日志。
+pub fn should_log_sample(n: usize) -> bool {
+    n >= 1 && n <= SAMPLE_LOG_LIMIT
+}
+
+/// [`logged`] 的计时版, 给重命令(导入/导出/扫描/分析…)用:
+/// 成功记一条 info(命令名 + 耗时), 失败记 error(命令名 + 耗时 + 原因)。
+/// 一条命令只多一行, 与命令内部的开始/汇总日志互补 —— 汇总说"结果如何",
+/// 这一行说"整条命令在后端花了多久"(含 spawn_blocking 排队等汇总之外的部分)。
+/// 用法: `crate::applog::logged_timed("import_photos", async move { ... }).await`
+pub async fn logged_timed<T, E, F>(command: &str, fut: F) -> Result<T, E>
+where
+    E: std::fmt::Display,
+    F: std::future::Future<Output = Result<T, E>>,
+{
+    let started = std::time::Instant::now();
+    let result = fut.await;
+    log_timed_outcome(command, started.elapsed().as_millis(), &result);
+    result
+}
+
+/// [`logged_timed`] 的同步版(同步命令/阻塞函数用)。
+pub fn logged_timed_sync<T, E, F>(command: &str, f: F) -> Result<T, E>
+where
+    E: std::fmt::Display,
+    F: FnOnce() -> Result<T, E>,
+{
+    let started = std::time::Instant::now();
+    let result = f();
+    log_timed_outcome(command, started.elapsed().as_millis(), &result);
+    result
+}
+
+fn log_timed_outcome<T, E: std::fmt::Display>(command: &str, elapsed_ms: u128, result: &Result<T, E>) {
+    match result {
+        Ok(_) => tracing::info!(
+            command,
+            elapsed_ms = elapsed_ms as u64,
+            elapsed = %format_elapsed_ms(elapsed_ms),
+            "命令完成"
+        ),
+        Err(e) => tracing::error!(
+            command,
+            elapsed_ms = elapsed_ms as u64,
+            elapsed = %format_elapsed_ms(elapsed_ms),
+            error = %e,
+            "命令失败"
+        ),
+    }
 }
 
 /// 打开日志文件夹(设置面板按钮)。目录不存在就先建 —— 用户点它时
@@ -278,6 +347,42 @@ mod tests {
         // 目录不存在: 不 panic, 返回 0
         assert_eq!(cleanup_old_logs(&dir.join("nope"), d("2026-12-27")), 0);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn format_elapsed_ms_is_readable() {
+        assert_eq!(format_elapsed_ms(0), "0ms");
+        assert_eq!(format_elapsed_ms(123), "123ms");
+        assert_eq!(format_elapsed_ms(999), "999ms");
+        assert_eq!(format_elapsed_ms(1000), "1.00s (1000ms)");
+        assert_eq!(format_elapsed_ms(1234), "1.23s (1234ms)");
+        assert_eq!(format_elapsed_ms(125_000), "125.00s (125000ms)");
+    }
+
+    #[test]
+    fn sample_logging_is_bounded() {
+        assert!(!should_log_sample(0));
+        assert!(should_log_sample(1));
+        assert!(should_log_sample(SAMPLE_LOG_LIMIT));
+        assert!(!should_log_sample(SAMPLE_LOG_LIMIT + 1));
+        assert!(!should_log_sample(10_000));
+    }
+
+    #[test]
+    fn logged_timed_sync_passes_through() {
+        let ok: Result<i32, String> = logged_timed_sync("cmd", || Ok(7));
+        assert_eq!(ok.unwrap(), 7);
+        let err: Result<i32, String> = logged_timed_sync("cmd", || Err("boom".to_string()));
+        assert_eq!(err.unwrap_err(), "boom");
+    }
+
+    #[tokio::test]
+    async fn logged_timed_passes_through() {
+        let ok: Result<i32, String> = logged_timed("cmd", async { Ok(7) }).await;
+        assert_eq!(ok.unwrap(), 7);
+        let err: Result<i32, String> =
+            logged_timed("cmd", async { Err("boom".to_string()) }).await;
+        assert_eq!(err.unwrap_err(), "boom");
     }
 
     #[test]

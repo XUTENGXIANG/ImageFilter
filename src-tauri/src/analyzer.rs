@@ -243,7 +243,7 @@ pub async fn analyze_photos(
     file_paths: Vec<String>,
     on_progress: tauri::ipc::Channel<AnalysisResult>,
 ) -> Result<(), String> {
-    crate::applog::logged("analyze_photos", async move {
+    crate::applog::logged_timed("analyze_photos", async move {
     ABORT.store(false, Ordering::SeqCst);
     tracing::info!(count = file_paths.len(), "AI 分析开始");
     let started = std::time::Instant::now();
@@ -262,7 +262,10 @@ pub async fn analyze_photos(
                 }
             } else {
                 fail_count += 1;
-                tracing::warn!(path = %path_str, "分析解码失败");
+                // 逐文件样本限量: 全批解码失败时不刷屏, 总数看完成汇总的 failed。
+                if crate::applog::should_log_sample(fail_count) {
+                    tracing::warn!(path = %path_str, "分析解码失败");
+                }
                 AnalysisResult {
                     path: path_str.clone(), blur_score: 0.0,
                     is_blurry: false, is_overexposed: false, is_underexposed: false,
@@ -283,7 +286,7 @@ pub async fn analyze_photos(
     );
     Ok(())
 
-    }.await)
+    }).await
 }
 
 /// Find duplicate/burst groups via perceptual hash
@@ -291,7 +294,7 @@ pub async fn analyze_photos(
 pub async fn find_duplicates(
     file_paths: Vec<String>,
 ) -> Result<Vec<AnalysisResult>, String> {
-    crate::applog::logged("find_duplicates", async move {
+    crate::applog::logged_timed("find_duplicates", async move {
     tracing::info!(count = file_paths.len(), "重复检测开始");
     let started = std::time::Instant::now();
     if file_paths.len() < 2 {
@@ -402,7 +405,7 @@ pub async fn find_duplicates(
     );
     Ok(results)
 
-    }.await)
+    }).await
 }
 
 /// 把感知哈希距离 ≤ `max_dist` 的照片归组(并查集, 传递闭包:

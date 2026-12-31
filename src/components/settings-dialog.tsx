@@ -1,8 +1,8 @@
 // Copyright (c) 2026 XUTENGXIANG
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Moon, Right, ScanCode, Sun } from "@icon-park/react";
+import { Moon, Right, ScanCode, Sun, Setting, Platte, FolderOpen, ImportAndExport, Phone, Info } from "@icon-park/react";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -18,6 +18,8 @@ import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Slider } from "@/components/ui/slider";
 import { Collapse } from "./collapse";
+import { SETTINGS_CATEGORIES, type SettingsCategoryId } from "./settings-categories";
+import { animateSpring, MOTION_TUNING, type SpringHandle } from "../motion/spring";
 import {
   approvePairing,
   closePairingWindow,
@@ -1196,16 +1198,137 @@ export function SettingsDialog({
     return t("settings.xmpStatusWritable", { dir: xmpStatus.dir }) + (xmpStatus.degraded ? t("settings.xmpStatusDegraded") : "");
   })();
 
+  // ── 设置分类(2026-12-31 重构): 长方形左导航 + 右内容 ──
+  const [cat, setCat] = useState<SettingsCategoryId>("general");
+  const navRef = useRef<HTMLDivElement>(null);
+  const indicatorRef = useRef<HTMLDivElement>(null);
+  const indicatorYRef = useRef(0);
+  const indicatorHandleRef = useRef<SpringHandle | null>(null);
+  const paneRef = useRef<HTMLDivElement>(null);
+  const paneHandleRef = useRef<SpringHandle | null>(null);
+  const catIcons: Record<SettingsCategoryId, React.ReactNode> = {
+    general: <Setting theme="outline" size={14} strokeWidth={4} />,
+    appearance: <Platte theme="outline" size={14} strokeWidth={4} />,
+    browse: <FolderOpen theme="outline" size={14} strokeWidth={4} />,
+    import: <ImportAndExport theme="outline" size={14} strokeWidth={4} />,
+    companion: <Phone theme="outline" size={14} strokeWidth={4} />,
+    about: <Info theme="outline" size={14} strokeWidth={4} />,
+  };
+  // 选中指示流动: 弹簧驱动 translateY 到目标项, 快速连点继承速度
+  useLayoutEffect(() => {
+    if (!open) return;
+    const nav = navRef.current;
+    const ind = indicatorRef.current;
+    if (!nav || !ind) return;
+    const btn = nav.querySelector<HTMLElement>(`[data-cat="${cat}"]`);
+    if (!btn) return;
+    const target = btn.offsetTop;
+    const prev = indicatorHandleRef.current;
+    const velocity = prev && !prev.done ? prev.velocity : [0];
+    prev?.stop();
+    indicatorHandleRef.current = animateSpring({
+      from: [indicatorYRef.current],
+      to: [target],
+      config: MOTION_TUNING.settingsNavSpring,
+      velocity,
+      restEps: 0.05,
+      onUpdate: ([y]) => {
+        indicatorYRef.current = y;
+        ind.style.transform = `translateY(${y}px)`;
+        ind.style.height = `${btn.offsetHeight}px`;
+      },
+    });
+    // 内容切换: 新分类内容弹簧上浮浮现(与弹窗交错同一语言)
+    const pane = paneRef.current;
+    if (pane) {
+      // 快速连点分类: 停掉上一条内容弹簧, 否则两条一起写 opacity/transform 打架
+      paneHandleRef.current?.stop();
+      paneHandleRef.current = animateSpring({
+        from: [0],
+        to: [1],
+        config: "snappy",
+        restEps: 0.001,
+        onUpdate: ([q]) => {
+          pane.style.opacity = String(Math.min(1, q * 1.4));
+          pane.style.transform = `translateY(${MOTION_TUNING.settingsPaneRisePx * (1 - q)}px)`;
+        },
+        onRest: () => { pane.style.opacity = ""; pane.style.transform = ""; },
+      });
+    }
+  }, [cat, open]);
+  useEffect(() => () => {
+    indicatorHandleRef.current?.stop();
+    paneHandleRef.current?.stop();
+  }, []);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* max-h 从 80vh 抬到 88vh + 行距 4→3: 让设置行尽量一屏放下。
           no-scrollbar 兜底: 万一窗口太矮还是要滚, 滚轮/触控板照旧可用, 但不显示侧边滚动条。 */}
-      <DialogContent className="flex w-[420px] sm:max-w-[420px] max-h-[88vh] flex-col gap-0 overflow-hidden p-0">
-        <div className="min-h-0 flex-1 overflow-auto no-scrollbar">
-        <DialogHeader className="sticky top-0 z-20 bg-popover/75 px-4 py-3 pr-10 backdrop-blur-[20px] backdrop-saturate-150 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-4 after:bg-gradient-to-b after:from-popover/75 after:to-transparent after:content-['']">
-          <DialogTitle>{t("settings.title")}</DialogTitle>
-          <DialogDescription>{t("settings.subtitle")}</DialogDescription>
-        </DialogHeader>
+      <DialogContent stagger className="flex w-[760px] sm:max-w-[760px] h-[560px] max-h-[88vh] flex-row gap-0 overflow-hidden p-0">
+        {/* 左分类导航: 长方形设置页的骨架。选中指示是独立浮层,
+            弹簧流动到目标项(见上方 effect), 不是每项自己亮背景硬切。 */}
+        <div data-dialog-stagger className="flex w-[180px] shrink-0 flex-col border-r border-border bg-muted/30 px-2 py-3">
+          <DialogHeader className="px-2 pb-3">
+            <DialogTitle>{t("settings.title")}</DialogTitle>
+            <DialogDescription>{t("settings.subtitle")}</DialogDescription>
+          </DialogHeader>
+          <div
+            ref={navRef}
+            className="relative flex flex-col gap-0.5"
+            role="tablist"
+            aria-orientation="vertical"
+            aria-label={t("settings.title")}
+            onKeyDown={(e) => {
+              // tablist 键盘规范: 上下方向键/Home/End 移动并选中(roving tabindex)
+              const ids = SETTINGS_CATEGORIES.map((c) => c.id);
+              const i = ids.indexOf(cat);
+              const next =
+                e.key === "ArrowDown" ? ids[(i + 1) % ids.length]
+                : e.key === "ArrowUp" ? ids[(i - 1 + ids.length) % ids.length]
+                : e.key === "Home" ? ids[0]
+                : e.key === "End" ? ids[ids.length - 1]
+                : null;
+              if (!next) return;
+              e.preventDefault();
+              setCat(next);
+              navRef.current?.querySelector<HTMLElement>(`[data-cat="${next}"]`)?.focus();
+            }}
+          >
+            <div
+              ref={indicatorRef}
+              aria-hidden="true"
+              className="absolute inset-x-0 top-0 rounded-lg bg-zinc-800 ring-1 ring-hairline"
+              style={{ height: 32 }}
+            />
+            {SETTINGS_CATEGORIES.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                role="tab"
+                id={`settings-tab-${c.id}`}
+                aria-selected={cat === c.id}
+                aria-controls="settings-panel"
+                tabIndex={cat === c.id ? 0 : -1}
+                data-cat={c.id}
+                onClick={() => setCat(c.id)}
+                className={`relative z-10 flex h-8 items-center gap-2 rounded-lg px-2.5 text-left text-[13px] transition-colors focus-ring ${
+                  cat === c.id ? "text-foreground font-medium" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <span aria-hidden="true" className={cat === c.id ? "text-brand" : ""}>{catIcons[c.id]}</span>
+                {t(`settings.cat.${c.id}`)}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div
+          data-dialog-stagger
+          role="tabpanel"
+          id="settings-panel"
+          aria-labelledby={`settings-tab-${cat}`}
+          className="min-h-0 min-w-0 flex-1 overflow-auto no-scrollbar"
+        >
         {/* Phase 7 加了第 10 行(Lightroom), 而那一段又比其他行高一档(三档按钮 + 重新检测)。
             为守住"一屏放下、不出现滚动条"这条前置约束, 行距 3→2 并同步把这一行的
             py-1.5 收到 py-1(见该行): 两处必须一起改, 只收其中一处仍会超。 */}
@@ -1214,7 +1337,8 @@ export function SettingsDialog({
             撑到超过对话框的 420px, 内容横向溢出(滚动条又被 no-scrollbar 藏掉), 右侧的"移除"
             按钮直接跑到框外。给它一个 min-w-0, 轨道就老老实实按 420px 算, 里面的 truncate /
             break-words 才真的生效。 */}
-        <div className="min-w-0 space-y-2 px-4 pb-4 pt-2">
+        <div ref={paneRef} className="min-w-0 space-y-3 px-5 pb-5 pt-4">
+          {cat === "general" && (<>
           <SettingRow title={t("settings.language")} desc={t("settings.languageDesc")}>
             <SegmentedControl
               value={lang}
@@ -1239,6 +1363,8 @@ export function SettingsDialog({
             </button>
           </SettingRow>
 
+          </>)}
+          {cat === "browse" && (<>
           <SettingRow title={t("settings.preload")} desc={t("settings.preloadDesc")}>
             <Toggle checked={preloadFull} onChange={onTogglePreloadFull} />
           </SettingRow>
@@ -1262,6 +1388,8 @@ export function SettingsDialog({
             />
           </SettingRow>
 
+          </>)}
+          {cat === "import" && (<>
           {/* Phase 5: XMP 边车三档。默认"询问"(会话 ⑥ 由"关闭"改来, 见 src/xmp.ts::DEFAULT_XMP_MODE) */}
           <SettingRow
             title={t("settings.xmpMode")}
@@ -1321,6 +1449,8 @@ export function SettingsDialog({
             />
           </SettingRow>
 
+          </>)}
+          {cat === "appearance" && (<>
           {/* Win10 置灰: Mica 在 build < 22000 上不存在, 这个开关打开也没有效果。
               说明文案也一起换掉 —— 只置灰不解释, 用户会以为坏了。 */}
           <SettingRow
@@ -1348,11 +1478,15 @@ export function SettingsDialog({
             />
           </SettingRow>
 
+          </>)}
+          {cat === "companion" && (<>
           {/* Phase 8 · 图库服务(手机端)。放在最下面一行分隔线之上: 它是"整块"而不是一行设置,
               所以自带 border-t 与自己的小标题(不动 App.tsx 的布局 —— 面板全部长在这里)。 */}
           {/* macOS: 图库服务(手机端)在 macOS 上没有验证过 —— 按用户要求整块隐藏 */}
-          {isMac ? null : <ServerPanel open={open} />}
+          {isMac ? null : <ServerPanel open={open && cat === "companion"} />}
 
+          </>)}
+          {cat === "about" && (<>
           {/* 版本信息 + 检查更新。
               只比对版本号: 本机版本(二进制里的) vs GitHub 最新正式版的 tag。
               不下载、不静默安装 —— 有新版时按钮变成"去发布页", 剩下的交给浏览器。
@@ -1394,7 +1528,8 @@ export function SettingsDialog({
               </Button>
             </div>
           </div>
-        </div>
+</>)}
+                  </div>
         </div>
       </DialogContent>
     </Dialog>

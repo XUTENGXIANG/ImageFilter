@@ -13,7 +13,7 @@ import {
 export function AdvancedOptions({
   folderRule, fileRule, setFolderRule, setFileRule,
   customFolder, setCustomFolder, useCustomFolder, setUseCustomFolder,
-  scheme,
+  scheme, open, onOpenChange, part = "all",
 }: {
   folderRule: string; fileRule: string;
   setFolderRule: (v: string) => void; setFileRule: (v: string) => void;
@@ -21,9 +21,13 @@ export function AdvancedOptions({
   useCustomFolder: boolean; setUseCustomFolder: (v: boolean) => void;
   /** Phase 6 / 6.2: 命名方案(列表 + 选中 + 另存为) */
   scheme: ImportSchemeApi;
+  /** 受控开合(导入栏把触发按钮放主行、面板放下方, 状态由父级持有) */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** trigger=只渲染触发按钮, panel=只渲染展开面板, all=两者 */
+  part?: "trigger" | "panel" | "all";
 }) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
   const [saveAsOpen, setSaveAsOpen] = useState(false);
   const [newName, setNewName] = useState("");
 
@@ -68,15 +72,16 @@ export function AdvancedOptions({
     }
   };
 
-  return (
-    <div className="px-4">
+  const trigger = (
       <button
+        type="button"
+        aria-expanded={open}
         onClick={() => {
           // 方案列表惰性加载: 首次展开才拉(不在启动时白跑一次 IPC)
           if (!open) scheme.load();
-          setOpen(!open);
+          onOpenChange(!open);
         }}
-        className="text-[10px] leading-4 py-1 inline-flex items-center gap-1 text-zinc-600 hover:text-zinc-400"
+        className="text-[10px] leading-4 px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-300 shrink-0"
       >
         {/* 箭头用同一个 chevron 图标旋转, 而不是换字形 —— 换字形是文本内容变化,
             CSS 过渡无从插值(与文件夹树的箭头同一个理由)。 */}
@@ -89,7 +94,9 @@ export function AdvancedOptions({
         </i>
         {t("import.advanced")}
       </button>
-      <Collapse open={open}>
+  );
+  const panel = (
+      <Collapse open={open} origin="bottom">
         <div className="mt-1 pb-1.5 space-y-1">
           {/* ── 命名方案(Phase 6 / 6.2) ── */}
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -179,6 +186,13 @@ export function AdvancedOptions({
           </label>
         </div>
       </Collapse>
+  );
+  if (part === "trigger") return trigger;
+  if (part === "panel") return <div className="px-4">{panel}</div>;
+  return (
+    <div className="px-4">
+      {trigger}
+      {panel}
     </div>
   );
 }

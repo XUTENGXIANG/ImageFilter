@@ -38,10 +38,11 @@ fn child_counts(path: &std::path::Path) -> ChildCounts {
 /// Instant browse: 一层目录 + 每个子目录的**直接**计数(子目录/照片/视频)。
 #[tauri::command]
 pub async fn browse_directory(dir_path: String) -> Result<FolderEntry, String> {
-    crate::applog::logged("browse_directory", async move {
+    crate::applog::logged_timed("browse_directory", async move {
     let path = std::path::Path::new(&dir_path);
     if !path.is_dir() {
-        return crate::applog::logged("browse_directory", Err("Not a directory".into()));
+        tracing::warn!(dir = %dir_path, "浏览目录失败: 不是目录");
+        return Err("Not a directory".into());
     }
 
     let mut photo_count: u32 = 0;
@@ -81,6 +82,11 @@ pub async fn browse_directory(dir_path: String) -> Result<FolderEntry, String> {
     }
 
     subfolders.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    tracing::info!(
+        dir = %dir_path, subfolders = subfolders.len(),
+        photos = photo_count, videos = video_count,
+        "浏览目录完成"
+    );
 
     Ok(FolderEntry {
         path: path.to_string_lossy().to_string(),
@@ -92,7 +98,7 @@ pub async fn browse_directory(dir_path: String) -> Result<FolderEntry, String> {
         subfolders,
     })
 
-    }.await)
+    }).await
 }
 
 /// 后台计数的"代次" — 每次 count_folders 领一个新的; 旧任务在遍历中检测到已被取代就立即退出。
@@ -140,7 +146,7 @@ fn is_bulk_volume(_path: &std::path::Path) -> bool {
 pub async fn count_folders(
     folder_paths: Vec<String>,
 ) -> Result<std::collections::HashMap<String, u32>, String> {
-    crate::applog::logged("count_folders", async move {
+    crate::applog::logged_timed("count_folders", async move {
     // 领一个代次: 比它旧的遍历会在下面检测到并被取消
     let my_gen = COUNT_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
 
@@ -156,12 +162,18 @@ pub async fn count_folders(
             }
             map.insert(p.clone(), count_photos_recursive(path, my_gen));
         }
+        tracing::info!(
+            requested = folder_paths.len(), counted = map.len(),
+            total_photos = map.values().sum::<u32>(),
+            superseded = count_superseded(my_gen),
+            "文件夹计数完成"
+        );
         map
     })
     .await
     .map_err(|e| format!("计数任务失败: {}", e))
 
-    }.await)
+    }).await
 }
 
 /// Count ALL photos in directory tree.
@@ -222,8 +234,10 @@ fn count_photos_recursive_inner(
 /// Scan a single directory (non-recursive) — fast listing, NO EXIF parsing
 #[tauri::command]
 pub async fn scan_directory(dir_path: String) -> Vec<ScannedPhoto> {
+    let started = std::time::Instant::now();
     let path = std::path::Path::new(&dir_path);
     if !path.exists() || !path.is_dir() {
+        tracing::warn!(dir = %dir_path, "扫描目录失败: 不存在或不是目录");
         return vec![];
     }
 
@@ -231,7 +245,10 @@ pub async fn scan_directory(dir_path: String) -> Vec<ScannedPhoto> {
 
     let entries = match std::fs::read_dir(path) {
         Ok(e) => e,
-        Err(_) => return vec![],
+        Err(e) => {
+            tracing::warn!(dir = %dir_path, error = %e, "扫描目录失败: 读取目录出错");
+            return vec![];
+        }
     };
 
     for entry in entries.flatten() {
@@ -283,6 +300,14 @@ pub async fn scan_directory(dir_path: String) -> Vec<ScannedPhoto> {
     }
 
     photos.sort_by(|a, b| a.file_name.to_lowercase().cmp(&b.file_name.to_lowercase()));
+    tracing::info!(
+        dir = %dir_path, total = photos.len(),
+        raw = photos.iter().filter(|p| p.is_raw).count(),
+        video = photos.iter().filter(|p| p.is_video).count(),
+        elapsed_ms = started.elapsed().as_millis() as u64,
+        elapsed = %crate::applog::format_elapsed_ms(started.elapsed().as_millis()),
+        "扫描目录完成"
+    );
     photos
 }
 

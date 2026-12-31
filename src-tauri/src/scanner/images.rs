@@ -788,7 +788,9 @@ pub async fn batch_thumbnails(
     max_size: u32,
     on_progress: tauri::ipc::Channel<(String, String)>,
 ) -> Result<(), String> {
-    crate::applog::logged("batch_thumbnails", async move {
+    crate::applog::logged_timed("batch_thumbnails", async move {
+    let total = file_paths.len();
+    tracing::info!(count = total, max_size, "批量缩略图开始");
     // 并发按核数走(2–6): 缩略图瓶颈是解码 CPU, 核多就多开;
     // 上限 6 是给读卡 IO 留余地, 再高只会互相抢卡、总吞吐不升反降。
     let workers = std::thread::available_parallelism()
@@ -817,14 +819,18 @@ pub async fn batch_thumbnails(
         });
     }
 
+    let mut done = 0usize;
     while let Some(joined) = tasks.join_next().await {
         if let Ok(Some((path, cache_path))) = joined {
+            done += 1;
             on_progress.send((path, cache_path)).ok();
         }
     }
+    // 只记汇总计数, 不逐张记(缩略图失败是常态, 逐张 warn 只会刷屏)。
+    tracing::info!(total, done, failed = total - done, "批量缩略图完成");
     Ok(())
 
-    }.await)
+    }).await
 }
 
 /// Core: generate one thumbnail, with caching.

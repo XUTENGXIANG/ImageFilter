@@ -81,6 +81,7 @@ export function ImportBar({
 }: Props) {
   const { t } = useTranslation();
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   // 确定性进度细条: 分母在导入开始那一刻冻结(selectedCount 之后可能
   // 被用户改动, 分母漂移会让进度条倒退)。scaleX 弹簧平滑, 只写 transform。
   const progressBarRef = useRef<HTMLDivElement>(null);
@@ -136,6 +137,17 @@ export function ImportBar({
           </button>
           </Tip>
         )}
+        <AdvancedOptions part="trigger" folderRule={folderRule}
+          fileRule={fileRule}
+          setFolderRule={setFolderRule}
+          setFileRule={setFileRule}
+          customFolder={customFolder}
+          setCustomFolder={setCustomFolder}
+          useCustomFolder={useCustomFolder}
+          setUseCustomFolder={setUseCustomFolder}
+          scheme={scheme}
+          open={advancedOpen}
+          onOpenChange={setAdvancedOpen} />
         <div className="flex-1" />
         {/* Phase 7 · 一键「导入到 LrC」。
             语义是"**先导入**这批选中的照片, 再打开 Lightroom 的导入页面"——
@@ -229,17 +241,17 @@ export function ImportBar({
         history={history}
         onOpenFolder={onOpenFolder}
       />
-      <AdvancedOptions
-        folderRule={folderRule}
-        fileRule={fileRule}
-        setFolderRule={setFolderRule}
-        setFileRule={setFileRule}
-        customFolder={customFolder}
-        setCustomFolder={setCustomFolder}
-        useCustomFolder={useCustomFolder}
-        setUseCustomFolder={setUseCustomFolder}
-        scheme={scheme}
-      />
+      <AdvancedOptions part="panel" folderRule={folderRule}
+          fileRule={fileRule}
+          setFolderRule={setFolderRule}
+          setFileRule={setFileRule}
+          customFolder={customFolder}
+          setCustomFolder={setCustomFolder}
+          useCustomFolder={useCustomFolder}
+          setUseCustomFolder={setUseCustomFolder}
+          scheme={scheme}
+          open={advancedOpen}
+          onOpenChange={setAdvancedOpen} />
       {importing && importProgress.length > 0 && (
         <div className="px-4 pb-1.5 max-h-16 overflow-auto no-scrollbar">
           {importProgress.slice(-4).map((p) => (

@@ -9,6 +9,7 @@ import { PixelMenu, SEPARATOR, type MenuItem } from "./contextmenu";
 import { FloatingPanel } from "./panel";
 import { PhotoViewer } from "./viewer";
 import { useScanner } from "./useScanner";
+import { logInfo } from "./frontend-log";
 import { useLocalStorageBoolean, useLocalStorageSetting } from "./hooks/use-local-storage-setting";
 import { TitleBar } from "./components/title-bar";
 import { MacPermissionGuide } from "./components/macos-permission-guide";
@@ -604,8 +605,10 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
   sortedPhotosRef.current = sortedPhotos;
   const openViewer = useCallback((photo: ScannedPhoto, rect: { x: number; y: number; w: number; h: number; aspect?: number }) => {
     if (photo.isVideo) return; // 视频暂不支持预览
+    const index = sortedPhotosRef.current.indexOf(photo);
+    logInfo(`查看器打开: index=${index} total=${sortedPhotosRef.current.length} raw=${photo.isRaw}`);
     setViewerOrigin(rect);
-    setViewerIndex(sortedPhotosRef.current.indexOf(photo));
+    setViewerIndex(index);
   }, []);
 
   const selectPhoto = useCallback((photo: ScannedPhoto) => {

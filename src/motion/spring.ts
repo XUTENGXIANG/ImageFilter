@@ -158,6 +158,23 @@ export const MOTION_TUNING = {
   /** 面板圆角形变: 收起态更圆(胶囊感) → 展开态 rounded-2xl */
   panelRadiusFromPx: 24,
   panelRadiusToPx: 16,
+  // ── 上下导航栏边缘把手(2026-12-31 重设计: 取消独立圆按钮) ──
+  /** 把手胶囊常态宽/高(px): 与栏融为一体的细抓握条, 不是悬浮圆钮 */
+  barHandleW: 56,
+  barHandleH: 18,
+  /** 悬停/聚焦时把手横向生长倍率:  affordance 靠形变说话 */
+  barHandleHoverScaleX: 1.25,
+  /** 把手形变弹簧: stiff 跟手, 收展中途反点速度连续 */
+  barHandleSpring: SPRING_PRESETS.stiff,
+  // ── 弹窗内容交错 + 设置分类 ──
+  /** 弹窗内每块内容交错浮现的进度错峰(占总进度的比例) */
+  dialogStaggerStep: 0.12,
+  /** 弹窗内容交错上浮距离(px) */
+  dialogStaggerRisePx: 6,
+  /** 设置分类选中指示流动弹簧 */
+  settingsNavSpring: SPRING_PRESETS.snappy,
+  /** 设置分类内容切换上浮距离(px) */
+  settingsPaneRisePx: 8,
 } as const;
 
 // ── 减少动效 / 低帧降级 ─────────────────────────────────────────────

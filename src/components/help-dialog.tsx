@@ -18,12 +18,12 @@ export function HelpDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* 与设置对话框同一套: 88vh + no-scrollbar(保留滚动、隐藏滚动条)。
           全仓库的滚动容器一律这样, 见 docs 「共同的前置约束」第 9 条 */}
-      <DialogContent className="w-[480px] max-h-[88vh] overflow-auto no-scrollbar">
-        <DialogHeader>
+      <DialogContent stagger className="w-[480px] max-h-[88vh] overflow-auto no-scrollbar">
+        <DialogHeader data-dialog-stagger>
           <DialogTitle>{t("help.title")}</DialogTitle>
           <DialogDescription>{t("help.subtitle")}</DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 py-2 text-sm">
+        <div data-dialog-stagger className="space-y-4 py-2 text-sm">
           <HelpSteps />
           <div className="border-t border-border pt-3">
             <p className="text-xs font-medium text-foreground mb-2">{t("help.shortcuts")}</p>

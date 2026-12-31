@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { popElement } from "../motion/dom";
 import { useTranslation } from "react-i18next";
-import { Up, SortAmountUp, SortAmountDown } from "@icon-park/react";
+import { SortAmountUp, SortAmountDown } from "@icon-park/react";
 import { CollapsibleBar } from "./collapsible-bar";
 import { Collapse } from "./collapse";
 import { Select } from "./ui/select";
@@ -66,7 +66,7 @@ export function PhotoToolbar({
   const filtersActive = flagFilter !== "all";
 
   return (
-    <CollapsibleBar align="top" expanded={expanded} onToggle={onToggle} collapseInside>
+    <CollapsibleBar align="top" expanded={expanded} onToggle={onToggle}>
       {selectedDrive && photosCount > 0 ? (
         <>
         {/* 这一行要尽量保持**单行**(实机反馈: 不要换行、不要竖排)。为了做到这点:
@@ -151,15 +151,6 @@ export function PhotoToolbar({
                 文案里必须出现"选中": 实机首测时 `AI 分析 (1)` 被问"后面这个 1 是什么"。 */}
             {analyzing ? t("toolbar.stop") : analyzeCount > 0 ? t("toolbar.aiCount", { n: analyzeCount }) : t("toolbar.ai")}
           </button>
-          {/* 收起按钮 — 集成在主体内 */}
-          <Tip label={t("bars.collapse")} className="flex items-center shrink-0">
-          <button
-            onClick={onToggle}
-            className="w-6 h-6 flex items-center justify-center rounded hover:bg-zinc-800 text-zinc-500 hover:text-zinc-300 transition-colors"
-          >
-            <Up theme="outline" size={14} strokeWidth={4} />
-          </button>
-          </Tip>
           </div>
         </div>
         <Collapse open={filterOpen}>
@@ -193,14 +184,6 @@ export function PhotoToolbar({
       ) : (
         <div className="flex items-center px-4 h-9 gap-2 text-[10px] text-zinc-600">
           <span className="flex-1">{t("toolbar.empty")}</span>
-          <Tip label={t("bars.collapse")} className="flex items-center">
-          <button
-            onClick={onToggle}
-            className="w-6 h-6 flex items-center justify-center rounded hover:bg-zinc-800 text-zinc-500 hover:text-zinc-300 transition-colors"
-          >
-            <Up theme="outline" size={14} strokeWidth={4} />
-          </button>
-          </Tip>
         </div>
       )}
     </CollapsibleBar>

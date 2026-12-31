@@ -1,6 +1,7 @@
 // Copyright (c) 2026 XUTENGXIANG
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useState } from "react";
+import { logSettingChange } from "../frontend-log";
 
 /**
  * localStorage 持久化设置 hook — 统一"读→校验→写回"模式。
@@ -17,6 +18,7 @@ export function useLocalStorageSetting<T>(key: string, initial: T): [T, (v: T) =
   });
   const set = useCallback(
     (v: T) => {
+      logSettingChange(key);
       setValue(v);
       try {
         localStorage.setItem(key, String(v));
@@ -44,6 +46,7 @@ export function useLocalStorageBoolean(key: string, initial: boolean): [boolean,
   });
   const set = useCallback(
     (v: boolean) => {
+      logSettingChange(key);
       setValue(v);
       try {
         localStorage.setItem(key, String(v));
@@ -78,6 +81,7 @@ export function useLocalStorageNumber(
   const set = useCallback(
     (v: number) => {
       const clamped = Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : initial;
+      logSettingChange(key); // 滑杆连拖同条连发, frontend-log 闸门会合并
       setValue(clamped);
       try {
         localStorage.setItem(key, String(clamped));

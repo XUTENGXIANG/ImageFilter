@@ -32,7 +32,7 @@ function hasMeaningfulText(node: React.ReactNode): boolean {
  *  留在面板 / 弹窗内部时, 祖先的 overflow:hidden 会把绝对定位的 tooltip 裁掉
  *  (实测: 设备面板右上角的「收起设备面板」只露出半句)。portal 之后 z-index 也
  *  不再受父级 stacking context 限制。 */
-export function Tip({ label, children, className = "" }: { label: string; children: React.ReactNode; className?: string }) {
+export function Tip({ label, children, className = "", style }: { label: string; children: React.ReactNode; className?: string; style?: React.CSSProperties }) {
   let trigger = children;
   if (React.isValidElement(children)) {
     const childProps = children.props as { children?: React.ReactNode; "aria-label"?: string };
@@ -68,6 +68,7 @@ export function Tip({ label, children, className = "" }: { label: string; childr
       <span
         ref={anchorRef}
         className={`tooltip-wrap ${className}`}
+        style={style}
         onMouseEnter={show}
         onMouseLeave={hide}
         onFocus={(event) => {

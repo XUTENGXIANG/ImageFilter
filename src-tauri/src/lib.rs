@@ -56,6 +56,7 @@ fn set_glass_bg(app: tauri::AppHandle, enabled: bool, dark: bool) -> Result<(), 
         // macOS/Linux: Mica 不可用, 前端自动降级为不透明背景
         let _ = (app, enabled, dark);
     }
+    tracing::info!(enabled, dark, "设置变更(后端): 毛玻璃背景");
     Ok(())
 
     })())
@@ -442,7 +443,11 @@ fn approve_sync(
 ) -> Result<(), String> {
     crate::applog::logged("approve_sync", (|| {
     let mut store = state.sync.lock().map_err(|_| "同步状态暂不可用".to_string())?;
-    store.approve(&request_id).map_err(sync_error_message)
+    let r = store.approve(&request_id).map_err(sync_error_message);
+    if r.is_ok() {
+        tracing::info!(request_id = %request_id, "手机同步已批准");
+    }
+    r
 
     })())
 }
@@ -455,7 +460,11 @@ fn deny_sync(
 ) -> Result<(), String> {
     crate::applog::logged("deny_sync", (|| {
     let mut store = state.sync.lock().map_err(|_| "同步状态暂不可用".to_string())?;
-    store.deny(&request_id).map_err(sync_error_message)
+    let r = store.deny(&request_id).map_err(sync_error_message);
+    if r.is_ok() {
+        tracing::info!(request_id = %request_id, "手机同步已拒绝");
+    }
+    r
 
     })())
 }
@@ -545,6 +554,7 @@ pub fn run() {
                 db::init_db(&db_path).await
             })?;
 
+            tracing::info!(db_path = %db_path.display(), "数据库就绪");
             app_handle.manage(db::DbState { pool });
 
             // ── 图库服务(手机端访问): **默认关闭**, 只有配置里 enabled=true 才在启动时拉起 ──
@@ -575,6 +585,9 @@ pub fn run() {
                     use tauri::Emitter as _;
                     let _ = handle.emit("drives-changed", ());
                 }));
+            }
+            if !start_service_now {
+                tracing::info!("手机伴侣未开启(配置为关闭, 启动时不监听)");
             }
             if start_service_now {
                 let dir = app_data_dir.clone();

@@ -6,6 +6,7 @@ import App from "./App";
 import "./i18n"; // 初始化 i18n (必须在组件渲染前)
 import "./index.css";
 import { loadOsCapabilities } from "./os-capability";
+import { installGlobalErrorLogging, logInfo } from "./frontend-log";
 
 // 先探测系统能力、再渲染。
 //
@@ -16,6 +17,12 @@ import { loadOsCapabilities } from "./os-capability";
 //
 // 用 async IIFE 而不是顶层 await: 顶层 await 要求构建目标的 module 语义是 es2022+，
 // 而本项目的 tsconfig target 是 ES2021 —— 换个写法少一个构建目标的坑。
+// 全局错误落盘必须在渲染前装: 首屏渲染期抛的错也要进日志(见 frontend-log.ts)。
+installGlobalErrorLogging();
+logInfo(
+  `前端启动: lang=${navigator.language} viewport=${window.innerWidth}x${window.innerHeight} dpr=${window.devicePixelRatio}`,
+);
+
 void (async () => {
   const osCapabilities = await loadOsCapabilities();
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(

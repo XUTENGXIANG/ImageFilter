@@ -640,6 +640,7 @@ async fn pair_request(
 ) -> Result<Response, PairApiError> {
     let J(req) = payload.map_err(|_| PairApiError::bad_request())?;
     let ip = peer.map(|a| a.ip().to_string()).unwrap_or_default();
+    let device_name = req.device_name.clone();
     let (challenge, pending) = {
         let mut store = st.pairing.lock().map_err(|_| PairApiError::internal())?;
         // 先记下"这台设备原来就有一条活着的待确认请求吗": `request` 对重试是幂等的
@@ -658,6 +659,11 @@ async fn pair_request(
         };
         (challenge, pending)
     };
+    tracing::info!(
+        device = %device_name, ip = %ip,
+        retried = pending.is_none(),
+        "收到配对请求"
+    );
     // 锁外发事件: 通知端会调 Tauri 的 emit, 不该在状态机锁里做。
     if let (Some(notify), Some(pending)) = (&st.pair_notify, pending) {
         notify(PairingEvent::Request(pending));
@@ -762,6 +768,10 @@ async fn sync_request(
         let mut store = st.sync.lock().map_err(|_| ApiError::Internal)?;
         store.request(req).map_err(map_sync_error)?
     };
+    tracing::info!(
+        device = %pending.device_name, pending_items = pending.pending_items,
+        "收到手机同步请求"
+    );
     // 锁外发事件: 与 decisions_put 同一条纪律, 通知端不许在状态锁里跑。
     if let Some(notify) = st.sync_notify.as_ref() {
         notify(pending.clone());

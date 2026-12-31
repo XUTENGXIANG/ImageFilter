@@ -2,32 +2,43 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Down, Up } from "@icon-park/react";
+import { Down } from "@icon-park/react";
 import { Tip } from "./tip";
 import { Collapse } from "./collapse";
+import { barChevronRotation, barHandleLabelKey, isBarBlankTarget } from "./bar-handle";
+import { animateSpring, MOTION_TUNING, type SpringHandle } from "../motion/spring";
 
 interface Props {
   align: "top" | "bottom";
   expanded: boolean;
   onToggle: () => void;
-  /** 展开时收起按钮集成在主体内(由调用方渲染), 独立按钮仅折叠态显示展开 */
-  collapseInside?: boolean;
   children: React.ReactNode;
 }
 
-export function CollapsibleBar({ align, expanded, onToggle, collapseInside = false, children }: Props) {
+/**
+ * 上/下导航栏(顶工具栏 / 底导入栏)收展壳。2026-12-31 重设计:
+ *
+ * 旧方式: 栏外侧常驻一个独立圆形按钮(底栏展开收起都靠它, 顶栏展开态
+ * 还在栏内另塞一个箭头), 与栏没有视觉关系, 收起后一个圆钮飘在网格上。
+ *
+ * 新方式 —— 把手长在栏自己的外边缘上:
+ *  · 展开态: 把手是嵌在栏外边缘线正中的细胶囊抓握条(半嵌进边框),
+ *    像抽屉拉手, 一眼知道「拉这里收起」;
+ *  · 收起态: 栏缩成贴边细条, 把手仍在同一条边缘的正中原位,
+ *    点它原地把栏长回来 —— 收/展是同一个把手、同一位置, 不用找;
+ *  · 悬停/键盘聚焦把手时胶囊横向生长、箭头提亮(形变说 affordance);
+ *  · 双击栏内空白处也可收展(控件上双击不触发, 见 isBarBlankTarget);
+ *  · 动画与查看器控制栏同一语言: Collapse 高度弹簧从边缘生长/收缩,
+ *    内容交错浮现, 把手箭头同一图标旋转形变, 全程可打断。
+ */
+export function CollapsibleBar({ align, expanded, onToggle, children }: Props) {
   const { t } = useTranslation();
-  const expandIcon = align === "top" ? <Down theme="outline" size={14} strokeWidth={4} /> : <Up theme="outline" size={14} strokeWidth={4} />;
   const rootRef = useRef<HTMLDivElement>(null);
+  const handleRef = useRef<HTMLButtonElement>(null);
+  const growRef = useRef<SpringHandle | null>(null);
+  const growValRef = useRef(1);
 
-  // 把自身高度写成一个 CSS 变量, 供网格容器的内边距使用。
-  //
-  // 为什么需要: 这两条栏是**浮在网格之上的**(App 里它们绝对定位), 网格铺满整个高度、
-  // 照片从它们底下滚过去。所以网格必须知道"上面/下面被盖住了多少", 否则滚到两端时
-  // 首行/末行的照片会永远藏在浮窗底下、滚不出来。
-  //
-  // 为什么用 ResizeObserver 而不是写死一个数: 折叠态与展开态差好几行(实测工具栏 70px、
-  // 导入栏展开后 97px), 写死一个值就会在展开时把内容压到浮窗底下。
+  // 把自身高度写成 CSS 变量供网格内边距用(浮栏盖住网格, 首末行要能滚出来)。
   useEffect(() => {
     const el = rootRef.current;
     if (!el) return;
@@ -44,43 +55,96 @@ export function CollapsibleBar({ align, expanded, onToggle, collapseInside = fal
     };
   }, [align]);
 
+  useEffect(() => () => growRef.current?.stop(), []);
+
+  // 把手悬停生长: 弹簧驱动 scaleX, 离开弹回; 中途反悔继承速度
+  const setHandleGrow = (hover: boolean) => {
+    const el = handleRef.current;
+    if (!el) return;
+    const target = hover ? MOTION_TUNING.barHandleHoverScaleX : 1;
+    const prev = growRef.current;
+    const velocity = prev && !prev.done ? prev.velocity : [0];
+    prev?.stop();
+    growRef.current = animateSpring({
+      from: [growValRef.current],
+      to: [target],
+      config: MOTION_TUNING.barHandleSpring,
+      velocity,
+      restEps: 0.001,
+      onUpdate: ([v]) => {
+        growValRef.current = v;
+        el.style.transform = `scaleX(${v})`;
+      },
+    });
+  };
+
+  const isTop = align === "top";
   return (
     <div
       ref={rootRef}
-      className={`relative z-40 flex flex-shrink-0 gap-2 px-3 ${align === "top" ? "pt-2 items-start" : "pb-2 items-end"}`}
+      className={`relative z-40 flex flex-shrink-0 px-3 ${isTop ? "pt-2" : "pb-2"}`}
+      onDoubleClick={(e) => {
+        if (isBarBlankTarget(e.target)) onToggle();
+      }}
     >
-      {/* 展开/收起的手法与工具栏「筛选」面板、导入栏「高级选项」共用 Collapse ——
-          三处各写一遍就会各飘各的时长与曲线。这里传 300ms 保持折叠条原有的手感。 */}
-      <div className="relative flex-1">
-        <Collapse
-          open={expanded}
-          durationMs={300}
-          origin={align}
-          className="p-3"
-        >
+      <div
+        className="relative flex-1"
+        style={expanded ? undefined : { minHeight: MOTION_TUNING.barHandleH }}
+      >
+        <Collapse open={expanded} durationMs={300} origin={align}>
           <div className="rounded-2xl border border-hairline overflow-hidden transition-colors duration-200 bg-zinc-900 shadow-lg shadow-black/40">
             {children}
           </div>
         </Collapse>
-      </div>
-      {/* 独立按钮: 折叠态总显示(展开用); collapseInside 展开态隐藏(收起按钮在主体内) */}
-      {(!collapseInside || !expanded) && (
-        <Tip label={expanded ? t("bars.collapse") : t("bars.expand")} className="flex-shrink-0 flex items-center">
+
+        {/* 收起态贴边细条: 栏缩没了也要留一条边缘线, 把手才有「家」 */}
+        {!expanded && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-3 top-1/2 h-px bg-hairline"
+          />
+        )}
+
+        {/* 边缘把手: 嵌在栏外边缘线正中。展开态半嵌进栏边框,
+            收起态落在贴边细条上 —— 同一位置, 眼睛不用找。 */}
+        <Tip
+          label={t(barHandleLabelKey(align, expanded))}
+          // 居中写在 Tip 包裹层上(-translate-x-1/2), 不是按钮上:
+          // tooltip 锚点量的是包裹层 rect, 只移按钮会让提示偏半个把手宽。
+          className={`absolute left-1/2 z-10 -translate-x-1/2 ${expanded ? "" : "top-0"}`}
+          // 展开态半嵌进栏边框: 偏移 = 把手高的一半, 跟调参走不写死
+          style={expanded ? (isTop ? { bottom: -MOTION_TUNING.barHandleH / 2 } : { top: -MOTION_TUNING.barHandleH / 2 }) : undefined}
+        >
           <button
+            ref={handleRef}
+            type="button"
             onClick={onToggle}
+            onMouseEnter={() => setHandleGrow(true)}
+            onMouseLeave={() => setHandleGrow(false)}
+            onFocus={() => setHandleGrow(true)}
+            onBlur={() => setHandleGrow(false)}
             aria-expanded={expanded}
-            className="w-7 h-7 flex items-center justify-center rounded-full border border-hairline bg-zinc-900/80 text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 shadow-lg shadow-black/30 transition-all duration-300 active:scale-90"
+            aria-label={t(barHandleLabelKey(align, expanded))}
+            className="flex items-center justify-center rounded-full border border-hairline bg-zinc-800 text-zinc-500 shadow-md shadow-black/40 transition-colors duration-150 hover:text-zinc-200 hover:bg-zinc-700 focus-ring"
+            style={{
+              width: MOTION_TUNING.barHandleW,
+              height: MOTION_TUNING.barHandleH,
+              transform: "scaleX(1)",
+            }}
           >
-            {/* 同一箭头旋转 180° 形变, 不换图标硬切 */}
             <span
+              aria-hidden="true"
               className="flex items-center justify-center transition-transform duration-300"
-              style={{ transform: expanded ? "rotate(180deg)" : "rotate(0deg)", transitionTimingFunction: "cubic-bezier(0.34, 1.4, 0.64, 1)" }}
+              style={{
+                transform: `rotate(${barChevronRotation(align, expanded)}deg)`,
+                transitionTimingFunction: "cubic-bezier(0.34, 1.4, 0.64, 1)",
+              }}
             >
-              {expandIcon}
+              <Down theme="outline" size={12} strokeWidth={4} />
             </span>
           </button>
         </Tip>
-      )}
+      </div>
     </div>
   );
 }
