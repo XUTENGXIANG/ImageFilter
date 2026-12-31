@@ -15,8 +15,8 @@ interface Props {
   selectedDrive: string | null;
   photosCount: number;
   selectedCount: number;
-  sortBy: "name" | "type" | "date";
-  onSortByChange: (v: "name" | "type" | "date") => void;
+  sortBy: "name" | "type" | "date" | "size" | "rating";
+  onSortByChange: (v: "name" | "type" | "date" | "size" | "rating") => void;
   sortDir: "asc" | "desc";
   onToggleSortDir: () => void;
   starFilter: number;
@@ -87,6 +87,8 @@ export function PhotoToolbar({
               { value: "name" as const, label: t("toolbar.sortName") },
               { value: "type" as const, label: t("toolbar.sortType") },
               { value: "date" as const, label: t("toolbar.sortDate") },
+              { value: "size" as const, label: t("toolbar.sortSize") },
+              { value: "rating" as const, label: t("toolbar.sortRating") },
             ]}
             className="bg-zinc-800 text-[10px] leading-none text-zinc-400 border-zinc-700 px-1.5"
           />

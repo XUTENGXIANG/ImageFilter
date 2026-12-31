@@ -479,6 +479,15 @@ export function useScanner() {
     recordPatch({ kind: "selection", paths: [], prev: prevPaths, next: [] });
   }, [recordPatch, selectPaths]);
 
+  // 访达式选择提交口: 单击只选它/Ctrl 点选/Shift 连选/框选都算好集合后走这里,
+  // 与勾选同一条撤销补丁通道。anchor 为 Shift 锚点(null = 不动锚点)。
+  const applyFinderSelection = useCallback((next: Set<string>, anchor: string | null) => {
+    const prevPaths = [...selectedPathsRef.current];
+    selectPaths(new Set(next));
+    if (anchor) lastClickedRef.current = anchor;
+    recordPatch({ kind: "selection", paths: [...next], prev: prevPaths, next: [...next] });
+  }, [recordPatch, selectPaths]);
+
   // Import state
   const [importing, setImporting] = useState(false);
   const [importProgress, setImportProgress] = useState<ImportProgress[]>([]);
@@ -534,7 +543,7 @@ export function useScanner() {
     try { return JSON.parse(localStorage.getItem("imagefilter-ratings") || "{}"); }
     catch { return {}; }
   });
-  const [sortBy, setSortBy] = useState<"name" | "type" | "date">("name");
+  const [sortBy, setSortBy] = useState<"name" | "type" | "date" | "size" | "rating">("name");
   const [starFilter, setStarFilter] = useState(0); // 0=all, 1-5=filter
   // ── 筛选维度 + 排序方向 ──────────────────────────────────────────────
   // 都是**纯视图状态**: 不落盘、不入撤销栈(与 starFilter 同待遇, docs 4.5)。
@@ -1375,7 +1384,7 @@ export function useScanner() {
     importing, importProgress, importDone, importError, importResult, importReport, setImportReport, destDir,
     // Phase 6 / 6.1: 导入历史(列表 + 总数 + 加载入口)。组件只读它, 不许自己 invoke。
     importHistory: { items: historyItems, total: historyTotal, loading: historyLoading, error: historyError, load: loadImportHistory },
-    selectedPaths, handlePhotoClick, selectAll, clearSelection,
+    selectedPaths, handlePhotoClick, selectAll, clearSelection, applyFinderSelection,
     // Phase 6 / 6.2: folderRule/fileRule 现在住在 scheme 里(名字 + 两个模板一起提交),
     // 导出名不变以免动 import-bar / advanced-options 的既有 props。
     folderRule: scheme.folder, fileRule: scheme.file, setFolderRule, setFileRule,

@@ -21,10 +21,16 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     items: [
       { kbd: "←→↑↓", labelKey: "shortcuts.gridNav" },
       { kbd: "Home / End", labelKey: "shortcuts.gridHomeEnd" },
-      { kbd: "Enter", labelKey: "help.openViewer" },
-      { kbd: "Space", labelKey: "shortcuts.select" },
+      { kbd: "Space", labelKey: "shortcuts.quickLook" },
+      { kbd: "Ctrl+O / Ctrl+↓", labelKey: "shortcuts.openItem" },
+      { kbd: "Enter / F2", labelKey: "shortcuts.rename" },
+      { kbd: "Ctrl+1/2/3/4", labelKey: "shortcuts.viewMode" },
       { kbd: "Ctrl+Click", labelKey: "help.multi" },
       { kbd: "Shift+Click", labelKey: "help.range" },
+      { kbd: "Ctrl+A", labelKey: "menu.selectAll" },
+      { kbd: "Ctrl+C / Ctrl+V", labelKey: "shortcuts.copyPaste" },
+      { kbd: "Ctrl+↑", labelKey: "shortcuts.parentFolder" },
+      { kbd: "A-Z", labelKey: "shortcuts.typeSelect" },
     ],
   },
   {

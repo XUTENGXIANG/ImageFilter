@@ -27,6 +27,9 @@ import {
   type OsCapabilities,
 } from "./os-capability";
 import { PhotoToolbar } from "./components/photo-toolbar";
+import { FinderBar, FinderListView, FinderColumnsView, FinderGalleryView, QuickLook, type FinderHandlers } from "./components/finder-views";
+import { comparePhotos, groupPhotos, selectionForClick, marqueeSelect, typeSelect, parentPath, validateNewName, viewModeFromKey, type FinderGroupBy, type FinderViewMode } from "./finder";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { ImportBar } from "./components/import-bar";
 import { LrcProgressDialog } from "./components/lrc-progress-dialog";
 import { ShortcutSheet } from "./components/shortcut-sheet";
@@ -133,7 +136,7 @@ const SCAN_HINT_DELAY_MS = 150;
 
 const PhotoGridItem = memo(function PhotoGridItem({
   photo, thumbnail, isSelected, isChecked, selectionActive, isFocused, fit, analysis, rating,
-  onToggle, onRate, onOpenViewer, onFocus, onCtx, loadThumb,
+  onToggle, onToggleDirect, onRate, onOpenViewer, onFocus, onCtx, loadThumb, dragPaths,
 }: {
   photo: ScannedPhoto;
   thumbnail?: string;
@@ -145,11 +148,13 @@ const PhotoGridItem = memo(function PhotoGridItem({
   analysis?: AnalysisResult;
   rating?: number;
   onToggle: (path: string, mods: { ctrlKey: boolean; shiftKey: boolean }) => void;
+  onToggleDirect: (path: string) => void;
   onRate: (path: string, stars: number) => void;
   onOpenViewer: (photo: ScannedPhoto, rect: { x: number; y: number; w: number; h: number; aspect?: number }) => void;
   onFocus: (photo: ScannedPhoto) => void;
   onCtx: (photo: ScannedPhoto) => void;
   loadThumb: (path: string) => void;
+  dragPaths: string[];
 }) {
   const thumbLoaded = useRef(false);
 
@@ -165,9 +170,9 @@ const PhotoGridItem = memo(function PhotoGridItem({
   }, [photo, onToggle, markLoaded]);
 
   const handleToggleDirect = useCallback(() => {
-    onToggle(photo.path, { ctrlKey: false, shiftKey: false });
+    onToggleDirect(photo.path);
     markLoaded();
-  }, [photo, onToggle, markLoaded]);
+  }, [photo, onToggleDirect, markLoaded]);
 
   const handleOpen = useCallback((rect: { x: number; y: number; w: number; h: number; aspect?: number }) => {
     onOpenViewer(photo, rect);
@@ -198,6 +203,10 @@ const PhotoGridItem = memo(function PhotoGridItem({
       onFocusCard={handleFocus}
       onRate={handleRate}
       onContextMenu={handleCtx}
+      onDragStartCard={(e) => {
+        e.dataTransfer.setData("application/x-if-photos", JSON.stringify(dragPaths));
+        e.dataTransfer.effectAllowed = "move";
+      }}
     />
   );
 });
@@ -260,6 +269,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
     destDir,
     selectedPaths,
     handlePhotoClick,
+    applyFinderSelection,
     selectAll,
     clearSelection,
     folderRule,
@@ -306,6 +316,19 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
   const [viewerOrigin, setViewerOrigin] = useState<{ x: number; y: number; w: number; h: number; aspect?: number } | undefined>(undefined);
   // 快捷键速查(? / F1)与精选导出对话框的开关
   const [shortcutSheetOpen, setShortcutSheetOpen] = useState(false);
+  // 访达式浏览(feat/finder-grid): 视图/分组记住偏好, Quick Look/重命名/剪贴板/待确认移动
+  const [viewModeRaw, setViewMode] = useLocalStorageSetting<FinderViewMode>("imagefilter-finder-view", "grid");
+  const viewMode: FinderViewMode = (["grid","list","columns","gallery"] as const).includes(viewModeRaw) ? viewModeRaw : "grid";
+  const [groupByRaw, setGroupBy] = useLocalStorageSetting<FinderGroupBy>("imagefilter-finder-group", "none");
+  const groupBy: FinderGroupBy = (["none","date","type"] as const).includes(groupByRaw) ? groupByRaw : "none";
+  const [quickLook, setQuickLook] = useState(false);
+  const [renamingPath, setRenamingPath] = useState<string | null>(null);
+  const [clipboardPaths, setClipboardPaths] = useState<string[]>([]);
+  const [pendingMove, setPendingMove] = useState<{ paths: string[]; dest: string } | null>(null);
+  const [lastMove, setLastMove] = useState<{ pairs: { src: string; dest: string }[] } | null>(null);
+  const finderAnchorRef = useRef<string | null>(null);
+  const typeBufferRef = useRef<{ text: string; at: number }>({ text: "", at: 0 });
+  const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [exportPicksOpen, setExportPicksOpen] = useState(false);
 
   // ? / F1 开关速查。捕获阶段监听: 查看器打开时 Esc 必须先关速查而不是关查看器,
@@ -519,15 +542,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
     }
     // ③ 排序: asc = "今天的观感"(name/type A→Z, date 新→旧), desc = 反转比较器。
     // 刻意不把 asc 理解成字面"旧→新": 否则第一次切到日期排序就会觉得"排序反了"(docs 4.5)。
-    const cmp = (a: ScannedPhoto, b: ScannedPhoto): number => {
-      if (sortBy === "name") return a.fileName.toLowerCase().localeCompare(b.fileName.toLowerCase());
-      if (sortBy === "type") {
-        const ea = a.fileName.split(".").pop()?.toLowerCase() || "";
-        const eb = b.fileName.split(".").pop()?.toLowerCase() || "";
-        return ea.localeCompare(eb) || a.fileName.toLowerCase().localeCompare(b.fileName.toLowerCase());
-      }
-      return b.modifiedAt - a.modifiedAt;
-    };
+    const cmp = (a: ScannedPhoto, b: ScannedPhoto): number => comparePhotos(a, b, sortBy, ratings);
     list.sort(sortDir === "desc" ? (a, b) => -cmp(a, b) : cmp);
     return list;
   }, [photos, sortBy, sortDir, starFilter, flagFilter, ratings, analysis]);
@@ -583,6 +598,18 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
         { label: t("menu.clearRating"), action: () => setRating(sp.path, 0) },
       ]},
       { label: t("menu.viewExif"), action: () => { setSelectedPhoto(sp); loadExif(sp); } },
+      { label: t("finder.quickLook"), action: () => { setSelectedPhoto(sp); setQuickLook(true); } },
+      { label: t("finder.rename"), action: () => setRenamingPath(sp.path) },
+      { label: t("finder.copy"), action: () => {
+        const paths = isSel && selectedPaths.size > 1 ? [...selectedPaths] : [sp.path];
+        setClipboardPaths(paths); showToast(t("finder.copied", { n: paths.length }), 2000, "success");
+      } },
+      ...(clipboardPaths.length ? [{ label: t("finder.paste"), action: () => void doCopyPaste() }] : []),
+      { label: t("finder.moveTo"), action: async () => {
+        const dir = await openDialog({ directory: true, title: t("finder.moveTo") });
+        if (dir) setPendingMove({ paths: isSel && selectedPaths.size > 1 ? [...selectedPaths] : [sp.path], dest: dir as string });
+      } },
+      ...(lastMove ? [{ label: t("finder.undoMove"), action: () => void undoLastMove() }] : []),
       { label: t("menu.openLocation"), action: () => { const dir = sp.path.replace(/\\[^\\]+$/, ""); invoke("open_folder", { path: dir }); } },
       SEPARATOR,
       { label: t("menu.selectAll"), action: selectAll },
@@ -638,18 +665,16 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
     if (!path) return;
 
     if (e.key === " ") {
+      // 访达: 空格 = Quick Look 快速预览(勾选用卡片勾选框)
       e.preventDefault();
-      handlePhotoClick(path, { ctrlKey: false, shiftKey: false });
+      const photo = sortedPhotos.find((p) => p.path === path);
+      if (photo && !photo.isVideo) { selectPhoto(photo); setQuickLook(true); }
       return;
     }
     if (e.key === "Enter") {
+      // 访达: 回车 = 重命名; 打开查看器用双击 / Ctrl+O
       e.preventDefault();
-      const photo = sortedPhotos.find((p) => p.path === path);
-      if (!photo || photo.isVideo) return;
-      const r = card.getBoundingClientRect();
-      const img = card.querySelector("img");
-      const aspect = img && img.naturalWidth ? img.naturalWidth / img.naturalHeight : undefined;
-      openViewer(photo, { x: r.x, y: r.y, w: r.width, h: r.height, aspect });
+      setRenamingPath(path);
       return;
     }
     if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
@@ -682,7 +707,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
     if (!next) return;
     e.preventDefault();
     next.focus();
-  }, [viewerIndex, sortedPhotos, handlePhotoClick, openViewer]);
+  }, [viewerIndex, sortedPhotos, selectPhoto]);
 
   const ctxPhoto = useCallback((photo: ScannedPhoto) => setCtxTarget(photo), []);
 
@@ -690,6 +715,218 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
     (path: string) => handlePhotoClick(path, { ctrlKey: false, shiftKey: false }),
     [handlePhotoClick]
   );
+
+  // ── 访达式操作 ──────────────────────────────────────────────
+  const finderGroups = useMemo(() => groupPhotos(sortedPhotos, groupBy).map((g) => ({
+    ...g,
+    label: g.label === "today" ? t("finder.groupToday")
+      : g.label === "yesterday" ? t("finder.groupYesterday")
+      : g.label === "thisWeek" ? t("finder.groupWeek")
+      : g.label === "thisMonth" ? t("finder.groupMonth")
+      : g.label === "earlier" ? t("finder.groupEarlier")
+      : g.label,
+  })), [sortedPhotos, groupBy, t]);
+
+  const finderActivate = useCallback((photo: ScannedPhoto, mods: { ctrlKey: boolean; shiftKey: boolean }) => {
+    const ordered = sortedPhotosRef.current.map((x) => x.path);
+    const { next, anchor } = selectionForClick(
+      selectedPaths, ordered, photo.path,
+      { ctrl: mods.ctrlKey, shift: mods.shiftKey }, finderAnchorRef.current,
+    );
+    finderAnchorRef.current = anchor;
+    applyFinderSelection(next, anchor);
+    selectPhoto(photo);
+    setFocusPath(photo.path);
+  }, [selectedPaths, applyFinderSelection, selectPhoto]);
+
+  const finderClickPath = useCallback((path: string, mods: { ctrlKey: boolean; shiftKey: boolean }) => {
+    const photo = sortedPhotosRef.current.find((x) => x.path === path);
+    if (photo) finderActivate(photo, mods);
+  }, [finderActivate]);
+
+  const refreshCurrentFolder = useCallback(() => {
+    if (activeFolder) void loadFolder(activeFolder);
+  }, [activeFolder, loadFolder]);
+
+  type FileOpResult = { src: string; dest: string | null; ok: boolean; error: string | null };
+  const reportFileOps = useCallback((results: FileOpResult[], okKey: string) => {
+    const ok = results.filter((r) => r.ok);
+    const bad = results.filter((r) => !r.ok);
+    if (ok.length) showToast(t(okKey, { n: ok.length }), 2500, "success");
+    if (bad.length) showToast(t("finder.opFailed", { n: bad.length, reason: bad[0].error ?? "" }), 4500, "error");
+    return ok;
+  }, [t]);
+
+  const doMove = useCallback(async (paths: string[], dest: string) => {
+    try {
+      const results = await invoke<FileOpResult[]>("move_files", { paths, destDir: dest });
+      const ok = reportFileOps(results, "finder.moved");
+      if (ok.length) setLastMove({ pairs: ok.map((r) => ({ src: r.src, dest: r.dest! })) });
+      refreshCurrentFolder();
+    } catch (e) { showToast(String(e), 4500, "error"); }
+  }, [reportFileOps, refreshCurrentFolder]);
+
+  const doCopyPaste = useCallback(async () => {
+    if (!clipboardPaths.length || !activeFolder) return;
+    try {
+      const results = await invoke<FileOpResult[]>("copy_files", { paths: clipboardPaths, destDir: activeFolder });
+      reportFileOps(results, "finder.pasted");
+      refreshCurrentFolder();
+    } catch (e) { showToast(String(e), 4500, "error"); }
+  }, [clipboardPaths, activeFolder, reportFileOps, refreshCurrentFolder]);
+
+  const undoLastMove = useCallback(async () => {
+    if (!lastMove) return;
+    // 撤销移动 = 把文件移回原目录(仍不覆盖); 逐个按原父目录分组
+    const byDir = new Map<string, string[]>();
+    for (const pair of lastMove.pairs) {
+      const dir = parentPath(pair.src);
+      if (!dir) continue;
+      byDir.set(dir, [...(byDir.get(dir) ?? []), pair.dest]);
+    }
+    for (const [dir, paths] of byDir) {
+      const results = await invoke<FileOpResult[]>("move_files", { paths, destDir: dir }).catch(() => []);
+      reportFileOps(results, "finder.moved");
+    }
+    setLastMove(null);
+    refreshCurrentFolder();
+  }, [lastMove, reportFileOps, refreshCurrentFolder]);
+
+  const renameCommit = useCallback(async (photo: ScannedPhoto, newName: string) => {
+    setRenamingPath(null);
+    if (!newName || newName === photo.fileName) return;
+    const v = validateNewName(newName, photo.fileName);
+    if (!v.ok) { showToast(t("finder.renameInvalid"), 3500, "error"); return; }
+    try {
+      await invoke<string>("rename_file", { path: photo.path, newName });
+      refreshCurrentFolder();
+    } catch (e) { showToast(String(e), 4500, "error"); }
+  }, [refreshCurrentFolder, t]);
+
+  const finderHandlers: FinderHandlers = useMemo(() => ({
+    onActivate: finderActivate,
+    onOpen: (photo) => openViewer(photo, { x: 0, y: 0, w: 0, h: 0 }),
+    onFocus: (photo) => { setFocusPath(photo.path); selectPhoto(photo); },
+    onCtx: (photo) => setCtxTarget(photo),
+    onDropFiles: (paths, dest) => setPendingMove({ paths, dest }),
+    onRenameCommit: renameCommit,
+    onRenameCancel: () => setRenamingPath(null),
+  }), [finderActivate, openViewer, selectPhoto, renameCommit]);
+
+  // 访达快捷键: 空格 Quick Look / Ctrl+1-4 视图 / Ctrl+A 全选可见 / Ctrl+C/V 复制粘贴
+  // Ctrl+↑ 上级 / Ctrl+↓或Ctrl+O 打开 / F2 重命名 / 敲文件名首字母跳转
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (viewerIndex !== null) return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      const mod = e.ctrlKey || e.metaKey;
+      const ordered = sortedPhotosRef.current;
+      const focusIdx = ordered.findIndex((x) => x.path === (selectedPhoto?.path ?? effectiveFocusPath));
+      const focusPhoto = focusIdx >= 0 ? ordered[focusIdx] : undefined;
+      if (quickLook) {
+        if (e.key === " " || e.key === "Escape") { e.preventDefault(); setQuickLook(false); return; }
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          const next = ordered[Math.min(ordered.length - 1, Math.max(0, focusIdx + (e.key === "ArrowRight" ? 1 : -1)))];
+          if (next) { selectPhoto(next); setFocusPath(next.path); }
+          return;
+        }
+        return;
+      }
+      if (mod && ["1", "2", "3", "4"].includes(e.key)) {
+        const mode = viewModeFromKey(e.key);
+        if (mode) { e.preventDefault(); setViewMode(mode); }
+        return;
+      }
+      if (mod && e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        applyFinderSelection(new Set(ordered.map((x) => x.path)), focusPhoto?.path ?? null);
+        return;
+      }
+      if (mod && e.key.toLowerCase() === "c") {
+        const paths = selectedPaths.size ? [...selectedPaths] : focusPhoto ? [focusPhoto.path] : [];
+        if (paths.length) { setClipboardPaths(paths); showToast(t("finder.copied", { n: paths.length }), 2000, "success"); }
+        return;
+      }
+      if (mod && e.key.toLowerCase() === "v") { e.preventDefault(); void doCopyPaste(); return; }
+      if (mod && e.key === "ArrowUp") {
+        const parent = activeFolder ? parentPath(activeFolder) : null;
+        if (parent) { e.preventDefault(); void loadFolder(parent); }
+        return;
+      }
+      if ((mod && e.key === "ArrowDown") || (mod && e.key.toLowerCase() === "o")) {
+        if (focusPhoto && !focusPhoto.isVideo) { e.preventDefault(); openViewer(focusPhoto, { x: 0, y: 0, w: 0, h: 0 }); }
+        return;
+      }
+      if (e.key === "F2" && focusPhoto) { e.preventDefault(); setRenamingPath(focusPhoto.path); return; }
+      if (e.key === " " && focusPhoto && !focusPhoto.isVideo) {
+        // 焦点不在卡片上时空格也预览(卡片上由 handleGridKeyDown 处理, 这里兜底)
+        const onCard = (e.target as HTMLElement)?.closest?.("[data-photo-path]");
+        if (!onCard) { e.preventDefault(); setQuickLook(true); }
+        return;
+      }
+      // 首字母跳转: 避开评分键 J/X/1-5 与组合键
+      if (!mod && !e.altKey && e.key.length === 1 && /[a-zA-Z]/.test(e.key) && !["j", "x"].includes(e.key.toLowerCase())) {
+        const now = Date.now();
+        const buf = now - typeBufferRef.current.at < 900 ? typeBufferRef.current.text + e.key : e.key;
+        typeBufferRef.current = { text: buf, at: now };
+        const names = new Map(ordered.map((x) => [x.path, x.fileName]));
+        const hit = typeSelect(ordered.map((x) => x.path), names, buf, buf.length > 1 ? focusIdx - 1 : focusIdx);
+        const photo = ordered.find((x) => x.path === hit);
+        if (photo) {
+          selectPhoto(photo); setFocusPath(photo.path);
+          finderAnchorRef.current = photo.path;
+          applyFinderSelection(new Set([photo.path]), photo.path);
+          document.querySelector<HTMLElement>(`[data-photo-path="${CSS.escape(photo.path)}"]`)?.scrollIntoView({ block: "nearest" });
+        }
+      }
+    };
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
+  }, [viewerIndex, quickLook, selectedPhoto, effectiveFocusPath, selectedPaths, activeFolder, loadFolder, openViewer, selectPhoto, applyFinderSelection, doCopyPaste, setViewMode, t]);
+
+  // 拖拽框选(访达橡皮筋): 空白处按下拖动, 框住的卡片进选择集, Ctrl 并入
+  const marqueeRef = useRef<{ startX: number; startY: number; base: Set<string>; additive: boolean } | null>(null);
+  const onMarqueeDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || viewMode !== "grid") return;
+    if ((e.target as HTMLElement).closest("[data-photo-path],button,input,select,a")) return;
+    const host = gridScrollRef.current;
+    if (!host) return;
+    const r = host.getBoundingClientRect();
+    marqueeRef.current = {
+      startX: e.clientX - r.left + host.scrollLeft,
+      startY: e.clientY - r.top + host.scrollTop,
+      base: new Set(selectedPaths),
+      additive: e.ctrlKey || e.metaKey,
+    };
+  };
+  const onMarqueeMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const m = marqueeRef.current;
+    const host = gridScrollRef.current;
+    if (!m || !host) return;
+    const r = host.getBoundingClientRect();
+    const x = e.clientX - r.left + host.scrollLeft;
+    const y = e.clientY - r.top + host.scrollTop;
+    const rect = {
+      x: Math.min(m.startX, x), y: Math.min(m.startY, y),
+      w: Math.abs(x - m.startX), h: Math.abs(y - m.startY),
+    };
+    if (rect.w < 4 && rect.h < 4) return;
+    setMarquee(rect);
+    const hit = new Set<string>();
+    host.querySelectorAll<HTMLElement>("[data-photo-path]").forEach((el) => {
+      const er = el.getBoundingClientRect();
+      const ex = er.left - r.left + host.scrollLeft;
+      const ey = er.top - r.top + host.scrollTop;
+      if (ex < rect.x + rect.w && ex + er.width > rect.x && ey < rect.y + rect.h && ey + er.height > rect.y) {
+        if (el.dataset.photoPath) hit.add(el.dataset.photoPath);
+      }
+    });
+    const ordered = sortedPhotosRef.current.map((x2) => x2.path);
+    applyFinderSelection(marqueeSelect(ordered, hit, m.base, m.additive), null);
+  };
+  const onMarqueeUp = () => { marqueeRef.current = null; setMarquee(null); };
 
   // 透明毛玻璃背景: 默认值由系统能力决定(Win11 开 / Win10 关 / 非 Windows 或探测失败保持开),
   // 但**用户存过就永远听用户的**。判据见 os-capability.ts 的 osDefaultGlass。
@@ -1272,6 +1509,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
                   onSelect={loadFolder}
                   depth={1}
                   showCounts={showCounts}
+                  onDropFiles={(paths, dest) => setPendingMove({ paths, dest })}
                 />
               ))}
             </div>
@@ -1343,7 +1581,8 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
         <PixelMenu items={emptyMenuItems}>
         {/* 中心主区域 — 照片网格/空状态/加载中 */}
         <ScrollFadeZone className="absolute inset-0">
-<div ref={gridScrollRef} className="h-full overflow-auto px-3 pt-[calc(var(--top-bar-h,0px)+0.75rem)] pb-[calc(var(--bottom-bar-h,0px)+0.75rem)] no-scrollbar">
+<div ref={gridScrollRef} onPointerDown={onMarqueeDown} onPointerMove={onMarqueeMove} onPointerUp={onMarqueeUp} className="relative h-full overflow-auto px-3 pt-[calc(var(--top-bar-h,0px)+0.75rem)] pb-[calc(var(--bottom-bar-h,0px)+0.75rem)] no-scrollbar">
+          {marquee && <div aria-hidden="true" className="pointer-events-none absolute z-20 rounded border border-emerald-400/70 bg-emerald-400/10" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}
           {browsing || loadingFolder ? (
             <div className="flex items-center justify-center h-full">
               <div className="flex flex-col items-center gap-3">
@@ -1397,6 +1636,45 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
                   >{t("toolbar.clearFilters")}</button>
                 </div>
               )}
+            <FinderBar viewMode={viewMode} onViewMode={setViewMode} groupBy={groupBy} onGroupBy={setGroupBy}
+              activeFolder={activeFolder} onJumpFolder={(path) => void loadFolder(path)} />
+            {viewMode === "list" ? (
+              <div onKeyDown={handleGridKeyDown}>
+                <FinderListView groups={finderGroups} thumbnails={thumbnails} selectedPaths={selectedPaths}
+                  focusPath={effectiveFocusPath} ratings={ratings} renamingPath={renamingPath}
+                  sortBy={sortBy} sortDir={sortDir}
+                  onSort={(key) => { if (sortBy === key) setSortDir((d) => d === "asc" ? "desc" : "asc"); else setSortBy(key); }}
+                  handlers={finderHandlers} />
+              </div>
+            ) : viewMode === "columns" ? (
+              <div onKeyDown={handleGridKeyDown}>
+                <FinderColumnsView folderTree={folderTree} activeFolder={activeFolder} photos={sortedPhotos}
+                  thumbnails={thumbnails} selectedPaths={selectedPaths} focusPath={effectiveFocusPath}
+                  onJumpFolder={(path) => void loadFolder(path)} handlers={finderHandlers} />
+              </div>
+            ) : viewMode === "gallery" ? (
+              <div onKeyDown={handleGridKeyDown}>
+                <FinderGalleryView photos={sortedPhotos} selectedPhoto={selectedPhoto} thumbnails={thumbnails}
+                  selectedPaths={selectedPaths} handlers={finderHandlers} />
+              </div>
+            ) : finderGroups.length > 1 ? (
+              finderGroups.map((g) => (
+                <div key={g.key} className="mb-3">
+                  <div className="px-1 pt-1 pb-1.5 text-[10px] font-semibold tracking-[0.08em] text-zinc-500">{g.label} · {g.items.length}</div>
+                  <div className="relative grid photo-grid gap-2 content-start" onKeyDown={handleGridKeyDown}>
+                    {g.items.map((photo) => (
+                      <PhotoGridItem key={photo.path} photo={photo}
+                        thumbnail={thumbnails[photo.path] === "__err__" ? undefined : thumbnails[photo.path]}
+                        isSelected={selectedPhoto?.path === photo.path} isChecked={selectedPaths.has(photo.path)}
+                        selectionActive={selectionScope.length > 0} isFocused={photo.path === effectiveFocusPath}
+                        fit={gridFit} analysis={analysis[photo.path]} rating={ratings[photo.path]}
+                        onToggle={finderClickPath} onToggleDirect={toggleSelect} onRate={setRating}
+                        onOpenViewer={openViewer} onFocus={handleCardFocus} onCtx={ctxPhoto} loadThumb={loadThumbnail} dragPaths={selectedPaths.has(photo.path) && selectedPaths.size > 1 ? [...selectedPaths] : [photo.path]} />
+                    ))}
+                  </div>
+                </div>
+              ))
+            ) : (
             <div ref={gridRef} className="relative grid photo-grid gap-2 content-start" onKeyDown={handleGridKeyDown}>
               {sortedPhotos.map((photo) => (
                 <PhotoGridItem
@@ -1414,12 +1692,14 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
                   fit={gridFit}
                   analysis={analysis[photo.path]}
                   rating={ratings[photo.path]}
-                  onToggle={handlePhotoClick}
+                  onToggle={finderClickPath}
+                  onToggleDirect={toggleSelect}
                   onRate={setRating}
                   onOpenViewer={openViewer}
                   onFocus={handleCardFocus}
                   onCtx={ctxPhoto}
                   loadThumb={loadThumbnail}
+                  dragPaths={selectedPaths.has(photo.path) && selectedPaths.size > 1 ? [...selectedPaths] : [photo.path]}
                 />
               ))}
               {/* 选中框覆盖层: 单个 DOM 四边弹簧 morph, 卡片自身不画 ring */}
@@ -1431,6 +1711,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
                 style={{ opacity: 0, width: 0, height: 0 }}
               />
             </div>
+            )}
             </div>
             </PixelMenu>
           )}
@@ -1483,6 +1764,41 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
         </div>
       </FloatingPanel>
       </div>{/* close inner flex row */}
+      {quickLook && selectedPhoto && (
+        <QuickLook photo={selectedPhoto} thumbnail={thumbnails[selectedPhoto.path]}
+          index={Math.max(0, sortedPhotos.findIndex((x) => x.path === selectedPhoto.path))}
+          total={sortedPhotos.length} onClose={() => setQuickLook(false)} />
+      )}
+      <Dialog open={!!pendingMove} onOpenChange={(o) => { if (!o) setPendingMove(null); }}>
+        <DialogContent className="w-[440px]">
+          <DialogHeader>
+            <DialogTitle>{t("finder.moveTo")}</DialogTitle>
+            <DialogDescription>{pendingMove ? t("finder.confirmMove", { n: pendingMove.paths.length, dir: pendingMove.dest }) : ""}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <button type="button" onClick={() => setPendingMove(null)} className="px-3 py-1.5 rounded-2xl border border-border text-sm hover:bg-muted">{t("finder.cancel")}</button>
+            <button type="button" onClick={() => { const m = pendingMove; setPendingMove(null); if (m) void doMove(m.paths, m.dest); }}
+              className="px-3 py-1.5 rounded-2xl border border-transparent bg-brand-solid hover:bg-brand-solid-hover text-on-brand-solid text-sm font-medium focus-ring">{t("finder.confirm")}</button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {renamingPath && viewMode !== "list" && (() => {
+        const photo = sortedPhotos.find((x) => x.path === renamingPath);
+        if (!photo) return null;
+        return (
+          <Dialog open onOpenChange={(o) => { if (!o) setRenamingPath(null); }}>
+            <DialogContent className="w-[420px]">
+              <DialogHeader><DialogTitle>{t("finder.renameTitle")}</DialogTitle></DialogHeader>
+              <input autoFocus defaultValue={photo.fileName}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void renameCommit(photo, (e.target as HTMLInputElement).value.trim());
+                  if (e.key === "Escape") setRenamingPath(null);
+                }}
+                className="w-full rounded-xl bg-zinc-800 px-3 py-2 text-sm text-zinc-100 outline-none ring-1 ring-emerald-500/50" />
+            </DialogContent>
+          </Dialog>
+        );
+      })()}
       <ShortcutSheet open={shortcutSheetOpen} onOpenChange={setShortcutSheetOpen} />
       <UpdateDialogHost />
       <ImportReportDialog

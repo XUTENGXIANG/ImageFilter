@@ -62,6 +62,7 @@ export const PhotoCard = memo(function PhotoCard({
   onFocusCard,
   onRate,
   onContextMenu,
+  onDragStartCard,
 }: {
   photo: ScannedPhoto;
   thumbnail?: string;
@@ -81,6 +82,7 @@ export const PhotoCard = memo(function PhotoCard({
   onFocusCard: () => void;
   onRate?: (stars: number) => void;
   onContextMenu?: () => void;
+  onDragStartCard?: (e: React.DragEvent) => void;
 }) {
   const { t } = useTranslation();
 
@@ -127,6 +129,8 @@ export const PhotoCard = memo(function PhotoCard({
       onClick={(e) => onActivate({ ctrlKey: e.ctrlKey, shiftKey: e.shiftKey })}
       onDoubleClick={handleDoubleClick}
       onContextMenu={onContextMenu}
+      draggable={!!onDragStartCard}
+      onDragStart={onDragStartCard}
       onFocus={onFocusCard}
       className={`group focus-ring relative aspect-square rounded-lg overflow-hidden cursor-pointer bg-zinc-900 ${
         isSelected

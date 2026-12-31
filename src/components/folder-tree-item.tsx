@@ -30,11 +30,13 @@ function SkeletonRow({ depth, label }: { depth: number; label: string }) {
 }
 
 export function FolderTreeItem({
-  node, activeFolder, onSelect, depth, showCounts,
+  node, activeFolder, onSelect, depth, showCounts, onDropFiles,
 }: {
   node: FolderNode; activeFolder: string; onSelect: (path: string) => void;
   depth: number;
   showCounts: boolean;
+  /** 访达拖拽移动: 照片拖到文件夹行上放下 */
+  onDropFiles?: (paths: string[], destDir: string) => void;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -110,6 +112,15 @@ export function FolderTreeItem({
           if (canExpand) setOpen(!open);
           onSelect(node.path);
         }}
+        onDragOver={(e) => { if (onDropFiles && e.dataTransfer.types.includes("application/x-if-photos")) e.preventDefault(); }}
+        onDrop={(e) => {
+          if (!onDropFiles) return;
+          e.preventDefault();
+          try {
+            const paths = JSON.parse(e.dataTransfer.getData("application/x-if-photos"));
+            if (Array.isArray(paths) && paths.length) onDropFiles(paths, node.path);
+          } catch { /* 非照片拖拽忽略 */ }
+        }}
         aria-expanded={canExpand ? open : undefined}
         data-selected={isActive}
         className={`press-row tree-row relative w-full text-left rounded-2xl text-[12px] flex items-center gap-1.5 focus-ring ${
@@ -169,6 +180,7 @@ export function FolderTreeItem({
                   onSelect={onSelect}
                   depth={depth + 1}
                   showCounts={showCounts}
+                  onDropFiles={onDropFiles}
                 />
               ))
             )}

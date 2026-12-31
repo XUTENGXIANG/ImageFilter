@@ -152,6 +152,14 @@ export default {
     peaking: "Toggle focus peaking",
     clipping: "Toggle highlight/shadow warning",
     openSheet: "Open / close this sheet",
+    quickLook: "Quick Look",
+    rename: "Rename",
+    viewMode: "Switch view (icons/list/columns/gallery)",
+    copyPaste: "Copy / paste files",
+    parentFolder: "Enclosing folder",
+    openItem: "Open photo / folder",
+    typeSelect: "Type a name prefix to jump",
+    marquee: "Drag to select",
   },
 
   report: {
@@ -226,6 +234,8 @@ export default {
     sortName: "Name",
     sortType: "Type",
     sortDate: "Date",
+    sortSize: "Size",
+    sortRating: "Rating",
     all: "All",
     starFilter: "{n}★+",
     stop: "Stop",
@@ -240,6 +250,20 @@ export default {
     clearFilters: "Clear filters",
     cols: "{n} cols",
     empty: "Open a photo folder to show toolbar",
+  },
+
+  finder: {
+    viewGrid: "Icons", viewList: "List", viewColumns: "Columns", viewGallery: "Gallery",
+    groupNone: "No grouping", groupDate: "Group by date", groupType: "Group by type", groupBy: "Group by",
+    colName: "Name", colSize: "Size", colType: "Type", colDate: "Modified", colRating: "Rating",
+    quickLook: "Quick Look", rename: "Rename", renameTitle: "Rename file", renameInvalid: "Invalid file name",
+    copy: "Copy", paste: "Paste into this folder", moveTo: "Move to…", copied: "Copied {n}, press Ctrl+V to paste",
+    pasted: "Pasted {n}", moved: "Moved {n}", opFailed: "{n} failed: {reason}",
+    confirmMove: "Move {n} photos to “{dir}”? Existing files will not be overwritten.", confirm: "Move", cancel: "Cancel",
+    undoMove: "Undo move", trashNote: "IF never deletes: photos are not moved to trash; use Move to… to organize",
+    groupToday: "Today", groupYesterday: "Yesterday", groupWeek: "This week", groupMonth: "This month", groupEarlier: "Earlier",
+    pathBar: "Path", parentFolder: "Enclosing folder", openFolder: "Open folder", items: "{n} items",
+    galleryHint: "Arrow keys to browse, Space for Quick Look, double-click for viewer",
   },
 
   grid: {

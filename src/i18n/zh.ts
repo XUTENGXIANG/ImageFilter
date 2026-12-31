@@ -156,6 +156,14 @@ export default {
     peaking: "焦点峰值开关",
     clipping: "高光/阴影警告开关",
     openSheet: "打开 / 关闭本速查",
+    quickLook: "快速预览",
+    rename: "重命名",
+    viewMode: "切换视图（图标/列表/分栏/画廊）",
+    copyPaste: "复制 / 粘贴文件",
+    parentFolder: "上级文件夹",
+    openItem: "打开照片 / 文件夹",
+    typeSelect: "输入文件名首字母跳转",
+    marquee: "拖拽框选",
   },
 
   // ── 导入完成报告 ──
@@ -234,6 +242,8 @@ export default {
     sortName: "文件名",
     sortType: "类型",
     sortDate: "日期",
+    sortSize: "大小",
+    sortRating: "星级",
     all: "全部",
     starFilter: "≥{n}★",
     stop: "停止",
@@ -248,6 +258,20 @@ export default {
     clearFilters: "清除筛选",
     cols: "{n} 列",
     empty: "打开照片文件夹后显示工具栏",
+  },
+
+  finder: {
+    viewGrid: "图标", viewList: "列表", viewColumns: "分栏", viewGallery: "画廊",
+    groupNone: "不分组", groupDate: "按日期分组", groupType: "按类型分组", groupBy: "分组方式",
+    colName: "名称", colSize: "大小", colType: "类型", colDate: "修改日期", colRating: "星级",
+    quickLook: "快速预览", rename: "重命名", renameTitle: "重命名文件", renameInvalid: "文件名不合法",
+    copy: "复制", paste: "粘贴到此文件夹", moveTo: "移到…", copied: "已复制 {n} 张，按 Ctrl+V 粘贴",
+    pasted: "已粘贴 {n} 张", moved: "已移动 {n} 张", opFailed: "{n} 张失败：{reason}",
+    confirmMove: "把 {n} 张照片移到「{dir}」？同名文件不会被覆盖。", confirm: "移动", cancel: "取消",
+    undoMove: "撤销移动", trashNote: "IF 不做删除：照片不会被移到废纸篓，可用「移到…」整理",
+    groupToday: "今天", groupYesterday: "昨天", groupWeek: "本周", groupMonth: "本月", groupEarlier: "更早",
+    pathBar: "路径", parentFolder: "上级文件夹", openFolder: "打开文件夹", items: "{n} 项",
+    galleryHint: "方向键切换，空格快速预览，双击打开查看器",
   },
 
   // ── 照片网格 ──

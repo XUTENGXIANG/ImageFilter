@@ -4,6 +4,7 @@ mod analyzer;
 mod applog;
 mod db;
 mod exif_common;
+mod finder_ops;
 mod importer;
 mod jxl_dng;
 mod lightroom;
@@ -627,6 +628,10 @@ pub fn run() {
             scanner::images::batch_thumbnails,
             importer::import_photos,
             importer::export_picks,
+            // Finder 网格文件操作: 重命名/移动/复制, 边车随行、绝不覆盖(见 finder_ops.rs)。
+            finder_ops::rename_file,
+            finder_ops::move_files,
+            finder_ops::copy_files,
             analyzer::analyze_photos,
             analyzer::find_duplicates,
             analyzer::stop_analysis,
