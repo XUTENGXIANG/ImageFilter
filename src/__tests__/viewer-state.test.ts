@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   closingClickAction,
   chromeHideTransition,
+  chromePresentationSync,
   type ChromeHideEvent,
   type ChromeHideState,
 } from "../motion/viewer-state";
@@ -112,5 +113,38 @@ describe("chromeHideTransition 控制层显隐", () => {
     // 组件侧弹簧 retarget 继承速度; 状态机只需保证目标态无中间态卡死
     expect(run(shown, "timeout", "edge").visible).toBe(true);
     expect(run(shown, "timeout", "key", "timeout").visible).toBe(false);
+  });
+
+  it("切图后 mousemove 唤醒: hidden 经 move 必回 visible 并武装计时", () => {
+    // 按钮/方向键/评分自动前进切图后控制层可能已收起, 随后移动鼠标
+    for (const wake of ["move", "edge", "key"] as const) {
+      const afterSwitch = run(shown, "timeout"); // 切图后静止收起
+      const woken = chromeHideTransition(afterSwitch, wake);
+      expect(woken.state.visible).toBe(true);
+      expect(woken.armTimer).toBe(true);
+    }
+  });
+});
+
+describe("chromePresentationSync 呈现值对账(防卡死隐藏)", () => {
+  it("逻辑已显示但呈现值卡在 0 且弹簧已停: 必须重新驱动到 1", () => {
+    // 实机 bug: 弹簧复用 retarget 后落定回调写旧目标 0, visible=true
+    // 却呈现 0; 后续 mousemove 不翻转 visible, 只靠翻转驱动永远不恢复
+    expect(chromePresentationSync(true, 1, 0, true)).toBe(1);
+  });
+
+  it("逻辑已隐藏但呈现值卡在 1: 驱动到 0", () => {
+    expect(chromePresentationSync(false, 0, 1, true)).toBe(0);
+  });
+
+  it("弹簧目标与逻辑不一致: 按逻辑目标驱动(切图/旋转/缩放后同理)", () => {
+    expect(chromePresentationSync(true, 0, 0.4, false)).toBe(1);
+    expect(chromePresentationSync(false, 1, 0.6, false)).toBe(0);
+  });
+
+  it("动画进行中目标一致不重复驱动; 已落定一致不驱动", () => {
+    expect(chromePresentationSync(true, 1, 0.4, false)).toBeNull();
+    expect(chromePresentationSync(true, 1, 1, true)).toBeNull();
+    expect(chromePresentationSync(false, 0, 0, true)).toBeNull();
   });
 });

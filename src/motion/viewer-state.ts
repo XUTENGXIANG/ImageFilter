@@ -73,6 +73,25 @@ export interface ChromeHideTransition {
   disarmTimer: boolean;
 }
 
+/**
+ * 呈现值与逻辑目标对账: 返回需要把弹簧驱动到的目标, 已一致返回 null。
+ * 不能只在 visible 翻转时驱动弹簧 —— 一旦呈现值与逻辑态脱节
+ * (如弹簧落定回调写了旧目标), visible 已是 true 时后续 mousemove
+ * 不再翻转, 控制层会永久卡在隐藏呈现值。每次事件都对账即可自愈:
+ * 目标不一致必驱动; 目标一致但弹簧已停且呈现值没到位也驱动。
+ */
+export function chromePresentationSync(
+  visible: boolean,
+  springTarget: number,
+  present: number,
+  springDone: boolean,
+): 0 | 1 | null {
+  const desired = visible ? 1 : 0;
+  if (springTarget !== desired) return desired;
+  if (springDone && Math.abs(present - desired) > 0.001) return desired;
+  return null;
+}
+
 export function chromeHideTransition(state: ChromeHideState, event: ChromeHideEvent): ChromeHideTransition {
   const pinned = state.hovering || state.focused;
   switch (event) {

@@ -25,7 +25,8 @@ import {
 } from "./motion/geometry";
 import { popElement } from "./motion/dom";
 import {
-  closingClickAction, chromeHideTransition, type ChromeHideEvent, type ChromeHideState,
+  closingClickAction, chromeHideTransition, chromePresentationSync,
+  type ChromeHideEvent, type ChromeHideState,
 } from "./motion/viewer-state";
 import { computeOverlayMasks, overlayKey, overlaySize, OverlayGate } from "./viewer-overlay";
 import { useLocalStorageBoolean } from "./hooks/use-local-storage-setting";
@@ -187,6 +188,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
   const chromeTimer = useRef<number | undefined>(undefined);
   const chromeHideRef = useRef<ChromeHideState>({ visible: true, hovering: false, focused: false });
   const chromePRef = useRef(1); // 显隐呈现值(1=全显, 0=收起, 可过冲)
+  const chromeTargetRef = useRef<0 | 1>(1); // 弹簧当前目标(落定回调读它, 不捕获创建时的 to)
   const chromeHandleRef = useRef<SpringHandle | null>(null);
 
   const writeChrome = useCallback(() => {
@@ -215,6 +217,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
   }, []);
 
   const startChromeSpring = useCallback((to: 0 | 1) => {
+    chromeTargetRef.current = to;
     const handle = chromeHandleRef.current;
     if (handle) {
       handle.retarget([to]); // 可打断: 当前呈现值与速度原样继承
@@ -230,7 +233,10 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
         writeChrome();
       },
       onRest: () => {
-        chromePRef.current = to;
+        // 必须读当前目标: 句柄会被 retarget 复用, 捕获创建时的 to
+        // 会在唤醒落定瞬间把呈现值写回旧目标(显示态却呈现 0),
+        // 且 visible 不再翻转, 后续 mousemove 永远唤不醒(实机 bug)
+        chromePRef.current = chromeTargetRef.current;
         writeChrome();
       },
     });
@@ -239,11 +245,18 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
   // 普通函数声明(每渲染重建): 只碰 ref/setState/稳定回调, 定时器
   // 捕获的旧实例同样安全; 自引用靠函数声明提升。
   function dispatchChrome(event: ChromeHideEvent) {
-    const prevVisible = chromeHideRef.current.visible;
     const { state, armTimer, disarmTimer } = chromeHideTransition(chromeHideRef.current, event);
     chromeHideRef.current = state;
     setShowChrome(state.visible);
-    if (state.visible !== prevVisible) startChromeSpring(state.visible ? 1 : 0);
+    // 每次事件都对账呈现值, 不只看 visible 翻转: 呈现值一旦与逻辑
+    // 脱节(落定写旧值/句柄被停), 下一次 mousemove/key 就能自愈
+    const syncTo = chromePresentationSync(
+      state.visible,
+      chromeTargetRef.current,
+      chromePRef.current,
+      chromeHandleRef.current?.done ?? true,
+    );
+    if (syncTo !== null) startChromeSpring(syncTo);
     if (disarmTimer) window.clearTimeout(chromeTimer.current);
     if (armTimer) {
       window.clearTimeout(chromeTimer.current);
@@ -289,6 +302,18 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     },
     onBlur: () => dispatchChrome("blur"),
   };
+  // 窗口级 mousemove 兜底唤醒: 不只依赖根节点 React onMouseMove ——
+  // 切图后新图层/拖拽区/原生 drag-region 吞掉冒泡时, 移动鼠标仍能
+  // 唤醒控制层。拖照片中不唤醒(控制层已让路, 松手由 endDrag 唤醒)。
+  const showChromeOnMoveRef = useRef(showChromeOnMove);
+  showChromeOnMoveRef.current = showChromeOnMove;
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      if (!dragRef.current.dragging) showChromeOnMoveRef.current(e.clientX, e.clientY);
+    };
+    window.addEventListener("mousemove", onMove);
+    return () => window.removeEventListener("mousemove", onMove);
+  }, []);
 
   const photo = photos[cur];
 
@@ -565,6 +590,10 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
       // 不主动清空当前图: 新图就绪前保留旧图, 避免空 src 黑帧
     }
     setCur(next);
+    // 任何方式切图(按钮/方向键/评分前进/撤销跳转)都唤醒控制层并
+    // 重新计时: 切完图提示框与按钮必须在, 不能等下一次 mousemove
+    // 才发现卡在隐藏态。关闭 morph 改道路径 leaving 已清, 同样适用。
+    if (!leavingRef.current) dispatchChrome("move");
     if (dir !== 0 && slide) startSlide(dir);
     if (!slide) {
       // 关闭 morph 中途改道打开新图: 不要切图滑入, 舞台归 morph 管
