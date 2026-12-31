@@ -26,6 +26,60 @@ export const CLIP_HIGH_RGB: readonly [number, number, number] = [255, 0, 0];
 /** 欠曝色: 蓝。 */
 export const CLIP_LOW_RGB: readonly [number, number, number] = [40, 90, 255];
 
+/** 一张掩膜的身份: 哪张图 + 哪组开关。同图换更高清的源
+ *  (内嵌预览 → 全解码)身份不变, 旧掩膜仍对齐, 不必先清再算;
+ *  换图或改开关身份必变, 旧掩膜立即作废。 */
+export function overlayKey(path: string, peaking: boolean, clipping: boolean): string {
+  return `${path}|${peaking ? 1 : 0}|${clipping ? 1 : 0}`;
+}
+
+/** 叠加层竞态门(实机问题 3): 切图时旧掩膜被带到新图上停留约半秒,
+ *  根因是旧实现只用令牌作废"计算结果", 却不清已上屏的旧掩膜 ——
+ *  新图上屏后还要等 160ms 延迟 + 计算, 这段时间显示的是上一张的。
+ *  本门把两件事绑在一起:
+ *  - request(key): 登记一次计算请求并返回令牌; 若已上屏掩膜属于
+ *    别的 key, clear=true, 调用方必须立即清 canvas 再等新掩膜。
+ *  - invalidate(): 切图瞬间调用, 令牌作废 + 已上屏记录清除;
+ *    调用方同时清 canvas(不等新图 src 到达)。
+ *  - markPainted(gen, key): 只有当前令牌能登记上屏, 旧计算
+ *    (快速连翻时迟到的)一律拒绝, 不许盖回新图。
+ *  不变量: invalidate 的调用方负责清 canvas; request 的 clear
+ *  只覆盖"掩膜还上着屏时身份变了"这一路, 两路合起来无漏。 */
+export class OverlayGate {
+  private gen = 0;
+  private paintedKey: string | null = null;
+  private pendingKey: string | null = null;
+
+  request(key: string): { gen: number; clear: boolean } {
+    const clear = this.paintedKey !== null && this.paintedKey !== key;
+    if (clear) this.paintedKey = null;
+    this.pendingKey = key;
+    return { gen: ++this.gen, clear };
+  }
+
+  invalidate(): void {
+    this.gen++;
+    this.paintedKey = null;
+    this.pendingKey = null;
+  }
+
+  isCurrent(gen: number): boolean {
+    return gen === this.gen;
+  }
+
+  markPainted(gen: number, key: string): boolean {
+    if (!this.isCurrent(gen) || this.pendingKey !== key) return false;
+    this.paintedKey = key;
+    return true;
+  }
+
+  /** 当前是否有掩膜上屏(过曝闪烁只翻已上屏的层,
+   *  免得把已清除的空 canvas 翻回可见) */
+  get hasPaintedMask(): boolean {
+    return this.paintedKey !== null;
+  }
+}
+
 export interface OverlayOptions {
   peaking: boolean;
   clipping: boolean;

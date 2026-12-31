@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { popElement } from "../motion/dom";
 import { useTranslation } from "react-i18next";
-import { UpOne, SortAmountUp, SortAmountDown } from "@icon-park/react";
+import { Up, SortAmountUp, SortAmountDown } from "@icon-park/react";
 import { CollapsibleBar } from "./collapsible-bar";
 import { Collapse } from "./collapse";
 import { Select } from "./ui/select";
@@ -98,8 +98,8 @@ export function PhotoToolbar({
             className="relative hit-24 shrink-0 w-5 h-5 flex items-center justify-center rounded text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800"
           >
             {sortDir === "asc"
-              ? <SortAmountUp theme="outline" size="13" strokeWidth={3} />
-              : <SortAmountDown theme="outline" size="13" strokeWidth={3} />}
+              ? <SortAmountUp theme="outline" size={14} strokeWidth={4} />
+              : <SortAmountDown theme="outline" size={14} strokeWidth={4} />}
           </button>
           </Tip>
           {/* 星级筛选收成一个下拉(实机反馈: 6 个 chip 一字排开占 ~250px, 窄窗口直接把那一行
@@ -157,7 +157,7 @@ export function PhotoToolbar({
             onClick={onToggle}
             className="w-6 h-6 flex items-center justify-center rounded hover:bg-zinc-800 text-zinc-500 hover:text-zinc-300 transition-colors"
           >
-            <UpOne theme="filled" size="13" strokeWidth={3} />
+            <Up theme="outline" size={14} strokeWidth={4} />
           </button>
           </Tip>
           </div>
@@ -198,7 +198,7 @@ export function PhotoToolbar({
             onClick={onToggle}
             className="w-6 h-6 flex items-center justify-center rounded hover:bg-zinc-800 text-zinc-500 hover:text-zinc-300 transition-colors"
           >
-            <UpOne theme="filled" size="13" strokeWidth={3} />
+            <Up theme="outline" size={14} strokeWidth={4} />
           </button>
           </Tip>
         </div>

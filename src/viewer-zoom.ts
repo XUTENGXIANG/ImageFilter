@@ -86,6 +86,51 @@ export function clampOffset(
   };
 }
 
+/** 旋转后完整显示所需的 scale(相对布局盒, ≤1, 不放大)。
+ *  布局盒是未旋转的 contain 尺寸(scale=1 时恰好适应窗口); 旋转
+ *  90/270 后显示宽高互换, 横图转竖会上下溢出容器 —— 此时要再缩
+ *  一档: min(容器宽/旋转后宽, 容器高/旋转后高)。旋转后仍装得下
+ *  (小图/方图)返回 1, 不无故放大。任一尺寸为 0(图未就绪)返回 1。 */
+export function rotatedFitScale(layout: Size, container: Size, rotation: number): number {
+  if (!layout.w || !layout.h || !container.w || !container.h) return 1;
+  const quarterTurn = ((rotation % 180) + 180) % 180 === 90;
+  const shownW = quarterTurn ? layout.h : layout.w;
+  const shownH = quarterTurn ? layout.w : layout.h;
+  return Math.min(1, container.w / shownW, container.h / shownH);
+}
+
+export interface RotationViewInput {
+  /** 用户是否手动缩放/平移过(滚轮/键盘缩放/1:1/拖拽)。
+   *  false = 还停在"适应窗口"状态, 旋转后应自动重新适应;
+   *  true = 用户摆好的视图, 旋转不许抢走他的倍率。 */
+  manual: boolean;
+  layout: Size;
+  container: Size;
+  /** 旋转的目标角度(90 的倍数) */
+  rotation: number;
+  scale: number;
+  offset: Point;
+}
+
+/** 旋转后视图目标(实机问题 4 的策略):
+ *  - 未手动操作: 自动 fit —— scale 取 rotatedFitScale, 居中,
+ *    横转竖完整显示、转回来恢复 1, 全程弹簧过渡不用手动缩放。
+ *  - 已手动缩放/平移: 尊重用户视图 —— 倍率原样保留(相对倍率不变),
+ *    只把 offset 夹回新朝向的平移边界, 免得图被转到够不着的位置;
+ *    画面中心内容因此尽量保持。用户按 0/再按 Z 回到适应后,
+ *    manual 清除, 之后旋转重新自动 fit。
+ *  尺寸量不到(图未就绪)时原样返回, 不猜。 */
+export function rotationViewTarget(input: RotationViewInput): { scale: number; offset: Point } {
+  const { manual, layout, container, rotation, scale, offset } = input;
+  if (!layout.w || !layout.h || !container.w || !container.h) {
+    return { scale, offset };
+  }
+  if (!manual) {
+    return { scale: rotatedFitScale(layout, container, rotation), offset: { x: 0, y: 0 } };
+  }
+  return { scale, offset: clampOffset(offset, layout, scale, container, rotation) };
+}
+
 /** 当前显示比例的百分比(100 = 1:1)。fit 还没测出来(图未就绪)返回 null,
  *  界面此时只显示"适应"字样, 不要编一个数字。 */
 export function zoomPercent(scale: number, fit: number): number | null {

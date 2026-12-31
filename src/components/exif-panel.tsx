@@ -51,8 +51,8 @@ export function ExifPanel({ photo, previewSrc }: { photo: ScannedPhoto; previewS
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
-      <h3 className="text-[10px] font-semibold text-zinc-500 uppercase mb-1.5">{title}</h3>
-      <div className="text-[11px] space-y-1">{children}</div>
+      <h3 className="text-[10px] font-semibold tracking-[0.08em] text-zinc-500 uppercase mb-1.5">{title}</h3>
+      <div className="text-[11px] leading-relaxed space-y-1">{children}</div>
     </section>
   );
 }

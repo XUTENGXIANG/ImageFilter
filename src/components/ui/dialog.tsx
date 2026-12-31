@@ -117,7 +117,7 @@ function DialogContent({
               />
             }
           >
-            <Close theme="filled" size="14" strokeWidth={4} />
+            <Close theme="outline" size={14} strokeWidth={4} />
             <span className="sr-only">{t("titlebar.close")}</span>
           </DialogPrimitive.Close>
         )}
@@ -168,7 +168,7 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "font-heading text-base leading-none font-medium",
+        "font-heading text-[15px] leading-snug font-semibold tracking-[-0.01em]",
         className
       )}
       {...props}
@@ -184,7 +184,7 @@ function DialogDescription({
     <DialogPrimitive.Description
       data-slot="dialog-description"
       className={cn(
-        "text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+        "text-[13px] leading-relaxed text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
         className
       )}
       {...props}

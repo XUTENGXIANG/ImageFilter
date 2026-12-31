@@ -1,6 +1,7 @@
 // Copyright (c) 2026 XUTENGXIANG
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as ContextMenuPrimitive from "@radix-ui/react-context-menu";
+import { Right } from "@icon-park/react";
 import { MENU_CONTENT, MENU_ITEM, MENU_TRANSITION_RADIX } from "./components/menu-styles";
 
 export interface MenuItem {
@@ -45,7 +46,7 @@ function MenuItems({ items }: { items: MenuItem[] }) {
         <ContextMenuPrimitive.Sub key={i}>
           <ContextMenuPrimitive.SubTrigger className={itemClass}>
             {item.label}
-            <span className="ml-auto text-zinc-500">▶</span>
+            <span className="ml-auto text-zinc-500 flex items-center"><Right theme="outline" size={12} strokeWidth={4} /></span>
           </ContextMenuPrimitive.SubTrigger>
           <ContextMenuPrimitive.Portal>
             <ContextMenuPrimitive.SubContent className={contentClass} sideOffset={2} alignOffset={-4}>

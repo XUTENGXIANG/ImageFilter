@@ -3,11 +3,67 @@
 import { describe, expect, it } from "vitest";
 import {
   computeOverlayMasks,
+  overlayKey,
   overlaySize,
+  OverlayGate,
   PEAKING_RGB,
   CLIP_HIGH_RGB,
   CLIP_LOW_RGB,
 } from "../viewer-overlay";
+
+describe("OverlayGate 切图不串掩膜", () => {
+  it("换图: 已上屏旧掩膜要求立即清除, 旧计算结果作废", () => {
+    const gate = new OverlayGate();
+    const a = gate.request(overlayKey("a.jpg", true, false));
+    expect(a.clear).toBe(false);
+    expect(gate.markPainted(a.gen, overlayKey("a.jpg", true, false))).toBe(true);
+    expect(gate.hasPaintedMask).toBe(true);
+    // 切到 B: 旧掩膜必须清, 新掩膜算完前不显示旧的
+    const b = gate.request(overlayKey("b.jpg", true, false));
+    expect(b.clear).toBe(true);
+    expect(gate.hasPaintedMask).toBe(false);
+    // A 的迟到计算不许盖回 B
+    expect(gate.isCurrent(a.gen)).toBe(false);
+    expect(gate.markPainted(a.gen, overlayKey("a.jpg", true, false))).toBe(false);
+    expect(gate.markPainted(b.gen, overlayKey("b.jpg", true, false))).toBe(true);
+  });
+
+  it("切图瞬间 invalidate: 令牌作废, 闪烁层无已上屏掩膜可翻", () => {
+    const gate = new OverlayGate();
+    const a = gate.request(overlayKey("a.jpg", false, true));
+    gate.markPainted(a.gen, overlayKey("a.jpg", false, true));
+    gate.invalidate(); // navigateTo 切图瞬间
+    expect(gate.isCurrent(a.gen)).toBe(false);
+    expect(gate.hasPaintedMask).toBe(false);
+    // 新图 src 到达后 request: canvas 已由 invalidate 路径清掉, 不重复要求
+    const b = gate.request(overlayKey("b.jpg", false, true));
+    expect(b.clear).toBe(false);
+    expect(gate.isCurrent(b.gen)).toBe(true);
+  });
+
+  it("同图换高清源/同开关重算不清掩膜; 改开关组合要清", () => {
+    const gate = new OverlayGate();
+    const first = gate.request(overlayKey("a.jpg", true, false));
+    gate.markPainted(first.gen, overlayKey("a.jpg", true, false));
+    // 内嵌预览 → 全解码: key 不变, 旧掩膜仍对齐, 不闪断
+    const upgrade = gate.request(overlayKey("a.jpg", true, false));
+    expect(upgrade.clear).toBe(false);
+    expect(gate.hasPaintedMask).toBe(true);
+    // 再打开裁切警告: 旧掩膜缺裁切层, 必须清掉重算
+    const toggled = gate.request(overlayKey("a.jpg", true, true));
+    expect(toggled.clear).toBe(true);
+  });
+
+  it("快速连翻 A→B→A: 只有最后一次请求能登记上屏", () => {
+    const gate = new OverlayGate();
+    const g1 = gate.request(overlayKey("a.jpg", true, true));
+    const g2 = gate.request(overlayKey("b.jpg", true, true));
+    const g3 = gate.request(overlayKey("a.jpg", true, true));
+    expect(gate.markPainted(g1.gen, overlayKey("a.jpg", true, true))).toBe(false);
+    expect(gate.markPainted(g2.gen, overlayKey("b.jpg", true, true))).toBe(false);
+    expect(gate.markPainted(g3.gen, overlayKey("a.jpg", true, true))).toBe(true);
+  });
+});
 
 function makeImage(w: number, h: number, fill: (x: number, y: number) => [number, number, number]) {
   const rgba = new Uint8ClampedArray(w * h * 4);

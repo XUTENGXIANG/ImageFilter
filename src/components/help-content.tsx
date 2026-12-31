@@ -19,8 +19,8 @@ export function HelpSteps() {
 /** 键盘快捷键列表 — compact 为欢迎页单行排版, 默认两列网格 */
 export function ShortcutList({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation();
-  const kbd = "px-1 bg-zinc-800 rounded text-zinc-400";
-  const kbdGrid = "inline-block min-w-[52px] text-center px-1 bg-zinc-800 rounded text-zinc-400";
+  const kbd = "px-1 py-px bg-zinc-800 border border-hairline rounded text-zinc-300 font-medium";
+  const kbdGrid = "inline-block min-w-[52px] text-center px-1 py-px bg-zinc-800 border border-hairline rounded text-zinc-300 font-medium";
   const items: { kbd: string; label: string }[] = [
     { kbd: "J", label: t("help.keep") },
     { kbd: "X", label: t("help.trash") },

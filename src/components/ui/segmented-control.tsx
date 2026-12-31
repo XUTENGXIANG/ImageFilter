@@ -133,7 +133,7 @@ export function SegmentedControl<T extends string>({
               option.disabled
                 ? "text-muted-foreground/50 cursor-not-allowed"
                 : selected
-                  ? "text-background"
+                  ? "text-background font-semibold"
                   : "hover:bg-muted/60 text-muted-foreground",
             )}
           >

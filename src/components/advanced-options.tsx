@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Collapse } from "./collapse";
+import { Right } from "@icon-park/react";
 import { Select } from "./ui/select";
 import {
   isSeqRule, keepsOriginalWithSeq, schemeOptions, toggleKeepOriginalRule, toggleSeqRule,
@@ -77,14 +78,14 @@ export function AdvancedOptions({
         }}
         className="text-[10px] leading-4 py-1 inline-flex items-center gap-1 text-zinc-600 hover:text-zinc-400"
       >
-        {/* 箭头用同一个 ▸ 旋转, 而不是 ▸/▾ 换字形 —— 换字形是文本内容变化,
+        {/* 箭头用同一个 chevron 图标旋转, 而不是换字形 —— 换字形是文本内容变化,
             CSS 过渡无从插值(与文件夹树的箭头同一个理由)。 */}
         <i
           aria-hidden="true"
-          className="not-italic inline-block transition-transform duration-[160ms]"
+          className="not-italic inline-flex transition-transform duration-[160ms]"
           style={{ transform: open ? "rotate(90deg)" : "none" }}
         >
-          ▸
+          <Right theme="outline" size={12} strokeWidth={4} />
         </i>
         {t("import.advanced")}
       </button>

@@ -40,8 +40,9 @@ import {
 // 🎨 图标约定: 本项目所有图标一律使用 bytedance/IconPark (@icon-park/react)
 //    参考: https://github.com/bytedance/IconPark
 //    用法: import { 图标名 } from "@icon-park/react"
-//    支持 theme="outline|filled|two-tone|multi-color" size fill 等
-//    请不要混用 emoji/文字符号 等其他图标方案
+//    规范: outline 为默认, filled 只给选中/实心语义(星级); 尺寸 12/14/16 三档
+//    (占位大图 20), strokeWidth 统一 4。细则见 index.css 的 .i-icon 注释。
+//    请不要混用 emoji/文字符号(★✓▶▾ 等)冒充图标
 // ═══════════════════════════════════════════════════════════════════
 import { Disk, DiskOne, FolderClose, Movie, Rotate } from "@icon-park/react";
 import type { ScannedPhoto, AnalysisResult, FlagFilter, FolderNode } from "./types";
@@ -1132,7 +1133,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
           //{ label: "刷新设备列表", action: detectDrives },
         ]}>
         <div className="flex items-center justify-between px-3 pt-2 pb-1">
-          <span className="text-[10px] font-medium tracking-[0.12em] text-zinc-600">
+          <span className="text-[10px] font-semibold tracking-[0.08em] text-zinc-500">
             {t("devices.disks")}
           </span>
           <Tip label={t("devices.refresh")}>
@@ -1141,7 +1142,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
               disabled={!selectedDrive}
               className="w-5 h-5 flex items-center justify-center rounded text-zinc-600 hover:text-zinc-300 hover:bg-zinc-800 disabled:opacity-30 disabled:pointer-events-none transition-colors"
             >
-              <Rotate theme="outline" size={12} strokeWidth={3} />
+              <Rotate theme="outline" size={14} strokeWidth={4} />
             </button>
           </Tip>
         </div>
@@ -1175,8 +1176,8 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
               )}
               {/* 可移动设备=U盘图标, 固定磁盘=磁盘图标 (IconPark) */}
               {d.driveType === "removable"
-                ? <DiskOne theme="filled" size={14} strokeWidth={3} className="text-brand flex-shrink-0" />
-                : <Disk theme="filled" size={14} strokeWidth={3} className="text-zinc-500 flex-shrink-0" />}
+                ? <DiskOne theme="outline" size={14} strokeWidth={4} className="text-brand flex-shrink-0" />
+                : <Disk theme="outline" size={14} strokeWidth={4} className="text-zinc-500 flex-shrink-0" />}
               <span className="truncate">{d.label}</span>
               <span className="ml-auto max-w-[56px] shrink-0 truncate text-[10px] tabular-nums text-zinc-600">{d.mountPoint}</span>
             </button>
@@ -1214,13 +1215,13 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
                 {activeFolder === folderTree.path && (
                   <span className="absolute left-0 top-1/2 -translate-y-1/2 h-3.5 w-[2px] rounded-full bg-emerald-400" aria-hidden="true" />
                 )}
-                <FolderClose theme="filled" size={12} className="flex-shrink-0 text-zinc-500" />
+                <FolderClose theme="outline" size={14} strokeWidth={4} className="flex-shrink-0 text-zinc-500" />
                 <span className="truncate">{t("devices.root")}</span>
                 {showCounts && (
                   <span className="ml-auto flex items-center gap-1.5 flex-shrink-0 whitespace-nowrap">
                     {folderTree.videoCount > 0 && (
                       <span className="flex items-center gap-0.5" title={t("devices.videos", { n: folderTree.videoCount })}>
-                        <Movie theme="filled" size={10} className={activeFolder === folderTree.path ? "text-brand-hover/70" : "text-zinc-600"} />
+                        <Movie theme="outline" size={12} strokeWidth={4} className={activeFolder === folderTree.path ? "text-brand-hover/70" : "text-zinc-600"} />
                         <span className={`text-[10px] tabular-nums ${activeFolder === folderTree.path ? "text-brand-hover/70" : "text-zinc-600"}`}>
                           {folderTree.videoCount}
                         </span>

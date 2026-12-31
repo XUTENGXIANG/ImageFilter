@@ -10,7 +10,7 @@ export const MENU_CONTENT =
   "min-w-[160px] bg-zinc-800 border border-hairline rounded-2xl p-1 shadow-2xl z-[100]";
 
 export const MENU_ITEM =
-  "group text-[11px] leading-none text-zinc-300 rounded-xl flex items-center h-7 px-2 relative select-none outline-none " +
+  "group text-xs leading-4 text-zinc-300 rounded-xl flex items-center h-7 px-2 relative select-none outline-none " +
   "data-[disabled]:text-zinc-600 data-[disabled]:pointer-events-none " +
   "data-[highlighted]:bg-zinc-700 data-[highlighted]:text-zinc-100 cursor-pointer";
 

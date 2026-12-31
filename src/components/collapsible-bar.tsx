@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { DownOne, UpOne } from "@icon-park/react";
+import { Down, Up } from "@icon-park/react";
 import { Tip } from "./tip";
 import { Collapse } from "./collapse";
 
@@ -17,8 +17,8 @@ interface Props {
 
 export function CollapsibleBar({ align, expanded, onToggle, collapseInside = false, children }: Props) {
   const { t } = useTranslation();
-  const collapseIcon = align === "top" ? <UpOne theme="filled" size="14" strokeWidth={3} /> : <DownOne theme="filled" size="14" strokeWidth={3} />;
-  const expandIcon = align === "top" ? <DownOne theme="filled" size="14" strokeWidth={3} /> : <UpOne theme="filled" size="14" strokeWidth={3} />;
+  const collapseIcon = align === "top" ? <Up theme="outline" size={14} strokeWidth={4} /> : <Down theme="outline" size={14} strokeWidth={4} />;
+  const expandIcon = align === "top" ? <Down theme="outline" size={14} strokeWidth={4} /> : <Up theme="outline" size={14} strokeWidth={4} />;
   const rootRef = useRef<HTMLDivElement>(null);
 
   // 把自身高度写成一个 CSS 变量, 供网格容器的内边距使用。

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FolderClose, Movie } from "@icon-park/react";
+import { FolderClose, Movie, Right } from "@icon-park/react";
 import type { FolderNode } from "../types";
 import {
   treePhase,
@@ -122,8 +122,10 @@ export function FolderTreeItem({
         {isActive && (
           <span className="absolute left-0 top-1/2 -translate-y-1/2 h-3.5 w-[2px] rounded-full bg-emerald-400" aria-hidden="true" />
         )}
-        <span className="tree-caret text-[9px] w-3 flex-shrink-0 flex items-center justify-center" aria-hidden="true">
-          {canExpand ? <i>▶</i> : <FolderClose theme="filled" size={12} />}
+        <span className="tree-caret w-4 flex-shrink-0 flex items-center justify-center text-zinc-500" aria-hidden="true">
+          {canExpand
+            ? <i className="flex"><Right theme="outline" size={12} strokeWidth={4} /></i>
+            : <FolderClose theme="outline" size={14} strokeWidth={4} />}
         </span>
         <span className="truncate min-w-0">{node.name}</span>
         {showCounts && <span className="ml-auto flex items-center gap-1.5 flex-shrink-0 whitespace-nowrap">
@@ -133,8 +135,9 @@ export function FolderTreeItem({
               title={t("devices.videos", { n: node.videoCount })}
             >
               <Movie
-                theme="filled"
-                size={10}
+                theme="outline"
+                size={12}
+                strokeWidth={4}
                 className={isActive ? "text-brand-hover/70" : "text-zinc-600"}
               />
               <span className={`text-[10px] tabular-nums ${isActive ? "text-brand-hover/70" : "text-zinc-600"}`}>

@@ -132,7 +132,7 @@ export function ImportBar({
             onClick={() => onOpenFolder(destDir)}
             className="inline-flex items-center justify-center min-w-6 min-h-6 px-1.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-500"
           >
-            <FolderOpen theme="filled" size="12" strokeWidth={3} />
+            <FolderOpen theme="outline" size={14} strokeWidth={4} />
           </button>
           </Tip>
         )}
@@ -261,10 +261,10 @@ export function ImportBar({
                 p.status === "verifying" ? "text-sky-400" :
                 p.status === "skipped" ? "text-zinc-600" : "text-zinc-500"
               }>
-                {p.status === "done" ? <Check theme="filled" size="10" strokeWidth={4} /> :
-                 p.status === "error" ? <Close theme="filled" size="10" strokeWidth={4} /> :
-                 p.status === "skipped" ? <Right theme="filled" size="10" strokeWidth={4} /> :
-                 <More theme="filled" size={10} strokeWidth={4} />}
+                {p.status === "done" ? <Check theme="outline" size={12} strokeWidth={4} /> :
+                 p.status === "error" ? <Close theme="outline" size={12} strokeWidth={4} /> :
+                 p.status === "skipped" ? <Right theme="outline" size={12} strokeWidth={4} /> :
+                 <More theme="outline" size={12} strokeWidth={4} />}
               </span>
               <span className="truncate flex-1">{p.fileName}</span>
               <span className="flex-shrink-0">{p.message}</span>

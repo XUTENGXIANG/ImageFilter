@@ -1,7 +1,7 @@
 // Copyright (c) 2026 XUTENGXIANG
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Select as SelectPrimitive } from "@base-ui/react/select";
-import { Check } from "@icon-park/react";
+import { Check, Down } from "@icon-park/react";
 import { MENU_CONTENT, MENU_ITEM, MENU_TRANSITION } from "../menu-styles";
 
 export interface SelectOption<T> {
@@ -54,7 +54,7 @@ export function Select<T extends string | number>({
         className={`shrink-0 inline-flex items-center gap-1 h-5 rounded-2xl border cursor-pointer transition-colors focus-ring ${className}`}
       >
         <SelectPrimitive.Value />
-        <SelectPrimitive.Icon className="text-zinc-500 text-[9px] leading-none">▾</SelectPrimitive.Icon>
+        <SelectPrimitive.Icon className="text-zinc-500 flex items-center"><Down theme="outline" size={12} strokeWidth={4} /></SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>
       <SelectPrimitive.Portal>
         <SelectPrimitive.Positioner
@@ -73,8 +73,8 @@ export function Select<T extends string | number>({
             <SelectPrimitive.List>
               {options.map((o) => (
                 <SelectPrimitive.Item key={String(o.value)} value={o.value} className={MENU_ITEM}>
-                  <SelectPrimitive.ItemIndicator className="w-3 shrink-0 flex items-center justify-center">
-                    <Check theme="filled" size="11" />
+                  <SelectPrimitive.ItemIndicator className="w-4 shrink-0 flex items-center justify-center">
+                    <Check theme="outline" size={12} strokeWidth={4} />
                   </SelectPrimitive.ItemIndicator>
                   <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
                 </SelectPrimitive.Item>

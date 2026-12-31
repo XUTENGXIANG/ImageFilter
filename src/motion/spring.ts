@@ -128,6 +128,21 @@ export const MOTION_TUNING = {
   dialogFromScale: 0.96,
   /** 弹窗入场上浮距离(px) */
   dialogRisePx: 8,
+  /** 查看器控制栏(上下胶囊+翻页按钮)显隐弹簧: gentle 同档,
+   *  收展可打断、速度连续; 单独命名方便实机后只调这一处 */
+  chromeSpring: SPRING_PRESETS.gentle,
+  /** 控制栏收起时向边缘收缩的位移(px): 顶栏上移/底栏下移同量 */
+  chromeHideOffsetPx: 18,
+  /** 控制栏收起时缩放下限: 从边缘"缩回去"而不是整块淡出 */
+  chromeFromScale: 0.96,
+  /** 控制栏内容交错浮现的位移(px): 胶囊先到, 内容随后落定 */
+  chromeContentRisePx: 6,
+  /** 翻页按钮收起时向左右边缘收缩的位移(px) */
+  chromeNavOffsetPx: 14,
+  /** 鼠标靠近上下边缘多少 px 算边缘唤醒 */
+  chromeEdgeWakePx: 56,
+  /** 控制栏静止多久自动收起(ms) */
+  chromeAutoHideMs: 2000,
 } as const;
 
 // ── 减少动效 / 低帧降级 ─────────────────────────────────────────────

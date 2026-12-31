@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Moon, ScanCode, Sun } from "@icon-park/react";
+import { Moon, Right, ScanCode, Sun } from "@icon-park/react";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -817,7 +817,7 @@ function ServerPanel({ open }: { open: boolean }) {
           onClick={() => setShowAdvanced((v) => !v)}
           className="-mx-1 flex w-full items-center gap-1 rounded-lg px-1 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-ring"
         >
-          <span aria-hidden="true">{showAdvanced ? "▾" : "▸"}</span>
+          <span aria-hidden="true" className="inline-flex transition-transform duration-150" style={{ transform: showAdvanced ? "rotate(90deg)" : "none" }}><Right theme="outline" size={12} strokeWidth={4} /></span>
           {t("pairing.advanced")}
         </button>
         <Collapse open={showAdvanced}>
@@ -905,7 +905,7 @@ function ServerPanel({ open }: { open: boolean }) {
         }}
         className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-brand-solid px-3 py-2 text-sm font-medium text-on-brand-solid transition-colors hover:bg-brand-solid-hover focus-ring"
       >
-        <ScanCode theme="filled" size={16} strokeWidth={3} />
+        <ScanCode theme="outline" size={16} strokeWidth={4} />
         {showQr ? t("server.qrHide") : t("server.qrShow")}
       </button>
       <Collapse open={showQr}>
@@ -1020,7 +1020,7 @@ function ServerPanel({ open }: { open: boolean }) {
           onClick={() => setShowTips((v) => !v)}
           className="-mx-1 flex w-full items-center gap-1 rounded-lg px-1 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-ring"
         >
-          <span aria-hidden="true">{showTips ? "▾" : "▸"}</span>
+          <span aria-hidden="true" className="inline-flex transition-transform duration-150" style={{ transform: showTips ? "rotate(90deg)" : "none" }}><Right theme="outline" size={12} strokeWidth={4} /></span>
           {t("server.tipsTitle")}
         </button>
         <Collapse open={showTips} className="pt-1">
@@ -1233,8 +1233,8 @@ export function SettingsDialog({
               className="px-3 py-1.5 rounded-2xl border border-border text-sm hover:bg-muted flex items-center gap-1.5 transition-colors focus-ring"
             >
               {theme === "dark"
-                ? <Moon theme="filled" size="15" strokeWidth={3} />
-                : <Sun theme="filled" size="15" strokeWidth={3} />}
+                ? <Moon theme="outline" size={16} strokeWidth={4} />
+                : <Sun theme="outline" size={16} strokeWidth={4} />}
               {theme === "dark" ? t("settings.dark") : t("settings.light")}
             </button>
           </SettingRow>

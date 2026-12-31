@@ -8,6 +8,8 @@ import {
   fitScale,
   pixelScale,
   reanchoredOffset,
+  rotatedFitScale,
+  rotationViewTarget,
   zoomPercent,
 } from "../viewer-zoom";
 
@@ -113,6 +115,66 @@ describe("zoomPercent 比例显示", () => {
 
   it("fit 未就绪返回 null(界面只显示'适应')", () => {
     expect(zoomPercent(1, 0)).toBeNull();
+  });
+});
+
+describe("rotatedFitScale / rotationViewTarget 旋转自适应", () => {
+  // 横图布局盒 1500×1000, 容器 1600×1100: 未旋转 scale=1 恰好适应
+  const layout = { w: 1500, h: 1000 };
+  const container = { w: 1600, h: 1100 };
+
+  it("横转竖: 按容器高/旋转后高再缩一档, 完整显示不溢出", () => {
+    const s = rotatedFitScale(layout, container, 90);
+    expect(s).toBeCloseTo(1100 / 1500);
+    // 旋转后显示尺寸 = 布局盒宽高互换 × s, 两轴都不超容器
+    expect(layout.h * s).toBeLessThanOrEqual(container.w);
+    expect(layout.w * s).toBeLessThanOrEqual(container.h);
+    expect(rotatedFitScale(layout, container, 270)).toBe(s);
+    expect(rotatedFitScale(layout, container, -90)).toBe(s);
+  });
+
+  it("转回横向/180 度恢复 1; 小图旋转装得下不放大", () => {
+    expect(rotatedFitScale(layout, container, 0)).toBe(1);
+    expect(rotatedFitScale(layout, container, 180)).toBe(1);
+    expect(rotatedFitScale(layout, container, 360)).toBe(1);
+    expect(rotatedFitScale({ w: 800, h: 600 }, container, 90)).toBe(1);
+    expect(rotatedFitScale({ w: 0, h: 0 }, container, 90)).toBe(1);
+  });
+
+  it("未手动操作: 旋转自动 fit 并居中, 转回来恢复适应", () => {
+    const toPortrait = rotationViewTarget({
+      manual: false, layout, container, rotation: 90, scale: 1, offset: { x: 0, y: 0 },
+    });
+    expect(toPortrait.scale).toBeCloseTo(1100 / 1500);
+    expect(toPortrait.offset).toEqual({ x: 0, y: 0 });
+    const back = rotationViewTarget({
+      manual: false, layout, container, rotation: 0,
+      scale: toPortrait.scale, offset: toPortrait.offset,
+    });
+    expect(back).toEqual({ scale: 1, offset: { x: 0, y: 0 } });
+  });
+
+  it("已手动缩放: 保留倍率, 只把 offset 夹回新朝向边界", () => {
+    // 手动放大到 2 倍并平移到右下极限, 旋转 90 后倍率不变;
+    // 新朝向显示 2000×3000, offset 边界 x=±200, y=±950
+    const view = rotationViewTarget({
+      manual: true, layout, container, rotation: 90, scale: 2, offset: { x: 9999, y: 9999 },
+    });
+    expect(view.scale).toBe(2);
+    expect(view.offset).toEqual({ x: 200, y: 950 });
+    // offset 本就在新边界内: 原样保留, 画面中心内容不动
+    const kept = rotationViewTarget({
+      manual: true, layout, container, rotation: 90, scale: 2, offset: { x: 100, y: -300 },
+    });
+    expect(kept).toEqual({ scale: 2, offset: { x: 100, y: -300 } });
+  });
+
+  it("尺寸量不到(图未就绪)原样返回, 不猜", () => {
+    const view = rotationViewTarget({
+      manual: false, layout: { w: 0, h: 0 }, container, rotation: 90,
+      scale: 1, offset: { x: 0, y: 0 },
+    });
+    expect(view).toEqual({ scale: 1, offset: { x: 0, y: 0 } });
   });
 });
 

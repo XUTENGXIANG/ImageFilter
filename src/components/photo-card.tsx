@@ -3,7 +3,7 @@
 import { memo, useEffect, useRef } from "react";
 import { materializeElement, popElement, useOnChange } from "../motion/dom";
 import { useTranslation } from "react-i18next";
-import { Movie, PictureOne } from "@icon-park/react";
+import { Check, Movie, PictureOne, Star } from "@icon-park/react";
 import { formatBytes } from "../lib/format";
 import type { ScannedPhoto } from "../types";
 
@@ -31,7 +31,7 @@ function Badge({ tone, label, pop = false }: { tone: BadgeTone; label: string; p
   return (
     <span
       ref={ref}
-      className="badge-glass inline-block text-[9px] px-1.5 py-0.5 rounded font-medium"
+      className="badge-glass inline-block text-[9px] leading-none tracking-[0.04em] px-1.5 py-1 rounded font-semibold"
       data-tone={tone}
     >
       {label}
@@ -152,8 +152,8 @@ export const PhotoCard = memo(function PhotoCard({
       ) : (
         <div className="w-full h-full bg-zinc-800/50 flex items-center justify-center">
           {photo.isVideo
-            ? <Movie theme="filled" size="20" className="opacity-40" />
-            : <PictureOne theme="filled" size="20" className="opacity-40" />}
+            ? <Movie theme="outline" size={20} strokeWidth={4} className="opacity-35" />
+            : <PictureOne theme="outline" size={20} strokeWidth={4} className="opacity-35" />}
         </div>
       )}
       {/* 勾选是卡片的鼠标快捷方式; 键盘用 Space。aria-hidden + 非按钮元素,
@@ -170,7 +170,7 @@ export const PhotoCard = memo(function PhotoCard({
             : "border-zinc-400 bg-black/40"
         } ${checkVisibility}`}
       >
-        <span ref={checkMarkRef} className="text-[10px] font-bold inline-block" style={{ opacity: isChecked ? 1 : 0 }}>✓</span>
+        <span ref={checkMarkRef} className="inline-flex" style={{ opacity: isChecked ? 1 : 0 }}><Check theme="outline" size={12} strokeWidth={5} /></span>
       </span>
       <div className="absolute top-1.5 left-1.5 flex gap-1">
         <TypeBadge photo={photo} />
@@ -181,15 +181,15 @@ export const PhotoCard = memo(function PhotoCard({
         {analysis?.isBestInGroup && <Badge pop tone="best" label={t("grid.best")} />}
       </div>
       {(rating ?? 0) > 0 && (
-        <div ref={starRowRef} className="absolute bottom-1.5 right-1.5 text-[10px] text-amber-400">
+        <div ref={starRowRef} className="absolute bottom-1.5 right-1.5 flex gap-px text-amber-400">
           {Array.from({ length: rating ?? 0 }, (_, i) => (
-            <span key={i} data-star className="inline-block">★</span>
+            <span key={i} data-star className="inline-flex"><Star theme="filled" size={12} strokeWidth={4} /></span>
           ))}
         </div>
       )}
       <div className="absolute bottom-0 inset-x-0 hover-overlay px-1.5 pb-1.5 pt-6 opacity-0 group-hover:opacity-100 transition-opacity">
-        <p className="text-[10px] text-zinc-200 truncate leading-tight">{photo.fileName}</p>
-        <p className="text-[9px] text-zinc-400">{formatBytes(photo.fileSize)}</p>
+        <p className="text-[11px] font-medium text-zinc-100 truncate leading-snug">{photo.fileName}</p>
+        <p className="text-[10px] text-zinc-400 tabular-nums">{formatBytes(photo.fileSize)}</p>
         {/* 星级是鼠标快捷方式; 键盘用 1-5(全局快捷键), 所以这排按钮不进 Tab 序,
             也不让它们抢走卡片焦点。h-7 把命中高度补到 28px, 宽度按卡片均分。 */}
         {onRate && (
@@ -201,8 +201,8 @@ export const PhotoCard = memo(function PhotoCard({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => { e.stopPropagation(); onRate(s); }}
                 onDoubleClick={(e) => e.stopPropagation()}
-                className={`h-7 flex-1 min-w-0 flex items-center justify-center text-[11px] ${(rating ?? 0) >= s ? "text-amber-400" : "text-zinc-600 hover:text-amber-500"}`}
-              >★</button>
+                className={`h-7 flex-1 min-w-0 flex items-center justify-center ${(rating ?? 0) >= s ? "text-amber-400" : "text-zinc-600 hover:text-amber-500"}`}
+              ><Star theme={(rating ?? 0) >= s ? "filled" : "outline"} size={14} strokeWidth={4} /></button>
             ))}
           </div>
         )}
