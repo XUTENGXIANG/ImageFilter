@@ -17,7 +17,6 @@ interface Props {
 
 export function CollapsibleBar({ align, expanded, onToggle, collapseInside = false, children }: Props) {
   const { t } = useTranslation();
-  const collapseIcon = align === "top" ? <Up theme="outline" size={14} strokeWidth={4} /> : <Down theme="outline" size={14} strokeWidth={4} />;
   const expandIcon = align === "top" ? <Down theme="outline" size={14} strokeWidth={4} /> : <Up theme="outline" size={14} strokeWidth={4} />;
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -56,9 +55,10 @@ export function CollapsibleBar({ align, expanded, onToggle, collapseInside = fal
         <Collapse
           open={expanded}
           durationMs={300}
+          origin={align}
           className="p-3"
         >
-          <div className="rounded-2xl border border-hairline overflow-hidden transition-colors duration-200 bg-zinc-900">
+          <div className="rounded-2xl border border-hairline overflow-hidden transition-colors duration-200 bg-zinc-900 shadow-lg shadow-black/40">
             {children}
           </div>
         </Collapse>
@@ -69,9 +69,15 @@ export function CollapsibleBar({ align, expanded, onToggle, collapseInside = fal
           <button
             onClick={onToggle}
             aria-expanded={expanded}
-            className="w-7 h-7 flex items-center justify-center rounded-full border border-hairline bg-zinc-900/80 text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 shadow-lg shadow-black/30 transition-colors"
+            className="w-7 h-7 flex items-center justify-center rounded-full border border-hairline bg-zinc-900/80 text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 shadow-lg shadow-black/30 transition-all duration-300 active:scale-90"
           >
-            {expanded ? collapseIcon : expandIcon}
+            {/* 同一箭头旋转 180° 形变, 不换图标硬切 */}
+            <span
+              className="flex items-center justify-center transition-transform duration-300"
+              style={{ transform: expanded ? "rotate(180deg)" : "rotate(0deg)", transitionTimingFunction: "cubic-bezier(0.34, 1.4, 0.64, 1)" }}
+            >
+              {expandIcon}
+            </span>
           </button>
         </Tip>
       )}

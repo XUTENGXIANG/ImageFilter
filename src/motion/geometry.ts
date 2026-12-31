@@ -105,6 +105,13 @@ export function shouldSnapMorph(from: Rect, to: Rect, viewportH: number): boolea
   return Math.hypot(dx, dy) > viewportH * MOTION_TUNING.morphSnapRatio;
 }
 
+/** 矩形是否变了(>0.5px): 选中框在列数/面板/窗口变化后据此决定重贴 */
+export function rectChanged(a: Rect | null, b: Rect): boolean {
+  if (!a) return true;
+  return Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5
+    || Math.abs(a.w - b.w) > 0.5 || Math.abs(a.h - b.h) > 0.5;
+}
+
 /** FLIP invert 位移: 元素已在新布局, 先用 transform 把它推回旧位置 */
 export function flipDelta(prev: Rect, next: Rect): { x: number; y: number } {
   return { x: prev.x - next.x, y: prev.y - next.y };

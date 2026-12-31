@@ -130,6 +130,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
   const stageRef = useRef<HTMLDivElement | null>(null);     // 内层: 缩放/平移/旋转(缩略图+高清图一起动)
   const cloneRef = useRef<HTMLDivElement | null>(null);     // 共享元素克隆图
   const hoverRef = useRef({ x: 0, y: 0 });                 // 鼠标相对容器中心; 没进过图区就是 {0,0}
+  const areaCenterRef = useRef<{ x: number; y: number } | null>(null); // 图区中心缓存, mousemove 不读布局
   const anchorRef = useRef({ x: 0, y: 0 });                // 上次 1:1 计算用的锚点(src 换图后重锚用)
   const natRef = useRef({ w: 0, h: 0 });                   // 上次 1:1 计算时的自然尺寸(同上)
   const lastResetPathRef = useRef<string | null>(null);    // 只有真换图才重置缩放/旋转/偏移
@@ -245,9 +246,11 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
   // 普通函数声明(每渲染重建): 只碰 ref/setState/稳定回调, 定时器
   // 捕获的旧实例同样安全; 自引用靠函数声明提升。
   function dispatchChrome(event: ChromeHideEvent) {
+    const prevVisible = chromeHideRef.current.visible;
     const { state, armTimer, disarmTimer } = chromeHideTransition(chromeHideRef.current, event);
     chromeHideRef.current = state;
-    setShowChrome(state.visible);
+    // 只在翻转时 setState: mousemove 高频事件不许每帧触发 React 渲染
+    if (state.visible !== prevVisible) setShowChrome(state.visible);
     // 每次事件都对账呈现值, 不只看 visible 翻转: 呈现值一旦与逻辑
     // 脱节(落定写旧值/句柄被停), 下一次 mousemove/key 就能自愈
     const syncTo = chromePresentationSync(
@@ -270,7 +273,9 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     // 唤醒瞬间指针可能已经停在胶囊/翻页按钮上(隐藏态 pointer-events
     // 关闭, mouseenter 不会补发): 用几何命中补钉住, 免得停在栏上
     // 不动又被计时收走。移出几何范围则补 leave 清除钉住。
-    if (!leavingRef.current) {
+    // 几何命中只在需要时读: 已显示且未钉住时 mouseenter 自会补钉,
+    // 每帧读 4 个 getBoundingClientRect 是 layout thrash(掉帧元凶)
+    if (!leavingRef.current && (!chromeHideRef.current.visible || chromeHideRef.current.hovering)) {
       const overChrome = [toolbarRef.current, footerRef.current, prevBtnRef.current, nextBtnRef.current]
         .some((el) => {
           if (!el) return false;
@@ -1465,7 +1470,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
         data-viewer-chrome
         data-tauri-drag-region
         {...chromePinProps}
-        className={`absolute top-3 left-3 right-3 z-30 rounded-2xl border border-white/10 bg-zinc-900/75 backdrop-blur-md shadow-lg shadow-black/40 px-3 py-1.5 select-none ${showChrome && !leaving ? "pointer-events-auto" : "pointer-events-none"}`}
+        className={`absolute top-3 left-3 right-3 z-30 rounded-2xl border border-white/10 bg-zinc-900/80 backdrop-blur-sm shadow-lg shadow-black/40 px-3 py-1.5 will-change-transform select-none ${showChrome && !leaving ? "pointer-events-auto" : "pointer-events-none"}`}
         style={{ opacity: 0, transformOrigin: "50% 0" }}
       >
        <div ref={toolbarContentRef} className="flex items-center justify-between">
@@ -1557,17 +1562,25 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
       <div
         ref={areaRef}
         className="relative z-10 flex-1 overflow-hidden select-none"
+        onMouseEnter={() => {
+          const r = areaRef.current?.getBoundingClientRect();
+          if (r) areaCenterRef.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        }}
         onMouseMove={(e) => {
           // 鼠标相对"图片区中心"的坐标: 容器中心 = 图片布局盒中心(img 被 justify/items-center 居中),
-          // 与锚点公式用的布局坐标同一个系
-          const r = areaRef.current?.getBoundingClientRect();
-          if (!r) return;
-          hoverRef.current = { x: e.clientX - (r.left + r.width / 2), y: e.clientY - (r.top + r.height / 2) };
+          // 与锚点公式用的布局坐标同一个系。中心缓存于 mouseenter,
+          // mousemove 每帧 getBoundingClientRect 是 layout thrash。
+          if (!areaCenterRef.current) {
+            const r = areaRef.current?.getBoundingClientRect();
+            if (!r) return;
+            areaCenterRef.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+          }
+          hoverRef.current = { x: e.clientX - areaCenterRef.current.x, y: e.clientY - areaCenterRef.current.y };
         }}
-        onMouseLeave={() => { hoverRef.current = { x: 0, y: 0 }; }}   // 鼠标移出图区后按 Z → 以视图中心为锚
+        onMouseLeave={() => { hoverRef.current = { x: 0, y: 0 }; areaCenterRef.current = null; }}   // 鼠标移出图区后按 Z → 以视图中心为锚
       >
-        <div ref={slideWrapRef} className="absolute inset-0" style={{ opacity: 0 }}>
-          <div ref={stageRef} className="absolute inset-0 flex items-center justify-center">
+        <div ref={slideWrapRef} className="absolute inset-0 will-change-transform" style={{ opacity: 0 }}>
+          <div ref={stageRef} className="absolute inset-0 flex items-center justify-center will-change-transform">
             {/* 缩略图 (秒显) */}
             {(() => {
               const thumb = thumbnails[photo.path] && thumbnails[photo.path] !== "__err__"
@@ -1632,7 +1645,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
           ref={prevBtnRef}
           {...chromePinProps}
           onClick={(e) => { e.stopPropagation(); navigateTo((cur - 1 + photos.length) % photos.length, -1); }}
-          className="w-10 h-10 rounded-full border border-white/10 bg-zinc-900/55 backdrop-blur-md hover:bg-zinc-900/80 text-white/80 hover:text-white flex items-center justify-center"
+          className="w-10 h-10 rounded-full border border-white/10 bg-zinc-900/65 backdrop-blur-sm will-change-transform hover:bg-zinc-900/80 text-white/80 hover:text-white flex items-center justify-center"
           style={{ opacity: 0 }}
         ><Left theme="outline" size="18" strokeWidth={4} /></button>
         </Tip>
@@ -1641,7 +1654,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
           ref={nextBtnRef}
           {...chromePinProps}
           onClick={(e) => { e.stopPropagation(); navigateTo((cur + 1) % photos.length, 1); }}
-          className="w-10 h-10 rounded-full border border-white/10 bg-zinc-900/55 backdrop-blur-md hover:bg-zinc-900/80 text-white/80 hover:text-white flex items-center justify-center"
+          className="w-10 h-10 rounded-full border border-white/10 bg-zinc-900/65 backdrop-blur-sm will-change-transform hover:bg-zinc-900/80 text-white/80 hover:text-white flex items-center justify-center"
           style={{ opacity: 0 }}
         ><Right theme="outline" size="18" strokeWidth={4} /></button>
         </Tip>
@@ -1653,7 +1666,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
           ref={footerRef}
           data-viewer-chrome
           {...chromePinProps}
-          className={`rounded-full border border-white/10 bg-zinc-900/75 backdrop-blur-md shadow-lg shadow-black/40 px-4 py-1.5 text-[10px] text-zinc-400 select-none ${showChrome && !leaving ? "pointer-events-auto" : "pointer-events-none"}`}
+          className={`rounded-full border border-white/10 bg-zinc-900/80 backdrop-blur-sm shadow-lg shadow-black/40 px-4 py-1.5 will-change-transform text-[10px] text-zinc-400 select-none ${showChrome && !leaving ? "pointer-events-auto" : "pointer-events-none"}`}
           style={{ opacity: 0, transformOrigin: "50% 100%" }}
         >
           <div ref={footerContentRef} className="flex items-center justify-center gap-3">

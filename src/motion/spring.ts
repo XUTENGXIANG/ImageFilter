@@ -143,6 +143,21 @@ export const MOTION_TUNING = {
   chromeEdgeWakePx: 56,
   /** 控制栏静止多久自动收起(ms) */
   chromeAutoHideMs: 2000,
+  // ── 主界面四悬浮面板(上工具栏/下导入栏/左设备/右信息)收展 ──
+  // 与查看器控制栏同一语言: 从边缘/锚点弹簧生长, 内容交错浮现,
+  // 收起向边缘收缩消散。尺寸本身仍走布局弹簧(高度/宽度), 网格
+  // 内边距随 ResizeObserver 同步, 不跳变。
+  /** 面板收展弹簧: gentle 同档, 可打断速度连续 */
+  panelSpring: SPRING_PRESETS.gentle,
+  /** 面板收起时向边缘收缩的位移(px) */
+  panelHideOffsetPx: 14,
+  /** 面板收起时缩放下限(锚点在边缘侧) */
+  panelFromScale: 0.97,
+  /** 面板内容交错浮现位移(px): 壳先长, 内容随后落定 */
+  panelContentRisePx: 8,
+  /** 面板圆角形变: 收起态更圆(胶囊感) → 展开态 rounded-2xl */
+  panelRadiusFromPx: 24,
+  panelRadiusToPx: 16,
 } as const;
 
 // ── 减少动效 / 低帧降级 ─────────────────────────────────────────────

@@ -9,6 +9,7 @@ import {
   interpRect,
   morphChrome,
   navigationDirection,
+  rectChanged,
   shouldSnapMorph,
   smoothstep,
   sourceRect,
@@ -82,6 +83,16 @@ describe("shouldSnapMorph / flipDelta / navigationDirection", () => {
   it("flipDelta 是旧减新", () => {
     expect(flipDelta({ x: 10, y: 90, w: 5, h: 5 }, { x: 30, y: 40, w: 5, h: 5 }))
       .toEqual({ x: -20, y: 50 });
+  });
+  it("rectChanged: 列数变化后选中卡新旧矩形必判变(选中框重贴)", () => {
+    // 4 列时选中第 3 张的框, 切 5 列后卡变小且位置左移
+    const before = { x: 620, y: 0, w: 300, h: 300 };
+    const after = { x: 480, y: 0, w: 232, h: 232 };
+    expect(rectChanged(before, after)).toBe(true);
+    expect(rectChanged(after, { ...after })).toBe(false);
+    expect(rectChanged(null, after)).toBe(true);
+    // 亚像素抖动不触发重贴
+    expect(rectChanged(after, { ...after, x: after.x + 0.3 })).toBe(false);
   });
   it("回卷切图方向听显式值, 不听索引差", () => {
     expect(navigationDirection(9, 0, 1)).toBe(1);

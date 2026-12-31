@@ -128,9 +128,9 @@ export const PhotoCard = memo(function PhotoCard({
       onDoubleClick={handleDoubleClick}
       onContextMenu={onContextMenu}
       onFocus={onFocusCard}
-      className={`group focus-ring relative aspect-square rounded-lg overflow-hidden cursor-pointer bg-zinc-900 transition-shadow ${
+      className={`group focus-ring relative aspect-square rounded-lg overflow-hidden cursor-pointer bg-zinc-900 ${
         isSelected
-          ? "ring-1 ring-black/10 dark:ring-white/10 shadow-lg shadow-brand/20"
+          ? "ring-1 ring-black/10 dark:ring-white/10"
           : "ring-1 ring-black/10 dark:ring-white/10"
       }`}
     >

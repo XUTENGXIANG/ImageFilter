@@ -50,7 +50,7 @@ import type { Patch } from "./undo";
 import { xmpErrKey, type XmpNotice } from "./xmp";
 import { lrcErrKey, type LrcNotice } from "./lightroom";
 import { animateSpring, prefersReducedMotion, MOTION_TUNING, type SpringHandle } from "./motion/spring";
-import { edgeSpringConfigs, flipDelta, shouldSnapMorph, toastTransform, type Rect } from "./motion/geometry";
+import { edgeSpringConfigs, flipDelta, rectChanged, shouldSnapMorph, toastTransform, type Rect } from "./motion/geometry";
 
 /**
  * 撤销/重做的 toast 文案。
@@ -1008,15 +1008,20 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
     overlayPathRef.current = selectedPath;
     overlay.style.opacity = "1";
     const present = overlayPresentRef.current;
-    const rectChanged = !prevTarget
-      || Math.abs(prevTarget.x - rect.x) > 0.5 || Math.abs(prevTarget.y - rect.y) > 0.5
-      || Math.abs(prevTarget.w - rect.w) > 0.5 || Math.abs(prevTarget.h - rect.h) > 0.5;
+    const moved = rectChanged(prevTarget, rect);
     if (!present || (pathChanged && shouldSnapMorph(present, rect, window.innerHeight))) {
       overlayHandleRef.current?.stop();
       writeOverlay(rect);
       return;
     }
-    if (!pathChanged && !rectChanged) return;
+    if (!pathChanged && !moved) return;
+    // 同一张卡但几何变了(列数/面板/窗口): 瞬时贴合, 不弹簧追赶 ——
+    // 追赶期间框会横跨邻卡(实机截图), 布局变化不是选图 morph
+    if (!pathChanged && moved) {
+      overlayHandleRef.current?.stop();
+      writeOverlay(rect);
+      return;
+    }
     const prev = overlayHandleRef.current;
     const velocity = prev && !prev.done ? prev.velocity : [0, 0, 0, 0];
     prev?.stop();
@@ -1037,20 +1042,17 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
   // 网格宽度/卡片尺寸变化(面板展开、列数滑杆、窗口缩放): 选中框瞬时
   // 贴合不滞后, FLIP 取消(布局基准已变), rect 重新捕获。
   // 只看宽度: 筛选时网格高度变化不该误杀刚启动的 FLIP。
+  // ⚠️ 网格是条件挂载(空状态/加载中不渲染): 本 effect 必须随
+  // gridMounted 重跑, 否则首屏空状态时 gridRef 为 null 直接 return,
+  // 之后网格挂上也永远没注册 ResizeObserver —— 列数缩放时选中框
+  // 停在旧几何横跨邻卡(实机截图根因)。
+  const gridMounted = photos.length > 0 && !browsing && !loadingFolder;
   useEffect(() => {
     const grid = gridRef.current;
     if (!grid) return;
     let lastW = grid.clientWidth;
     let lastCardW = 0;
-    const ro = new ResizeObserver(() => {
-      const w = grid.clientWidth;
-      const card = grid.querySelector<HTMLElement>("[data-photo-path]");
-      const cardW = card?.offsetWidth ?? 0;
-      const widthChanged = Math.abs(w - lastW) > 1;
-      const cardChanged = lastCardW > 0 && Math.abs(cardW - lastCardW) > 1;
-      lastW = w;
-      if (cardW) lastCardW = cardW;
-      if (!widthChanged && !cardChanged) return;
+    const snapToSelected = () => {
       clearCardAnimations();
       const overlay = selectionOverlayRef.current;
       const path = overlayPathRef.current;
@@ -1073,10 +1075,34 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
           });
         }
       });
+    };
+    const ro = new ResizeObserver(() => {
+      const w = grid.clientWidth;
+      const card = grid.querySelector<HTMLElement>("[data-photo-path]");
+      const cardW = card?.offsetWidth ?? 0;
+      const widthChanged = Math.abs(w - lastW) > 1;
+      const cardChanged = lastCardW > 0 && Math.abs(cardW - lastCardW) > 1;
+      lastW = w;
+      if (cardW) lastCardW = cardW;
+      if (!widthChanged && !cardChanged) return;
+      snapToSelected();
     });
     ro.observe(grid);
-    return () => ro.disconnect();
-  }, [clearCardAnimations, writeOverlay]);
+    // 兜底两路: 列数滑杆改的是注入样式表(网格宽不变、卡宽变),
+    // 窗口 resize 同理 —— 任一路漏报, 另一路补上, 框不许停旧几何
+    const onWindowResize = () => requestAnimationFrame(snapToSelected);
+    window.addEventListener("resize", onWindowResize);
+    const colsStyle = document.getElementById("imagefilter-grid-cols");
+    const mo = colsStyle
+      ? new MutationObserver(() => requestAnimationFrame(snapToSelected))
+      : null;
+    if (colsStyle && mo) mo.observe(colsStyle, { childList: true, characterData: true, subtree: true });
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", onWindowResize);
+      mo?.disconnect();
+    };
+  }, [clearCardAnimations, writeOverlay, gridMounted]);
 
   const previewSrc = selectedPhoto
     ? (thumbnails[selectedPhoto.path] && thumbnails[selectedPhoto.path] !== "__err__"
@@ -1398,7 +1424,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
                 ref={selectionOverlayRef}
                 data-selection-overlay
                 aria-hidden="true"
-                className="pointer-events-none absolute left-0 top-0 z-10 rounded-lg border-2 border-brand shadow-lg shadow-brand/20 transition-opacity duration-200"
+                className="pointer-events-none absolute left-0 top-0 z-10 rounded-lg border-2 border-brand will-change-transform"
                 style={{ opacity: 0, width: 0, height: 0 }}
               />
             </div>
