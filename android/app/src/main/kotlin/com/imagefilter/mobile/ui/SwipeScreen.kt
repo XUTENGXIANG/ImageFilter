@@ -210,12 +210,19 @@ fun SwipeScreen(
     val zoomXAnim = remember { Animatable(0f) }
     val zoomYAnim = remember { Animatable(0f) }
     val zoomJob = remember { mutableStateOf<Job?>(null) }
+    // 捏合直写显示层的待写队列(只留最新一帧): awaitEachGesture 是受限挂起
+    // 作用域, 不能在里面直接调 suspend 的 Animatable.snapTo, 所以手势里只
+    // 把目标塞进这里, 由一个协程顺序消费 —— 顺序不乱、旧帧自动被新帧覆盖。
+    val snapPending = remember { mutableStateOf<ViewerMode?>(null) }
+    val snapJob = remember { mutableStateOf<Job?>(null) }
     /** 手势区尺寸(px): 缩放锚点/钳边数学的参照系。 */
     val cardBoxSize = remember { mutableStateOf(IntSize.Zero) }
     /** 上一次轻点(双击判定): 时间 + 位置, 跨手势保留。 */
     val lastTap = remember { mutableStateOf<Triple<Long, Float, Float>?>(null) }
     // 换一张: 显示层对齐 mode(go() 已把 mode 归位 1x), 不把上一张的放大带过来。
     LaunchedEffect(currentPath) {
+        snapPending.value = null
+        snapJob.value?.cancel()
         zoomJob.value?.cancel()
         val m = vm.state.value.mode
         zoomScaleAnim.snapTo(m.scale)
@@ -302,14 +309,26 @@ fun SwipeScreen(
                             fun writeMode(m: ViewerMode) {
                                 vm.setViewMode(m)
                             }
-                            // 捏合逐事件直写显示层: 在手势协程里顺序 snapTo,
-                            // 不另开协程(并发 snap 会乱序, 画面抖)。
-                            suspend fun snapDisplay(m: ViewerMode) {
-                                zoomScaleAnim.snapTo(m.scale)
-                                zoomXAnim.snapTo(m.offsetX)
-                                zoomYAnim.snapTo(m.offsetY)
+                            // 捏合逐事件直写显示层: awaitEachGesture 是受限挂起
+                            // 作用域, 不能在里面调 suspend 的 snapTo, 所以只把
+                            // 最新目标塞进 snapPending, 单协程顺序消费(旧帧被
+                            // 新帧覆盖, 不乱序、不堆积)。
+                            fun snapDisplay(m: ViewerMode) {
+                                snapPending.value = m
+                                if (snapJob.value?.isActive == true) return
+                                snapJob.value = scope.launch {
+                                    while (true) {
+                                        val target = snapPending.value ?: break
+                                        snapPending.value = null
+                                        zoomScaleAnim.snapTo(target.scale)
+                                        zoomXAnim.snapTo(target.offsetX)
+                                        zoomYAnim.snapTo(target.offsetY)
+                                    }
+                                }
                             }
                             fun springDisplayTo(m: ViewerMode) {
+                                snapPending.value = null
+                                snapJob.value?.cancel()
                                 zoomJob.value?.cancel()
                                 zoomJob.value = scope.launch {
                                     launch {
