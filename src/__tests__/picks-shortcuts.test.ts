@@ -7,29 +7,21 @@ import { formatDuration } from "../lib/format";
 
 describe("精选导出筛选", () => {
   it("星级下限", () => {
-    expect(matchesPicks(3, undefined, { minStars: 3, labels: [] })).toBe(true);
-    expect(matchesPicks(2, undefined, { minStars: 3, labels: [] })).toBe(false);
+    expect(matchesPicks(3, { minStars: 3 })).toBe(true);
+    expect(matchesPicks(5, { minStars: 3 })).toBe(true);
+    expect(matchesPicks(2, { minStars: 3 })).toBe(false);
+    expect(matchesPicks(0, { minStars: 1 })).toBe(false);
   });
 
-  it("色标命中任一", () => {
-    expect(matchesPicks(0, "red", { minStars: 0, labels: ["red", "blue"] })).toBe(true);
-    expect(matchesPicks(5, "green", { minStars: 0, labels: ["red"] })).toBe(false);
-    expect(matchesPicks(5, undefined, { minStars: 0, labels: ["red"] })).toBe(false);
-  });
-
-  it("星级与色标都设时取交集", () => {
-    expect(matchesPicks(4, "red", { minStars: 3, labels: ["red"] })).toBe(true);
-    expect(matchesPicks(4, "blue", { minStars: 3, labels: ["red"] })).toBe(false);
-    expect(matchesPicks(2, "red", { minStars: 3, labels: ["red"] })).toBe(false);
-  });
-
-  it("两个条件都没设时不匹配任何照片(不能把全部导出去)", () => {
-    expect(matchesPicks(5, "red", { minStars: 0, labels: [] })).toBe(false);
+  it("minStars=0(没设条件)时不匹配任何照片(不能把全部导出去)", () => {
+    expect(matchesPicks(5, { minStars: 0 })).toBe(false);
+    expect(matchesPicks(0, { minStars: 0 })).toBe(false);
   });
 
   it("pickPaths 保持顺序、未评分按 0 星", () => {
     const photos = [{ path: "a" }, { path: "b" }, { path: "c" }];
-    expect(pickPaths(photos, { a: 5, c: 3 }, {}, { minStars: 3, labels: [] })).toEqual(["a", "c"]);
+    expect(pickPaths(photos, { a: 5, c: 3 }, { minStars: 3 })).toEqual(["a", "c"]);
+    expect(pickPaths(photos, { a: 5, c: 3 }, { minStars: 0 })).toEqual([]);
   });
 });
 

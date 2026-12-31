@@ -147,10 +147,10 @@ class DecisionMergeTest {
 
     @Test
     fun a_local_unsynced_label_is_not_overwritten_by_the_servers_older_label() = runTest {
-        // 手机上刚点成红标(未同步), 电脑上还是绿标 —— 红标必须留着。
+        // 兼容: 旧待同步项里有一枚红标(未同步), 电脑上还是绿标 —— 红标必须留着等 flush。
         enqueueRead(readJson(path, rating = 2, label = "green"))
         val s = store()
-        s.applyLocal(Decision(path).withRating(4).withLabel("red"))
+        s.applyLocal(Decision(path, rating = 4, label = "red"))
 
         s.pullRemote(listOf(path))
 
@@ -571,14 +571,14 @@ class DecisionMergeTest {
 
     @Test
     fun a_write_that_touched_only_the_label_teaches_nothing_about_the_rating() = runTest {
-        // 一次只改色标的写入关于**星级**什么都没说 —— 拿它去更新星级知识就是无中生有。
+        // 兼容: 一次旧纯色标项的写入关于**星级**什么都没说 —— 拿它去更新星级知识就是无中生有。
         // (这一档很容易写错成"写入成功 ⇒ desktopRating = 发出去的那一份": 发出去的
         //  `rating` 是 null("不动这个属性"), 于是那一行会变成"电脑上：没有星级"。)
         enqueueRead(readJson(path, rating = 4))
         enqueueSummaryOk(written = 1)
         val s = store()
         s.pullRemote(listOf(path))
-        s.applyLocal(Decision(path).withLabel("red"))
+        s.applyLocal(Decision(path, label = "red"))
 
         s.push(listOf(path))
 

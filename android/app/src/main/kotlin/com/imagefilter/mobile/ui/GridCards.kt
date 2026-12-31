@@ -61,8 +61,7 @@ import com.imagefilter.mobile.ui.theme.LocalPhotoPalette
 /**
  * 网格里的一格, 以及它上面的**角标**(计划 Task 3 Step 2)。
  *
- * 角标的三条信息各有各的位置(与桌面端一致):
- *   · **色标**(左上圆点)—— 颜色本身就是信息, 但色弱下不可靠, 所以读屏描述里也带上它;
+ * 角标的信息各有各的位置(与桌面端一致):
  *   · **星级**(右下 `★4`)—— 数字比星星形状更省地方, 而且"0 星 = 废弃"能一眼读出来;
  *   · **未同步**(一圈细边框 + 描述里的"未同步")—— 规格 §11 纪律③要求它**看得见**;
  *   · **未知**([RATING_UNKNOWN_MARK], 右下 `★?`)—— 这一次**没读到**电脑上这一张是几星。
@@ -133,7 +132,7 @@ internal fun GridCell(
         AsyncImage(
             model = item.thumbnailUrl,
             imageLoader = imageLoader,
-            // 读屏要能听懂"这是哪一张 + 几星 + 什么色标 + 有没有没写成"(纯函数, 有单测);
+            // 读屏要能听懂"这是哪一张 + 几星 + 有没有没写成"(纯函数, 有单测);
             // 多选模式下再补一句"选中了没有" —— 那个粗边框色弱/读屏用户看不见。
             contentDescription = cellDescription(item, decision, ratingKnown) +
                 if (selecting) (if (selected) "，已选中" else "，未选中") else "",
@@ -153,15 +152,7 @@ internal fun GridCell(
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
         }
 
-        val label = decision?.label
-        if (label != null) {
-            LabelDotBadge(
-                label = label,
-                modifier = Modifier.align(Alignment.TopStart).padding(5.dp),
-            )
-        }
-
-        // 选中勾: 画在**右上角**(色标在左上、星级在右下, 三个角各司其职)
+        // 选中勾: 画在**右上角**(星级在右下, 两个角各司其职)
         if (selecting) {
             SelectionBadge(
                 selected = selected,
@@ -214,19 +205,6 @@ private fun StarBadge(text: String, modifier: Modifier = Modifier, warning: Bool
     }
 }
 
-/** 左上角的色标圆点。颜色只在 [LABEL_COLORS] 一处定义(与 [RatingBar] 的色标条共用)。 */
-@Composable
-private fun LabelDotBadge(label: String, modifier: Modifier = Modifier) {
-    val p = LocalPhotoPalette.current
-    Box(
-        modifier = modifier
-            .size(12.dp)
-            .clip(CircleShape)
-            .background(LABEL_COLORS[label] ?: p.textMuted)
-            .border(1.dp, p.labelRing, CircleShape),
-    )
-}
-
 /** 选中章: 实心圆 + 勾; 未选中是半透明黑底的空心圆。 */
 @Composable
 private fun SelectionBadge(selected: Boolean, modifier: Modifier = Modifier) {
@@ -251,7 +229,7 @@ private fun SelectionBadge(selected: Boolean, modifier: Modifier = Modifier) {
 }
 
 /**
- * **决策读取失败**卡(一片文件的星级/色标没读到)。
+ * **决策读取失败**卡(一片文件的星级没读到)。
  *
  * 三件事必须同时成立, 缺一件这张卡就是坏的:
  *   · 标题与正文都来自 [com.imagefilter.mobile.data.ReadMessages](界面里一个字都不拼);

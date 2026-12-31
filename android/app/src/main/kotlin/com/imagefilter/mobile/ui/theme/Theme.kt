@@ -26,25 +26,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
 /**
- * ImageFilter 的**静态数据色**。
- *
- * 这里只剩五色标签: 它们与桌面 `labels.ts` 的 Tailwind 500 档一一对应, 是协议里的
- * "红/黄/绿/蓝/紫"这五个字符串的视觉身份。**数据色不随主题变** —— 浅色主题下也还是
- * 同一个红, 否则手机与电脑上"同一个标签"就不是同一个颜色了。
- *
- * 其余所有颜色(表面/文字/强调/星级/未同步/错误)都在 [PhotoPalette] 里按深浅两套取。
- * 这里的静态字段被刻意删掉, 编译器会逼着每个调用点变成主题感知的。
- */
-object PhotoColors {
-    /** 角色标签: 与桌面 `labels.ts` 的 Tailwind 500 档对齐。 */
-    val LabelRed = Color(0xFFFB2C36)
-    val LabelYellow = Color(0xFFF0B100)
-    val LabelGreen = Color(0xFF00C950)
-    val LabelBlue = Color(0xFF2B7FFF)
-    val LabelPurple = Color(0xFFAD46FF)
-}
-
-/**
  * 深色 scheme。
  *
  * `surfaceTint` 刻意设成 S2: M3 的 `Surface(tonalElevation = …)` 默认会往 primary

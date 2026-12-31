@@ -220,7 +220,7 @@ data class ViewerState(
     val highResLoading: Boolean = false,
     val error: ViewerError? = null,
     val highResError: ViewerError? = null,
-    // ── 决策(星级/色标)与它们的**同步状态** ────────────────────────────────
+    // ── 决策(星级)与它的**同步状态** ────────────────────────────────────
     //
     // 这一组字段全部来自 [DecisionStore](**唯一**的真相来源), 而不是界面各自缓存一份:
     // 一旦这页自己存一份"我以为的星级", 乐观更新、失败保留、未同步标记就会各自漂移。
@@ -257,8 +257,6 @@ data class ViewerState(
      * 一次误触不许造成数据损失)。换个星级会重新武装, 换张照片会清掉它。
      */
     val blindRatingArmed: Int? = null,
-    /** 当前这张的色标(五色闭集, 见 [LABELS])。 */
-    val label: String? = null,
     /** 当前这张的意图有没有被电脑确认过([SyncState])。 */
     val sync: SyncState = SyncState.UNTOUCHED,
     /**
@@ -293,7 +291,7 @@ data class ViewerState(
      * "不降级"那一支时**不写**但**仍要前进并给出明确反馈**, 这句话就是那个反馈。
      *
      * 它**不随换张清空**: 说完这句话正好滑到下一张, 那句话必须还在屏幕上, 否则用户看到的
-     * 只是一张卡片无声地换了。下一次滑卡会覆盖它, 用手点星级/色标([ViewerViewModel.setRating])
+     * 只是一张卡片无声地换了。下一次滑卡会覆盖它, 用手点星级([ViewerViewModel.setRating])
      * 或撤销([ViewerViewModel.undo])会清掉它(那句话不再适用)。没有话说时为 null。
      */
     val swipeNote: String? = null,
@@ -370,12 +368,12 @@ data class ViewerState(
  *      (实测样本里有一个 50.6MB 的线性 DNG, 秒级到十几秒级), 预取它就等于每滑一张都卡一次;
  *   4. **高清失败退回默认档 + 一句可执行的话**, 绝不留白屏;
  *   5. **切图一定回到默认档** —— 把高清态带到下一张, 每张都要等一次全解码;
- *   6. **打完分/标完色: 乐观更新 + 失败可见 + 可重试**([setRating] / [setLabel]) ——
- *      星级色标**只由服务端确认**(客户端不许自己判成功), 失败**不回滚**本地值,
+ *   6. **打完分: 乐观更新 + 失败可见 + 可重试**([setRating]) ——
+ *      星级**只由服务端确认**(客户端不许自己判成功), 失败**不回滚**本地值,
  *      并把失败与"未同步 N 张"摆到界面上(规格 §11 纪律③)。
  *
  * M3′ 在同一个状态机上加了**滑卡**([swipe]): 手势 → 纯函数 [decideSwipe] → 写入。语义
- * (保留不降级 / 只写星级不碰色标)全在那个纯函数里, 这里只做三件事: 不写就不发请求、
+ * (保留不降级)全在那个纯函数里, 这里只做三件事: 不写就不发请求、
  * 写成功才前进([advanceOnWriteSuccess])、失败把结论与失败卡都留在屏幕上。
  */
 class ViewerViewModel(
@@ -393,7 +391,7 @@ class ViewerViewModel(
      */
     private val prefetch: (List<String>) -> Unit,
     /**
-     * 决策(星级/色标)的本地镜像与推送。**刻意没有默认值, 也刻意不从 [api] 现造一个**:
+     * 决策(星级)的本地镜像与推送。**刻意没有默认值, 也刻意不从 [api] 现造一个**:
      * 它必须活得比查看器久(见 [ViewerScreen] 的 KDoc)—— 关掉查看器就丢掉"哪张还没写成",
      * 正是纪律③最怕的那种静默。生产路径由 `GridScreen` 建一份、传给查看器。
      */
@@ -599,7 +597,7 @@ class ViewerViewModel(
         if (next == st.index) return
         val url = urlFor(next, full = false).orEmpty()
         _state.update {
-            // refresh: 换了一张就把那一张自己的星级/色标/未同步状态读进来(真相在 store 里)
+            // refresh: 换了一张就把那一张自己的星级/未同步状态读进来(真相在 store 里)
             refresh(
                 it.copy(
                     index = next,
@@ -638,7 +636,7 @@ class ViewerViewModel(
         }
     }
 
-    // ── 决策: 打星 / 标色 / 重试(乐观更新 + 失败可见) ──────────────────────
+    // ── 决策: 打星 / 重试(乐观更新 + 失败可见) ────────────────────────────
 
     /**
      * 打星(0 = 废弃)。**乐观更新**: 先本地生效(界面立刻变), 再写给电脑。
@@ -674,14 +672,6 @@ class ViewerViewModel(
         _state.update { it.copy(blindRatingArmed = null, ratingGuardNote = null) }
         return commit { it.withRating(stars) }
     }
-
-    /**
-     * 标色(`null` = 清掉)。清掉走的是显式的 `clearLabel = true`, **不是** `label = null`
-     * (`null` 的语义是"不动这个属性", 混起来用户的撤销会在下次读盘时复活)。
-     *
-     * 界面上的"再点一次当前颜色 = 清掉"由 [labelAfterTap] 决定, 这里只收结论。
-     */
-    suspend fun setLabel(label: String?): PushResult = commit { it.withLabel(label) }
 
     /**
      * 一次**滑卡**(M3′ 的主动作): 手势 → [decideSwipe] → 写入。
@@ -871,7 +861,7 @@ class ViewerViewModel(
         // —— 撤销它等于"什么都没发生"。判据是**逐字比对要发出去的那一份**(与 afterAck 同一条)。
         if (after.toDto() != before.toDto()) undoStack.push(UndoEntry(path, before, after))
         decisions.applyLocal(after)
-        // 手点了星级/色标 ⇒ 上一句滑卡/撤销的结论不再适用(它说的是"这一滑没写"), 清掉。
+        // 手点了星级 ⇒ 上一句滑卡/撤销的结论不再适用(它说的是"这一滑没写"), 清掉。
         _state.update {
             refresh(it).copy(swipeNote = null, undoNote = null, undoCount = undoStack.size)
         }
@@ -898,7 +888,7 @@ class ViewerViewModel(
     }
 
     /**
-     * 把 [DecisionStore] 里那一份**唯一**的真相抄进界面状态(星级、色标、同步状态、
+     * 把 [DecisionStore] 里那一份**唯一**的真相抄进界面状态(星级、同步状态、
      * 这条失败、跨张的未同步计数)。
      *
      * 每次换张/每次写完都过一遍这里, 是为了让"界面看到的"与"store 里的"不可能漂移 ——
@@ -909,7 +899,6 @@ class ViewerViewModel(
         val decision = path?.let { decisions.get(it) }
         return st.copy(
             rating = decision?.rating,
-            label = decision?.label,
             sync = decision?.sync ?: SyncState.UNTOUCHED,
             writeFailure = decision?.lastError,
             unsyncedCount = decisions.unsynced().size,

@@ -155,7 +155,8 @@ class PendingStoreTest {
         val fake = FakePendingQueue()
         // —— 会话一: 电脑关着, 用户打了分, 三条都失败 ——
         val first = PendingStore(fake)
-        first.add(Decision(a, rating = 5, label = "green", clearLabel = false).withRating(5))
+        // 兼容形态: 旧版本留下的待同步项(星级 + 色标), 重启后必须原样还在。
+        first.add(Decision(a, rating = 5, label = "green", sync = SyncState.UNSYNCED))
         first.add(Decision(b, rating = 0))
         assertEquals(2, first.count())
 
@@ -391,6 +392,31 @@ class PendingStoreTest {
         assertEquals("没有待重试的改动。", retryNote(report))
     }
 
+    @Test
+    fun an_old_label_only_pending_item_round_trips_and_still_flushes() = runTest {
+        // 兼容回归: 色标功能已去掉, 但旧版本落盘的**纯色标**待同步项(没有星级)必须
+        // 能读回来、能 flush 出去、出队列 —— 不许因为新界面不再产生色标就卡死在队列里。
+        val fake = FakePendingQueue(
+            initial = encodePending(mapOf(a to Decision(a, label = "green"))),
+        )
+        val queue = PendingStore(fake)
+        val decisions = store(queue)
+        assertEquals("往返之后纯色标项还在", "green", queue.all()[a]!!.label)
+        assertNull("它确实没有星级", queue.all()[a]!!.rating)
+
+        enqueueOk(written = 1)
+        val report = retryPending(queue, decisions)
+
+        assertEquals(1, report.attempted)
+        assertEquals(listOf(a), report.synced)
+        assertTrue(report.allSynced)
+        val body = server.takeRequest().body.readUtf8()
+        assertTrue("旧色标照样发出去: $body", body.contains("\"label\":\"green\""))
+        assertFalse("不许凭空带上星级: $body", body.contains("\"rating\""))
+        assertEquals("确认了就出队列, 不卡", emptySet<String>(), queue.all().keys)
+        assertEquals(SyncState.SYNCED, decisions.get(a).sync)
+    }
+
     // ── ④ 本地镜像与队列的关系(写入链路自动对齐) ────────────────────────────
 
     @Test
@@ -424,7 +450,7 @@ class PendingStoreTest {
         s.push(listOf(a))
         s.applyLocal(Decision(a).withRating(0))
         s.push(listOf(a))
-        s.applyLocal(Decision(a).withRating(5).withLabel("green"))
+        s.applyLocal(Decision(a, rating = 5, label = "green"))  // 旧待同步项形态(兼容)
         s.push(listOf(a))
 
         val items = queue.all()

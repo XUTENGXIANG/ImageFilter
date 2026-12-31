@@ -89,6 +89,10 @@ data class PendingItem(
     val path: String,
     /** `null` = 不动星级(与服务端 `DecisionWrite` 逐字同义, **不是** 0 星)。 */
     val rating: Int? = null,
+    /**
+     * 兼容字段: 色标功能已去掉, 新意图恒不带它们; 留着只为旧版本落盘的
+     * 纯色标待同步项读回来还能 flush 出去, 不卡队列。
+     */
     val label: String? = null,
     val clearLabel: Boolean = false,
     /** 最近一次失败的码与来源 —— 重启之后面板还得说得出"为什么"和"下一步做什么"。 */
@@ -640,7 +644,7 @@ data class PendingRow(
     val path: String,
     /** 显示名(只有路径可用 —— 待重试的项可能连电脑都还没读到过)。 */
     val fileName: String,
-    /** 这一项要写什么("5★"、"绿色标"、"删掉色标"……)。 */
+    /** 这一项要写什么("5★"; 旧纯色标项是"绿色标"、"删掉色标")。 */
     val target: String,
     /** 失败原因的可执行文案(**复用** [WriteMessages.forFailure], 不写第二份映射)。 */
     val reason: String,

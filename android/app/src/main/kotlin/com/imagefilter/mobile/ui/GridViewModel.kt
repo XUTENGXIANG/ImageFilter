@@ -153,7 +153,7 @@ data class PendingState(
  *   · [allFilteredOut] —— **有**照片, 只是全被筛掉了, 说 [filteredOutMessage]
  *     (与 [GRID_EMPTY] 是两句不同的话: 混了用户会以为照片丢了)。
  *
- * 决策(星级/色标)与它的同步状态来自 [DecisionStore](**唯一**的真相来源): 这里只存一份
+ * 决策(星级)与它的同步状态来自 [DecisionStore](**唯一**的真相来源): 这里只存一份
  * **快照**([decisions]), 由 [GridViewModel] 在每次读/写之后抄进来 —— 网格不自己缓存第二份,
  * 否则"角标上的星"与"查看器里的星"会各自漂移。
  */
@@ -165,7 +165,7 @@ data class GridState(
      * 合并之后的决策快照(本地意图优先), 按路径。
      *
      * 只有"本地动过或远端读到过"的路径在里面 —— 查不到的路径用 `null` 表示"不知道",
-     * **不是**"0 星/没有色标"。
+     * **不是**"0 星"。
      */
     val decisions: Map<String, Decision> = emptyMap(),
     /**
@@ -333,7 +333,7 @@ class GridViewModel(
     private val api: ApiClient by lazy { clientFactory(pairing.url, pairing.token) }
 
     /**
-     * 星级/色标的本地镜像 + 文件夹级远端读取 —— **由网格持有, 由查看器借用**。
+     * 星级的本地镜像 + 文件夹级远端读取 —— **由网格持有, 由查看器借用**。
      *
      * 放在这里(而不是查看器里)的理由与 Task 2 相同、并且更强: 它的寿命必须比查看器长。
      * 查看器一旦关掉, "哪张改了、哪张没写成"不能跟着消失(规格 §11 纪律③); 而筛选与角标
@@ -439,7 +439,7 @@ class GridViewModel(
      * 三件事都在这里定死:
      *   · **合并规则在 [DecisionStore.mergeRemote]** —— 本地意图优先, 那一条的关键测试在那边;
      *   · **失败不影响文件列表**: 它落在 [GridState.readFailure] 上(**不吞**), 并把张数降级成
-     *     "未统计" —— 因为电脑上原有的星级/色标这次没见到;
+     *     "未统计" —— 因为电脑上原有的星级这次没见到;
      *   · **不读空列表**: 没有照片时一个请求都不发(`readDecisions` 对空数组是 `badRequest`,
      *     而且"电脑上还有几张打了星"在空文件夹里本来就是个没有意义的数)。
      */

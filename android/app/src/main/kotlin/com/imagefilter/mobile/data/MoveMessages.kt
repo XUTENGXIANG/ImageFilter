@@ -50,7 +50,7 @@ object MoveMessages {
             MoveStatus.MOVED -> "照片与它的 .xmp 边车都到了目标文件夹。" + SIDECAR_RULE
 
             MoveStatus.HALF_SUCCESS -> "照片**已经搬走**了, 但还有 $pendingSidecars 个边车留在原来的位置 —— " +
-                "电脑上的评分/色标现在与这张照片的新位置**脱钩**了。" +
+                "电脑上的评分现在与这张照片的新位置**脱钩**了。" +
                 "点这一行的「重试边车」把留在原地的边车再搬一次($SIDECAR_RULE)"
 
             MoveStatus.CONFLICT -> "目标位置**已经有同名文件, 未覆盖** —— 电脑不会覆盖任何东西, " +

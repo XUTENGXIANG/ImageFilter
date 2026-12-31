@@ -10,7 +10,6 @@ import { useTranslation } from "react-i18next";
 import { Close, Left, Right, RotateOne, Rotate } from "@icon-park/react";
 import type { ScannedPhoto } from "./types";
 import type { Patch } from "./undo";
-import { LABEL_BG, LABEL_ORDER, isLabelChord, type Label } from "./labels";
 import {
   anchoredOffset, clampOffset, clampScale, fitScale, panBounds, pixelScale, reanchoredOffset, zoomPercent,
 } from "./viewer-zoom";
@@ -35,11 +34,6 @@ interface Props {
   index: number;
   ratings: Record<string, number>;
   onRate: (path: string, stars: number) => void;
-  // ── Phase 4 · 颜色标签 ──
-  labels: Record<string, Label>;
-  onLabel: (path: string, label: Label | null) => void;
-  /** 打标签用的修饰键(Ctrl / Alt, 在设置里选; 见 labels.ts 的 isLabelChord) */
-  labelModifier: "ctrl" | "alt";
   onClose: () => void;
   originRect?: ViewerOriginRect; // 缩略图位置(+照片宽高比, 共享元素 morph 用)
   /** 网格缩略图 fit/fill: 决定 morph 起点是留边矩形还是整格裁切 */
@@ -90,7 +84,7 @@ function fitScaleOf(el: HTMLImageElement): number {
   );
 }
 
-export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, labelModifier, onClose, originRect, gridFit, thumbnails, selectedPaths, onToggleSelect, autoAdvance, onUndo, onRedo, undoTargetPath, onUndoToast }: Props) {
+export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRect, gridFit, thumbnails, selectedPaths, onToggleSelect, autoAdvance, onUndo, onRedo, undoTargetPath, onUndoToast }: Props) {
   const { t } = useTranslation();
   const [cur, setCur] = useState(index);
   // ── 物理动效状态分工 ──────────────────────────────────────────
@@ -148,7 +142,6 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
   const lastPercentRef = useRef<number | null>(null);
   const popTimersRef = useRef<number[]>([]);
   const starRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const labelRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const checkRef = useRef<HTMLButtonElement | null>(null);
   const peakingBtnRef = useRef<HTMLButtonElement | null>(null);
   const clippingBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -721,7 +714,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
     writeStage();
   }, [clampPan, syncLogical, writeStage]);
 
-  // 星级/标签/勾选点按弹跳(小庆祝元素, 允许过冲)。逐颗错峰 35ms,
+  // 星级/勾选点按弹跳(小庆祝元素, 允许过冲)。逐颗错峰 35ms,
   // 动画不阻塞评分与自动前进 —— 星在工具栏上, 切图后照样看得见。
   const popStars = useCallback((stars: number) => {
     for (let i = 0; i < stars; i++) {
@@ -959,21 +952,9 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
       }
       // 列表收缩到当前索引之外时 photo 会是 undefined — 必须在访问 photo.path 之前挡住
       if (!photo) return;
-      // ── Phase 4 · 颜色标签(Ctrl/Alt + 1-5 打标, +0 清除) ──
-      // ⚠️ 必须排在这一段**最前面**: 下面的分支里有 plain `0`(重置视图)与
-      // `e.key >= "1" && e.key <= "5"`(打星), 排在它们后面的话 Ctrl+2 会先被星级吃掉。
-      // 判定统一走 isLabelChord(与 App 的网格共用一个语义)。
-      // 打标**不**调 autoNext(): 标签是二次分拣, 一前进就看不见刚打的标。
-      const labelKey = e.key.toLowerCase();
-      if (isLabelChord(e, labelModifier) && labelKey >= "0" && labelKey <= "5") {
-        if (labelKey === "0") onLabel(photo.path, null);
-        else {
-          onLabel(photo.path, LABEL_ORDER[Number(labelKey) - 1]);
-          popElement(labelRefs.current[Number(labelKey) - 1]);
-        }
-        e.preventDefault();
-        return;
-      }
+      // 带 Ctrl/Alt/Meta 的数字不打星/不重置: 以前 Ctrl/Alt+1-5 是颜色标签(已下线),
+      // 现在若落进下面的 plain `0`(重置)/1-5(打星), 按旧习惯按 Ctrl+2 就会误打 2 星。
+      if ((e.ctrlKey || e.altKey || e.metaKey) && e.key >= "0" && e.key <= "5") return;
       if (e.key === "Escape") { handleClose(); }
       else if (e.key === "ArrowLeft") { navigateTo((cur - 1 + photos.length) % photos.length, -1); }
       else if (e.key === "ArrowRight") { navigateTo((cur + 1) % photos.length, 1); }
@@ -1002,7 +983,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [photo, cur, photos, navigateTo, handleClose, reverseClose, onToggleSelect, togglePixelView, onUndo, onRedo, undoTargetPath, onUndoToast, onLabel, labelModifier, zoomCommand, resetView, rotateBy, rateAndAdvance, peaking, clipping, setPeaking, setClipping]);
+  }, [photo, cur, photos, navigateTo, handleClose, reverseClose, onToggleSelect, togglePixelView, onUndo, onRedo, undoTargetPath, onUndoToast, zoomCommand, resetView, rotateBy, rateAndAdvance, peaking, clipping, setPeaking, setClipping]);
 
   // Wheel zoom — 目标累加 + stiff 弹簧跟随, 离散格子变连续缩放。
   // 锚点选鼠标位置(iOS 照片同款: 指哪放大哪); 旋转时锚点公式不成立, 退回中心。
@@ -1203,22 +1184,6 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
             }`}
           >{t("viewer.clippingShort")}</button>
           </Tip>
-          {/* Phase 4 · 颜色标签 — 点亮的那个再点一次 = 清除(与星条按钮同款 toggle;
-              键盘走 Ctrl/Alt + 1-5 / 0, 键盘只赋值不 toggle) */}
-          {LABEL_ORDER.map((l, i) => (
-            <Tip key={l} label={t(`label.${l}`)} className="flex items-center">
-            <button
-              ref={(el) => { labelRefs.current[i] = el; }}
-              data-tauri-drag-region={false}
-              onClick={() => { popElement(labelRefs.current[i]); onLabel(photo.path, labels[photo.path] === l ? null : l); }}
-              className={`w-4 h-4 rounded-full border transition-opacity ${i === 0 ? "ml-2" : ""} ${
-                labels[photo.path] === l
-                  ? "ring-2 ring-white/80 border-white/80 opacity-100"
-                  : "border-white/25 opacity-60 hover:opacity-100"
-              } ${LABEL_BG[l]}`}
-            />
-            </Tip>
-          ))}
           {/* 星级 */}
           {[1, 2, 3, 4, 5].map((s) => (
             <button key={s} ref={(el) => { starRefs.current[s - 1] = el; }} data-tauri-drag-region={false} onClick={() => rateAndAdvance(photo.path, rating === s ? 0 : s)}

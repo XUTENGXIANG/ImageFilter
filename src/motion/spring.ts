@@ -117,7 +117,7 @@ export const MOTION_TUNING = {
   toastRisePx: 12,
   /** 小元素点按弹跳初速(缩放/秒): bouncy 弹簧下峰值约 +18%, 星/勾选/色点共用 */
   popVelocity: 7,
-  /** 徽标/色标 materialize 起始缩放: 从"长出来"而不是淡入 */
+  /** 徽标 materialize 起始缩放: 从"长出来"而不是淡入 */
   materializeFromScale: 0.5,
   /** 网格 FLIP 只动视口内卡片且封顶: 屏外写 transform 会击穿
    *  content-visibility 的跳过渲染, 56 张约覆盖一屏半 */

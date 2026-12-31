@@ -150,7 +150,7 @@ class GridFilterTest {
     fun a_successful_read_turns_the_counts_into_real_numbers() = runTest {
         server.enqueue(scanOk(photo(a, "a.jpg"), photo(b, "b.jpg"), photo(c, "c.jpg")))
         server.enqueue(
-            readOk(decision(a, rating = 5, label = "green"), decision(b, rating = 2), decision(c)),
+            readOk(decision(a, rating = 5), decision(b, rating = 2), decision(c)),
         )
 
         val vm = viewModel()
@@ -159,8 +159,6 @@ class GridFilterTest {
         val counts = vm.state.value.counts
         assertEquals("2 张 ≥2 星(a 5 / b 2)", "2", counts.starText(2))
         assertEquals("1 张 ≥5 星", "1", counts.starText(5))
-        assertEquals("1 张绿标", "1", counts.labelText("green"))
-        assertEquals("c 在电脑上也没有决策 ⇒ 它不在任何色标里", "0", counts.labelText("red"))
         assertEquals(0, counts.unsynced)
     }
 
@@ -181,7 +179,7 @@ class GridFilterTest {
         assertEquals(SyncState.UNSYNCED, s.decisions[a]?.sync)
         assertEquals("另一张没动过 ⇒ 采纳电脑上的 3 星", 3, s.decisions[b]?.rating)
 
-        // 角标与筛选栏的第三维都在说这件事(纪律③的可见性)
+        // 角标与筛选栏的未同步维都在说这件事(纪律③的可见性)
         assertEquals(1, s.unsyncedCount)
         assertEquals("1 张未同步·重试", s.unsyncedLabel)
 
@@ -421,15 +419,15 @@ class GridFilterTest {
         assertEquals("404 只需要一次 scan", 1, server.requestCount)
     }
 
-    // ── ⑤ 筛选: 三个维度 + "全被筛掉"与"没有照片"是两句话 ────────────────────
+    // ── ⑤ 筛选: 两个维度 + "全被筛掉"与"没有照片"是两句话 ────────────────────
 
     @Test
     fun the_filters_decide_which_cells_are_drawn_and_the_counts_are_real_when_the_read_succeeded() = runTest {
         server.enqueue(scanOk(photo(a, "a.jpg"), photo(b, "b.jpg"), photo(c, "c.jpg")))
         server.enqueue(
             readOk(
-                decision(a, rating = 5, label = "green"),
-                decision(b, rating = 2, label = "red"),
+                decision(a, rating = 5),
+                decision(b, rating = 2),
                 decision(c),
             ),
         )
@@ -444,8 +442,8 @@ class GridFilterTest {
         assertEquals("当前显示 1 / 共 3 张", vm.state.value.shownLabel)
         assertEquals("≥3★", vm.state.value.filters.summary)
 
-        vm.setFilters(Filters(minStars = 3, labels = setOf("red")))
-        assertEquals("与关系: b 是红标但只有 2 星 ⇒ 空", 0, vm.state.value.visibleItems.size)
+        vm.setFilters(Filters(minStars = 3, onlyUnsynced = true))
+        assertEquals("与关系: a 有 5 星但已同步 ⇒ 空", 0, vm.state.value.visibleItems.size)
         assertTrue(vm.state.value.allFilteredOut)
         assertFalse("有照片才算'全被筛掉', 不能与'空文件夹'混", vm.state.value.isEmpty)
 
@@ -462,7 +460,7 @@ class GridFilterTest {
 
         val vm = viewModel()
         vm.loadAll()
-        vm.setFilters(Filters(minStars = 5, labels = setOf("purple")))
+        vm.setFilters(Filters(minStars = 5, onlyUnsynced = true))
 
         val s = vm.state.value
         assertTrue(s.hasPhotos)

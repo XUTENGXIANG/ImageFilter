@@ -18,8 +18,6 @@ import androidx.compose.ui.graphics.Color
  *     只有约 3.65:1，达不到 4.5:1 的正文要求。
  *
  * 这个类型只承载**语义色**, 不承载字号/圆角(那两样两套主题共用, 见 `Theme.kt`)。
- * 五色标签是**数据**不是主题色: 它们是桌面 `labels.ts` 的固定 Tailwind 500 档,
- * 不随深浅色变(见 [PhotoColors.LabelRed] 等)。
  */
 @Immutable
 data class PhotoPalette(
@@ -69,9 +67,6 @@ data class PhotoPalette(
     val pending: Color,
     /** 真正的错误: 请求失败、电脑拒收。 */
     val error: Color,
-
-    /** 色标圆点的 1dp 描边(色点本身是数据色, 不随主题变)。 */
-    val labelRing: Color,
 )
 
 /** 深色 token —— 与桌面 `zinc-950/900/800` + emerald 的身份对齐。 */
@@ -98,7 +93,6 @@ val DarkPalette = PhotoPalette(
     star = Color(0xFFFFB900),
     pending = Color(0xFFFFB900),
     error = Color(0xFFFF6467),
-    labelRing = Color(0x33FFFFFF),
 )
 
 /**
@@ -131,7 +125,6 @@ val LightPalette = PhotoPalette(
     star = Color(0xFFB45309),
     pending = Color(0xFFB45309),
     error = Color(0xFFE7000B),
-    labelRing = Color(0x26000000),
 )
 
 /**

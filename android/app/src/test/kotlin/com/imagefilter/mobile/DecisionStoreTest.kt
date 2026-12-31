@@ -13,12 +13,9 @@ import com.imagefilter.mobile.data.WriteMessages
 import com.imagefilter.mobile.data.buildHttpClient
 import com.imagefilter.mobile.ui.Decision
 import com.imagefilter.mobile.ui.DecisionStore
-import com.imagefilter.mobile.ui.LABELS
 import com.imagefilter.mobile.ui.PushResult
 import com.imagefilter.mobile.ui.SyncState
 import com.imagefilter.mobile.ui.afterAck
-import com.imagefilter.mobile.ui.labelAfterTap
-import com.imagefilter.mobile.ui.labelName
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.decodeFromString
 import okhttp3.mockwebserver.MockResponse
@@ -42,7 +39,7 @@ import org.junit.Test
  *   ② `failures[].code` 是 **XMP 码集**, 各带各的码(不是整批一个布尔值);
  *   ③ 200 + 逐项失败**绝不能**报成成功; 计数对不上(有项没被回报)也**绝不能**报成成功;
  *   ④ `skipped`(changed=false 不写)与 `rating=0`(废弃)**都不是**失败、也都不是"不动";
- *   ⑤ 失败**不回滚**本地意图, 一次性命令 `clearLabel` 要留到重试成功才消费;
+ *   ⑤ 失败**不回滚**本地意图, 旧待同步项的一次性命令 `clearLabel` 要留到重试成功才消费(兼容);
  *   ⑥ `null` = 不动这个属性 —— 只改星级时请求体里**不许**出现 label / clearLabel。
  *
  * ⚠️ 测试里注入的 client 一律是 [buildHttpClient]`(token)` —— 自己造 `OkHttpClient()`
@@ -112,7 +109,8 @@ class DecisionStoreTest {
     fun the_request_is_authed_and_only_carries_what_the_user_actually_changed() = runTest {
         enqueueSummary(written = 1)
         val s = store()
-        s.applyLocal(Decision(path).withRating(3).withLabel("green"))
+        // 兼容形态: 旧版本留下的待同步项(星级 + 色标)必须能原样 flush 出去, 不卡队列。
+        s.applyLocal(Decision(path, rating = 3, label = "green"))
 
         s.push(listOf(path))
 
@@ -165,9 +163,10 @@ class DecisionStoreTest {
 
     @Test
     fun clearing_a_label_is_sent_as_the_explicit_one_shot_command() = runTest {
+        // 兼容: 旧待同步项里的"删色标"命令照旧显式发出, 成功后被消费。
         enqueueSummary(written = 1)
         val s = store()
-        s.applyLocal(Decision(path).withRating(3).withLabel(null))
+        s.applyLocal(Decision(path, rating = 3, clearLabel = true))
 
         s.push(listOf(path))
         val body = server.takeRequest().body.readUtf8()
@@ -418,7 +417,7 @@ class DecisionStoreTest {
     @Test
     fun a_network_failure_keeps_the_local_intent_and_is_retryable() = runTest {
         val s = store()
-        s.applyLocal(Decision(path).withRating(4).withLabel(null)) // 打分 + 清标签, 两条意图
+        s.applyLocal(Decision(path, rating = 4, clearLabel = true)) // 旧待同步项: 打分 + 清标签
         // 电脑睡了 / 服务没开: 根本没有进程在监听。
         server.shutdown()
 
@@ -477,7 +476,7 @@ class DecisionStoreTest {
         assertEquals("重试必须重发**同一份意图**, 不是重发一个空请求", retryBody, secondBody)
     }
 
-    // ── ⑤ 纯规则(飞行中又改过 / 色标闭集) ───────────────────────────────────
+    // ── ⑤ 纯规则(飞行中又改过) ─────────────────────────────────────────────
 
     @Test
     fun a_value_changed_while_the_write_was_in_flight_is_not_marked_as_synced() {
@@ -495,32 +494,10 @@ class DecisionStoreTest {
 
     @Test
     fun an_ack_for_the_value_that_was_sent_settles_it() {
-        val current = Decision(path).withRating(3).withLabel(null)
+        val current = Decision(path, rating = 3, clearLabel = true)
         val next = afterAck(current, current.toDto(), failure = null)!!
         assertEquals(SyncState.SYNCED, next.sync)
         assertFalse("一次性命令被消费掉了", next.clearLabel)
-    }
-
-    @Test
-    fun tapping_the_current_colour_clears_the_label_and_another_colour_sets_it() {
-        assertEquals("green", labelAfterTap(null, "green"))
-        assertEquals("blue", labelAfterTap("green", "blue"))
-        assertNull("再点一次当前颜色 = 清掉(走 clearLabel=true)", labelAfterTap("green", "green"))
-    }
-
-    @Test
-    fun the_label_set_is_the_desktop_five_and_nothing_else() {
-        assertEquals(listOf("red", "yellow", "green", "blue", "purple"), LABELS)
-        assertEquals("红", labelName("red"))
-        assertEquals("无", labelName(null))
-        // 闭集之外的颜色是**编程错误**, 不是用户能触发的路径 —— 当场炸掉好过悄悄发一个服务端不认的值。
-        var threw = false
-        try {
-            Decision(path).withLabel("chartreuse")
-        } catch (e: IllegalArgumentException) {
-            threw = true
-        }
-        assertTrue("色标必须是闭集里的那个字符串", threw)
     }
 
     @Test

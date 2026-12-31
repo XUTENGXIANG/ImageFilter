@@ -20,7 +20,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 读这个文件夹的星级/色标这条链路的**文案表**测试。
+ * 读这个文件夹的星级这条链路的**文案表**测试。
  *
  * 本任务点名的一条纪律是"两张码表的分派不许靠猜", 而读取这条链路上**只有两张表**:
  * §5.3 的 HTTP 码集与手机合成码(外加本表自己的 `readIncomplete`)。XMP 码集在这条路上
@@ -216,11 +216,11 @@ class ReadMessagesTest {
             ReadMessages.headFor(http(ApiErrorCodes.NOT_FOUND)),
         )
         assertEquals(
-            "这个文件夹的星级/色标只读回来一部分",
+            "这个文件夹的星级只读回来一部分",
             ReadMessages.headFor(client(ReadMessages.INCOMPLETE)),
         )
         assertEquals(
-            "这个文件夹的星级/色标没读出来",
+            "这个文件夹的星级没读出来",
             ReadMessages.headFor(http(ApiErrorCodes.INTERNAL)),
         )
         // 三个标题必须各不相同(否则用户分不清"没读到"与"只读到一部分")

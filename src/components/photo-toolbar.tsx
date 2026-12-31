@@ -9,7 +9,6 @@ import { Collapse } from "./collapse";
 import { Select } from "./ui/select";
 import { ThumbSizeSlider } from "./thumb-size-slider";
 import { Tip } from "./tip";
-import { LABEL_BG, LABEL_ORDER, type Label } from "../labels";
 import type { FlagFilter } from "../types";
 
 interface Props {
@@ -22,8 +21,6 @@ interface Props {
   onToggleSortDir: () => void;
   starFilter: number;
   onStarFilterChange: (v: number) => void;
-  labelFilter: Label[];
-  onLabelFilterChange: (v: Label[]) => void;
   flagFilter: FlagFilter;
   onFlagFilterChange: (v: FlagFilter) => void;
   onClearFilters: () => void;
@@ -49,8 +46,6 @@ export function PhotoToolbar({
   onToggleSortDir,
   starFilter,
   onStarFilterChange,
-  labelFilter,
-  onLabelFilterChange,
   flagFilter,
   onFlagFilterChange,
   onClearFilters,
@@ -68,13 +63,7 @@ export function PhotoToolbar({
   // 筛选面板的开合是**纯本地 UI 状态**(不落盘、不入撤销栈, 与筛选值同待遇)
   const [filterOpen, setFilterOpen] = useState(false);
   const filterBtnRef = useRef<HTMLButtonElement>(null);
-  const labelBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const filtersActive = labelFilter.length > 0 || flagFilter !== "all";
-
-  // 标签筛选是多选: 命中**任一**即显示(见 docs 4.2)
-  const toggleLabel = (l: Label) => {
-    onLabelFilterChange(labelFilter.includes(l) ? labelFilter.filter((x) => x !== l) : [...labelFilter, l]);
-  };
+  const filtersActive = flagFilter !== "all";
 
   return (
     <CollapsibleBar align="top" expanded={expanded} onToggle={onToggle} collapseInside>
@@ -128,7 +117,7 @@ export function PhotoToolbar({
               starFilter > 0 ? "text-amber-400 border-amber-500/40" : "text-zinc-400 border-zinc-700"
             }`}
           />
-          {/* Phase 4: 标签 + 分析结果收进这里(那一行本来就满, 硬塞会挤爆) */}
+          {/* 分析结果筛选收进这里(那一行本来就满, 硬塞会挤爆) */}
           <button
             ref={filterBtnRef}
             onClick={() => { popElement(filterBtnRef.current, 0.7); setFilterOpen((v) => !v); }}
@@ -179,26 +168,7 @@ export function PhotoToolbar({
               离面板里的控件顶边只剩 2px。现在改成 pt-1.5 + pb-3(去掉负外边距):
               上下各留 12px, 与内层边框那一圈 12px 内边距对齐, 面板成为独立的一条。 */}
           <div className="flex items-center flex-wrap gap-2 px-4 pt-1.5 pb-3 text-[10px] text-zinc-600">
-            <span className="shrink-0 whitespace-nowrap text-zinc-500">{t("label.title")}</span>
-            <button
-              onClick={() => onLabelFilterChange([])}
-              className={`shrink-0 whitespace-nowrap leading-4 px-2 py-0.5 rounded ${labelFilter.length === 0 ? "text-zinc-200 bg-zinc-700" : "text-zinc-600 hover:text-zinc-400"}`}
-            >{t("toolbar.all")}</button>
-            {/* 色卡用 title 而不是 Tip: 这一层有 overflow-hidden, Tip 的绝对定位气泡会被裁掉 */}
-            {LABEL_ORDER.map((l, i) => (
-              <button
-                key={l}
-                ref={(el) => { labelBtnRefs.current[i] = el; }}
-                onClick={() => { popElement(labelBtnRefs.current[i]); toggleLabel(l); }}
-                title={t(`label.${l}`)}
-                className={`shrink-0 w-4 h-4 rounded-full border ${
-                  labelFilter.includes(l)
-                    ? "ring-2 ring-white/70 border-white/70"
-                    : "border-white/20 opacity-60 hover:opacity-100"
-                } ${LABEL_BG[l]}`}
-              />
-            ))}
-            <span className="shrink-0 whitespace-nowrap ml-2 text-zinc-500">{t("toolbar.flags")}</span>
+            <span className="shrink-0 whitespace-nowrap text-zinc-500">{t("toolbar.flags")}</span>
             <Select
               value={flagFilter}
               onValueChange={(v) => onFlagFilterChange(v)}

@@ -22,11 +22,11 @@ export const SCHEME_STORAGE_KEY = "imagefilter-import-scheme";
 export const EMPTY_SCHEME: ImportScheme = { name: null, folder: "", file: "" };
 
 /**
- * 读上次用的方案。**任何不合法都回落到 null**(= 平铺 + 原名), 与 readXmpMode / readLabels
+ * 读上次用的方案。**任何不合法都回落到 null**(= 平铺 + 原名), 与 readXmpMode
  * 同一套"读取时兜底"纪律: 损坏的 localStorage 绝不能把用户带进意料之外的归档结构。
  *
  * 注意: 不能用 useLocalStorageSetting 存它(那个 hook 用 String(v) → 对象会变成
- * "[object Object]"), 与 autoAdvance / labelModifier / xmpMode 是同一条已知陷阱。
+ * "[object Object]"), 与 autoAdvance / xmpMode 是同一条已知陷阱。
  */
 export function readScheme(): ImportScheme | null {
   try {

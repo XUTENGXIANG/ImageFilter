@@ -15,7 +15,6 @@ import com.imagefilter.mobile.ui.GridItem
 import com.imagefilter.mobile.ui.PushResult
 import com.imagefilter.mobile.ui.SyncState
 import com.imagefilter.mobile.ui.ViewerViewModel
-import com.imagefilter.mobile.ui.labelAfterTap
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -41,7 +40,7 @@ import org.junit.Test
  *   ⑤ **未同步可见**: 当前这张、以及跨张的计数都要看得见(纪律③);
  *   ⑥ **未知的逐项码安全降级**: 不崩、不猜, 原样留着码并给一句有动作的话。
  *
- * ⚠️ 测不到的: 星星/色标的**真实观感**与点击命中区(没有设备, 也不为 M2′ 引 Compose UI 测试依赖)。
+ * ⚠️ 测不到的: 星星的**真实观感**与点击命中区(没有设备, 也不为 M2′ 引 Compose UI 测试依赖)。
  *
  * ⚠️ 夹具的前提: 这一组用例的 store **都读过这个文件夹**([store]), 所以"电脑上这一张没有星级"
  * 是**知道**的 —— 点击才会一次就写。没读过的那种状态(不知道)下, 一次 1..5 星会被拦下,
@@ -373,7 +372,7 @@ class ViewerDecisionTest {
         assertNull(vm.state.value.writeFailure)
     }
 
-    // ── ⑤ 线上语义: 0 星 / 清标签 ──────────────────────────────────────────
+    // ── ⑤ 线上语义: 0 星 ───────────────────────────────────────────────────
 
     @Test
     fun zero_stars_travels_as_a_real_rating() = runTest {
@@ -386,24 +385,4 @@ class ViewerDecisionTest {
         val body = server.takeRequest().body.readUtf8()
         assertTrue(body, body.contains("\"rating\":0"))
         assertEquals(0, vm.state.value.rating)
-    }
-
-    @Test
-    fun tapping_the_current_colour_clears_the_label_on_the_wire() = runTest {
-        enqueueSummary(written = 1)
-        enqueueSummary(written = 1)
-        val vm = viewModel()
-
-        vm.setLabel("green")
-        val set = server.takeRequest().body.readUtf8()
-        assertTrue(set, set.contains("\"label\":\"green\""))
-        assertFalse("设为某个颜色时不许带 clearLabel", set.contains("\"clearLabel\""))
-
-        // 界面上的"再点一次当前颜色 = 清掉"(纯函数给出结论, 界面不自己判)
-        vm.setLabel(labelAfterTap("green", "green"))
-        val cleared = server.takeRequest().body.readUtf8()
-        assertTrue("清标签必须显式发 clearLabel=true(否则旧标签会复活)", cleared.contains("\"clearLabel\":true"))
-        assertFalse("清标签时不许带 label", cleared.contains("\"label\""))
-        assertNull(vm.state.value.label)
-    }
-}
+    }}

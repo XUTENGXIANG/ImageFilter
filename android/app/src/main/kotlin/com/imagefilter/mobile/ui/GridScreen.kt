@@ -119,14 +119,14 @@ fun GridScreen(
     /**
      * 滑卡那一批(**打开那一刻**筛出来的那些), null = 没开滑卡页。
      *
-     * 为什么是**快照**而不是"每次重组都重新算": 滑卡会改星级/色标, 筛选条件(比如 ≥3★)会因此
+     * 为什么是**快照**而不是"每次重组都重新算": 滑卡会改星级, 筛选条件(比如 ≥3★)会因此
      * 重新解释同一批照片 —— 若队列跟着变, 列表会在用户屁股底下缩短、下标会跳, 滑到一半就
      * 换了另一张。这一批就是"你现在要过的这一叠", 打开时定下, 关掉再进才重算。
      */
     var cullQueue by remember { mutableStateOf<List<GridItem>?>(null) }
 
     /**
-     * 星级/色标的本地镜像 —— **由 ViewModel 持有, 由查看器借用**。
+     * 星级的本地镜像 —— **由 ViewModel 持有, 由查看器借用**。
      *
      * 它必须活得比查看器久: 放进查看器的话, 用户一旦关掉查看器(或切了张)这份"哪张改了、
      * 哪张没写成"就随 ViewModel 一起没了 —— 而规格 §11 纪律③要的正是"未同步 ≠ 已同步"
@@ -439,7 +439,7 @@ private fun GridContent(
 
         // 路径不再常驻：顶栏已经有目录名 + 张数，路径只在目录页/抽屉里需要。
         // 少这一行，照片网格能多出一行可见高度。
-        // 筛选栏(星级 / 色标 / 未同步, 规格 §8.1)。三个维度上的张数由 FilterCounts 给 ——
+        // 筛选栏(星级 / 未同步, 规格 §8.1)。两个维度上的张数由 FilterCounts 给 ——
         // 读不到电脑上原有的值时它说"未统计", 不拿 0 顶上。
         FilterBar(
             f = state.filters,
@@ -609,7 +609,7 @@ private fun ColumnScope.PhotoGrid(
         itemsIndexed(items, key = { _, item -> item.path }) { index, item ->
             GridCell(
                 item = item,
-                // 决策来自**唯一**那份真相的快照(star/色标角标与未同步边框都靠它)
+                // 决策来自**唯一**那份真相的快照(星级角标与未同步边框都靠它)
                 decision = decisions[item.path],
                 // "不知道"必须画得出来(它**不是**"没有星级") —— 判据只有一处。
                 ratingKnown = ratingKnown(item.path),

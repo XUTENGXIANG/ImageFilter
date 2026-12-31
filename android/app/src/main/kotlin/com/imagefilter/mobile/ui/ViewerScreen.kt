@@ -86,7 +86,7 @@ private val VIEWER_DRAG_THRESHOLD = 56.dp
  *   · **绝不在这里拼 URL** —— 全部来自 [ViewerState.displayUrl](由 `ApiClient.previewUrl` 拼);
  *   · **绝不预取高清** —— 预取只发默认档(高清可能触发电脑全解码, 预取它等于每滑一张卡一次);
  *   · **绝不给白屏** —— 默认档失败画错误卡(有话+有动作), 高清失败退回默认档 + 一句提示;
- *   · **绝不自己判"写成了"** —— 星级/色标的成败只由服务端的逐项回报决定(见 [DecisionStore]);
+ *   · **绝不自己判"写成了"** —— 星级的成败只由服务端的逐项回报决定(见 [DecisionStore]);
  *     写失败时**不回滚、不前进**, 而是把那句话与重试摆到用户眼前(规格 §11 纪律③)。
  *
  * ⚠️ **本文件的手势部分没有真机验证**(本轮没有设备): 三个检测器(`detectTransformGestures`
@@ -100,7 +100,7 @@ fun ViewerScreen(
     items: List<GridItem>,
     startIndex: Int,
     /**
-     * 星级/色标的本地镜像与推送。**由网格建、由网格持有**(见 [GridScreen]) —— 它必须活得比
+     * 星级的本地镜像与推送。**由网格建、由网格持有**(见 [GridScreen]) —— 它必须活得比
      * 查看器久: 关掉查看器就丢掉"哪张改了还没写成", 正是规格 §11 纪律③最怕的静默。
      */
     decisions: DecisionStore,
@@ -292,7 +292,7 @@ fun ViewerScreen(
                     }
                 }
 
-                // ── 决策(星级/色标)的写入结果 ───────────────────────────────────
+                // ── 决策(星级)的写入结果 ───────────────────────────────────────
                 //
                 // 纪律③("未同步 ≠ 已同步")在查看器里的落点就在这几行: 失败要说清 + 给动作,
                 // 批量重试的半成功要说清, 其余时候也要有一句"这台手机上的改动还没写进电脑"。
@@ -335,18 +335,16 @@ fun ViewerScreen(
                     )
                 }
 
-                // 底部: 星级 + 色标。**写完不自动前进**(M2′ 的查看器是手动切图的那一种),
+                // 底部: 星级。**写完不自动前进**(M2′ 的查看器是手动切图的那一种),
                 // 失败更不前进 —— 见 ViewerViewModel.commit 的注释。
                 RatingBar(
                     rating = state.rating,
-                    label = state.label,
                     // 电脑上是几星(三态): 画在条上, 并且由 setRating 用来拦下一次瞎写。
                     desktopRating = state.desktopRating,
                     desktopRatingFromWrite = state.desktopRatingFromWrite,
                     enabled = !state.writing,
                     writing = state.writing,
                     onRating = { stars -> scope.launch { vm.setRating(stars) } },
-                    onLabel = { label -> scope.launch { vm.setLabel(label) } },
                 )
             }
         }

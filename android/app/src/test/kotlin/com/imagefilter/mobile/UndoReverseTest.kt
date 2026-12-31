@@ -217,30 +217,6 @@ class UndoReverseTest {
         assertTrue("而且它是一次真的写入(不是被跳过的那一种)", result is UndoResult.Push)
     }
 
-    @Test
-    fun undoing_an_added_label_clears_it_on_the_pc_instead_of_leaving_it_behind() = runTest {
-        // 标签那一半**更坏**: 老实现发 `label: null`, 而那是"别动这个属性" ——
-        // 边车里的 `xmp:Label` 会活下来, 下次读盘把手机上已经清掉的标签**复活**。
-        val store = store()
-        store.pullRemote(listOf(paths[0]))
-        assertNull(pc.desktopLabel)
-        val vm = culler(store)
-
-        vm.setLabel("green")
-        assertEquals("前提: 绿标真的落到了电脑上", "green", pc.desktopLabel)
-
-        vm.undo()
-
-        val undoBody = pc.writes.last()
-        assertTrue(
-            "撤销一个**加上去的**标签必须发显式的 `clearLabel=true`(光发 label=null 只是'别动'): $undoBody",
-            undoBody.clearLabel,
-        )
-        assertNull("电脑上的那个绿标必须真的被删掉", pc.desktopLabel)
-        assertEquals("已撤销", vm.state.value.undoNote)
-        assertNull("手机上也不再显示那个绿标", vm.state.value.label)
-    }
-
     // ── ② 服务端把反向写入整条跳过时: 绝不说"已撤销" ────────────────────────
 
     @Test
@@ -310,7 +286,7 @@ class UndoReverseTest {
         assertEquals(0, restored.rating)
         assertFalse(restored.clearLabel)
 
-        // 电脑上现在有一个绿标, 改动前没有 ⇒ 反向写入必须发 clearLabel。
+        // 兼容: 电脑上现在有一个旧绿标, 改动前没有 ⇒ 反向写入必须发 clearLabel。
         val cleared = reverseTarget(
             now = Decision(p, label = "green"),
             before = Decision(p, label = null),
@@ -318,7 +294,7 @@ class UndoReverseTest {
         assertNull(cleared.label)
         assertTrue(cleared.clearLabel)
 
-        // 两个都要: 一次保留(星级+色标两档)的撤销
+        // 两个都要(兼容: 旧决定同时带星级与色标时)的撤销
         val both = reverseTarget(
             now = Decision(p, rating = 3, label = "green"),
             before = Decision(p),

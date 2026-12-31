@@ -30,8 +30,6 @@ export function TitleBar({
   onToggleShowCounts,
   gridFit,
   onGridFitChange,
-  labelModifier,
-  onLabelModifierChange,
   xmpMode,
   onXmpModeChange,
   xmpStatus,
@@ -55,8 +53,6 @@ export function TitleBar({
   /** 缩略图显示: fit = 完整构图, fill = 填满方形格子 */
   gridFit: "fit" | "fill";
   onGridFitChange: (v: "fit" | "fill") => void;
-  labelModifier: "ctrl" | "alt";
-  onLabelModifierChange: (v: "ctrl" | "alt") => void;
   /** Phase 5: XMP 边车档位与状态(只透传给设置对话框) */
   xmpMode: XmpMode;
   onXmpModeChange: (m: XmpMode) => void;
@@ -250,8 +246,6 @@ export function TitleBar({
         onToggleShowCounts={onToggleShowCounts}
         gridFit={gridFit}
         onGridFitChange={onGridFitChange}
-        labelModifier={labelModifier}
-        onLabelModifierChange={onLabelModifierChange}
         xmpMode={xmpMode}
         onXmpModeChange={onXmpModeChange}
         xmpStatus={xmpStatus}

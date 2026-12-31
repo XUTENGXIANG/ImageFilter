@@ -6,11 +6,10 @@ import { open } from "@tauri-apps/plugin-dialog";
 import i18n from "./i18n";
 import type { DriveInfo, ScannedPhoto, FolderEntry, FolderNode, ImportProgress, AnalysisResult, FlagFilter, DecisionRead, DecisionWrite, WriteSummary, XmpProbe, ImportHistoryItem, ImportRule, ImportSummary, ExportSummary, LightroomProbe } from "./types";
 import {
-  EMPTY_HISTORY, applyLabelPatch, applyRatingPatch, applySelectionPatch, patchPath,
+  EMPTY_HISTORY, applyRatingPatch, applySelectionPatch, patchPath,
   popRedo, popUndo, pushPatch,
   type History, type Patch,
 } from "./undo";
-import { LABELS_STORAGE_KEY, readLabels, type Label } from "./labels";
 import { HISTORY_MAX, DEFAULT_HISTORY_LIMIT } from "./import-history";
 import {
   EMPTY_SCHEME, readScheme, writeScheme,
@@ -18,7 +17,7 @@ import {
 } from "./import-rules";
 import {
   XMP_MODE_STORAGE_KEY, XMP_QUEUE_LIMIT, buildDecisionWrite, dirOfPath, isDowngradeCandidate,
-  mergeRemoteLabels, mergeRemoteRatings, readXmpMode, remapRemoteDecisions,
+  mergeRemoteRatings, readXmpMode, remapRemoteDecisions,
   type XmpField, type XmpMode, type XmpNotice, type XmpStatus,
 } from "./xmp";
 import {
@@ -110,17 +109,17 @@ export function useScanner() {
 
   // ═══ Phase 5 · XMP 边车(档位 / 待同步队列 / 合并 / 可写性探测) ═══════
   // 这一整块是"边车"的**唯一**入口: 想读盘/写盘/改档位都走这里。
-  // 与 setRating / setLabel 并列在 hook 内(docs 会话 ④ 的 B 条): 组件里不许出现
-  // setRatings/setLabels, 也不许直接 invoke("write_decisions")。
+  // 与 setRating 并列在 hook 内(docs 会话 ④ 的 B 条): 组件里不许出现
+  // setRatings, 也不许直接 invoke("write_decisions")。
   const [xmpMode, setXmpModeState] = useState<XmpMode>(readXmpMode);
-  // 档位镜像: setRating/setLabel 必须是**引用稳定**的回调(档位一旦进依赖数组, 每次改档
+  // 档位镜像: setRating 必须是**引用稳定**的回调(档位一旦进依赖数组, 每次改档
   // 都会让所有卡片的 onRate 换引用、双层 memo 失效 —— 交接 §6 P2-6), 所以一律读 ref。
   const xmpModeRef = useRef<XmpMode>(xmpMode);
   // ask 档: 弹窗挂起中 / 本会话是否已经问过(未作答也算"问过了", 下次启动再问)
   const [xmpAskPending, setXmpAskPending] = useState(false);
   const xmpAskAnsweredRef = useRef(false);
   // 待同步队列: path → 要写的**字段集合**。src/xmp.ts 不变式 3: 不存值 ——
-  // 值在 flush 时从 ratingsRef/labelsRef 现读, 于是连按十次 Ctrl+Z 只写一次盘。
+  // 值在 flush 时从 ratingsRef 现读, 于是连按十次 Ctrl+Z 只写一次盘。
   const xmpQueueRef = useRef<Map<string, Set<XmpField>>>(new Map());
   const xmpTimerRef = useRef<number | undefined>(undefined);
   const xmpInFlightRef = useRef(false);
@@ -150,7 +149,7 @@ export function useScanner() {
   const activeFolderRef = useRef(activeFolder);
   /**
    * 提示/弹窗的**请求位**。
-   * 为什么不用 state 直接更新: `queueXmpWrite` 可能在 setRating/setLabel/undo 的
+   * 为什么不用 state 直接更新: `queueXmpWrite` 可能在 setRating/undo 的
    * updater 里被调用, 而 updater 是**渲染期**执行的(StrictMode 还跑两次) ——
    * 在渲染期 setState 是禁忌。所以先写 ref, 再由下面那段"渲染期搬运"转成 state
    * (React 官方允许的"渲染期调整状态", 条件是当场清空 ref → 必然收敛, 不会死循环)。
@@ -262,7 +261,7 @@ export function useScanner() {
     const items: DecisionWrite[] = [];
     for (const [path, fields] of q) {
       if (xmpFailedRef.current.has(path)) continue; // 本会话不再自动重试
-      items.push(buildDecisionWrite(path, fields, ratingsRef.current, labelsRef.current));
+      items.push(buildDecisionWrite(path, fields, ratingsRef.current));
     }
     q.clear();
     if (items.length === 0) {
@@ -346,7 +345,7 @@ export function useScanner() {
   }, [applyXmpMode, dropXmpQueue, probeXmpTarget, scheduleXmpFlush]);
 
   /**
-   * 一次"可能会写盘"的改动入口 —— setRating / setLabel / undo / redo 都走这里。
+   * 一次"可能会写盘"的改动入口 —— setRating / undo / redo 都走这里。
    * off: 什么都不做(绝不碰卡); ask 未答: 请求弹一次窗; ask 已被忽略: 本会话不写。
    *
    * ⚠️ **只碰 ref**: 它会在 updater(渲染期)里被调用, 所以这里不许 setState
@@ -386,7 +385,7 @@ export function useScanner() {
   }, [dropXmpQueue, setXmpMode]);
 
   /**
-   * 合并结果落地(边车 → 本机 map)。**唯一允许"写 ratings/labels 却不记补丁"的路径**
+   * 合并结果落地(边车 → 本机 map)。**唯一允许"写 ratings 却不记补丁"的路径**
    * (docs 会话 ④ 的 B 条):
    *  · 它是**外部真值校准**, 不是用户操作 —— 逐个 path 调 setRating 会为每张被合并的
    *    照片造一条补丁: 2000 张就把 100 深的撤销栈冲爆, 用户按 Ctrl+Z 会撤到"合并"这一步;
@@ -399,12 +398,6 @@ export function useScanner() {
     setRatings(next);
   }, []);
 
-  const applyMergedLabels = useCallback((next: Record<string, Label>) => {
-    labelsRef.current = next;
-    try { localStorage.setItem(LABELS_STORAGE_KEY, JSON.stringify(next)); } catch {}
-    setLabels(next);
-  }, []);
-
   // ═══ Phase 2 · 撤销/重做(patch stack) ═══════════════════════════════
   // 栈放 useState 而不是 useRef: 文档建议的 useRef 与"导出 canUndo/canRedo"
   // 自相矛盾 —— ref 不触发渲染, 那两个值会永远是首次渲染的 false(谎报)。
@@ -412,43 +405,10 @@ export function useScanner() {
   const [history, setHistory] = useState<History>(EMPTY_HISTORY);
   const [lastUndoPath, setLastUndoPath] = useState<string | null>(null);
 
-  // 补丁记录: 只由 setRating / 勾选三条路径 / setLabel 调用
+  // 补丁记录: 只由 setRating / 勾选三条路径调用
   const recordPatch = useCallback((p: Patch) => {
     setHistory((prev) => pushPatch(prev, p));
   }, []);
-
-  // ── Phase 4 · 颜色标签 ───────────────────────────────────────────────
-  // 独立 localStorage key(不动 imagefilter-ratings); 清除 = 删键, 读取时丢非法值
-  // —— 取舍见 src/labels.ts 文件头与 docs 4.1 / 4.5。
-  const [labels, setLabels] = useState<Record<string, Label>>(readLabels);
-
-  // 标签镜像: 与 ratingsRef 同款 —— 撤销要在同一 tick 内读到"当前"标签
-  // (连按两次 Ctrl+Z 时读闭包 state 会两次拿到旧值、静默丢掉第二条补丁),
-  // 同时让 setLabel 不必依赖 labels, 卡片 onLabel 引用稳定(双层 memo 不失效)。
-  const labelsRef = useRef<Record<string, Label>>(labels);
-
-  // 标签的**唯一写入点**(docs 前置约束 6): 无变化早退 → 记补丁 → 镜像 → 落盘。
-  // 任何地方直接调 setLabels 或直接写 localStorage 都会让撤销漏掉这一步 / 镜像过期。
-  const setLabel = useCallback((path: string, label: Label | null) => {
-    // 无变化早退(与 updater 里那条双保险): 因为下面的入队写在 updater **之外**
-    if ((labelsRef.current[path] ?? null) === label) return;
-    setLabels((prev) => {
-      // 无变化早退: 既避免多余渲染, 也让"Ctrl+2 长按连发"根本不产生补丁
-      // (含"给一张没有标签的照片清标签"这种空操作)
-      const before = prev[path] ?? null;
-      if (before === label) return prev;
-      recordPatch({ kind: "label", path, prev: before, next: label });
-      const next = { ...prev };
-      if (label === null) delete next[path]; else next[path] = label;
-      // 副作用写在 updater 内是既有写法(localStorage 本来就在这里); StrictMode 会把
-      // updater 调两次, 所以 pushPatch 必须做栈顶去重(见 src/undo.ts 不变式 1)。
-      labelsRef.current = next;
-      try { localStorage.setItem(LABELS_STORAGE_KEY, JSON.stringify(next)); } catch {}
-      return next;
-    });
-    // Phase 5: 入队边车(off 档在 queueXmpWrite 里直接返回, 所以"绝不碰卡"仍然成立)
-    queueXmpWrite(path, ["label"]);
-  }, [recordPatch, queueXmpWrite]);
 
   // 切文件夹 / 切设备必须清空两个栈(文档 Phase 2 关键陷阱): 否则会把 A 文件夹的
   // 评分/勾选撤销到 B 文件夹的展示上(勾选尤其危险: loadFolder 里已清空 selectedPaths,
@@ -556,7 +516,7 @@ export function useScanner() {
   const [analyzing, setAnalyzing] = useState(false);
   const [analysis, setAnalysis] = useState<Record<string, AnalysisResult>>({});
   // 分析结果镜像: runAnalysis 的增量合并要在"进入分析时"读到当前 map(见其注释),
-  // 与 ratingsRef / selectedPathsRef / labelsRef 同款纪律。
+  // 与 ratingsRef / selectedPathsRef 同款纪律。
   const analysisRef = useRef<Record<string, AnalysisResult>>(analysis);
   /** 分析结果的唯一写入口: 镜像与 state 一起更新, 不许分开写 */
   const commitAnalysis = useCallback((next: Record<string, AnalysisResult>) => {
@@ -574,11 +534,10 @@ export function useScanner() {
   });
   const [sortBy, setSortBy] = useState<"name" | "type" | "date">("name");
   const [starFilter, setStarFilter] = useState(0); // 0=all, 1-5=filter
-  // ── Phase 4 · 筛选三维度 + 排序方向 ──────────────────────────────────
+  // ── 筛选维度 + 排序方向 ──────────────────────────────────────────────
   // 都是**纯视图状态**: 不落盘、不入撤销栈(与 starFilter 同待遇, docs 4.5)。
-  // 语义: 星级 = ≥N星; 标签 = 空数组不过滤、多选命中任一; 分析 = all 不过滤,
+  // 语义: 星级 = ≥N星; 分析 = all 不过滤,
   // 其余要求"有分析结果且命中"(没分析过的一律不算, 这就是"未分析"提示的存在理由)。
-  const [labelFilter, setLabelFilter] = useState<Label[]>([]);
   const [flagFilter, setFlagFilter] = useState<FlagFilter>("all");
   // asc = "今天的观感"(name/type A→Z, date 新→旧), desc = 反转比较器。
   // 刻意不把 asc 理解成字面"旧→新": 否则第一次切到日期排序就会觉得排序反了(docs 4.5)。
@@ -637,15 +596,6 @@ export function useScanner() {
         // 与普通修改走同一条队列: 连撤十次会被合并成一次写(队列只存 path + 字段),
         // 所以这里不需要任何节流。放在 updater 内是安全的 —— queueXmpWrite 只碰 ref。
         queueXmpWrite(patch.path, ["rating"]);
-      } else if (patch.kind === "label") {
-        // 标签回放: 与评分同款 —— 写镜像 + 落盘 + setState, 三步一起(漏一步就"只退了 UI")
-        const next$ = applyLabelPatch(labelsRef.current, patch);
-        if (next$ !== labelsRef.current) {
-          labelsRef.current = next$;
-          try { localStorage.setItem(LABELS_STORAGE_KEY, JSON.stringify(next$)); } catch {}
-          setLabels(next$);
-        }
-        queueXmpWrite(patch.path, ["label"]);
       } else {
         const next$ = applySelectionPatch(selectedPathsRef.current, patch);
         if (next$ !== selectedPathsRef.current) selectPaths(next$);
@@ -674,15 +624,6 @@ export function useScanner() {
           setRatings(next$);
         }
         queueXmpWrite(patch.path, ["rating"]); // 同 undo: 重做也要落到边车
-      } else if (patch.kind === "label") {
-        // 重做 = 把 prev/next 对调后回放(生成新补丁, 不改栈里那份 —— 不变式 3)
-        const next$ = applyLabelPatch(labelsRef.current, { kind: "label", path: patch.path, prev: patch.next, next: patch.prev });
-        if (next$ !== labelsRef.current) {
-          labelsRef.current = next$;
-          try { localStorage.setItem(LABELS_STORAGE_KEY, JSON.stringify(next$)); } catch {}
-          setLabels(next$);
-        }
-        queueXmpWrite(patch.path, ["label"]);
       } else {
         const next$ = applySelectionPatch(selectedPathsRef.current, { kind: "selection", paths: patch.paths, prev: patch.next, next: patch.prev });
         if (next$ !== selectedPathsRef.current) selectPaths(next$);
@@ -800,21 +741,6 @@ export function useScanner() {
       try { localStorage.setItem("imagefilter-auto-advance", String(next)); } catch {}
       return next;
     });
-  }, []);
-
-  // ── Phase 4 · 颜色标签的修饰键(Ctrl / Alt) ───────────────────────────
-  // key imagefilter-label-modifier: 只有显式 "alt" 才算 Alt, 缺省/损坏一律当 Ctrl
-  // —— 与 autoAdvance 同款防御写法(别改成 useLocalStorageSetting: 那个 hook
-  // 对字符串虽能用, 但这里要的是"读取时兜底", 与既有两处开关保持一致)。
-  // 为什么可配: Tauri 的 WebView2 可能把 Ctrl+数字 / Ctrl+0 当浏览器加速键吃掉,
-  // 那样用户不用等改代码就能切到 Alt(docs 4.1)。
-  const [labelModifier, setLabelModifierState] = useState<"ctrl" | "alt">(() => {
-    try { return localStorage.getItem("imagefilter-label-modifier") === "alt" ? "alt" : "ctrl"; }
-    catch { return "ctrl"; }
-  });
-  const setLabelModifier = useCallback((v: "ctrl" | "alt") => {
-    setLabelModifierState(v);
-    try { localStorage.setItem("imagefilter-label-modifier", v); } catch {}
   }, []);
 
   // ═══ Phase 7 · Lightroom Classic 衔接(模式 2: 打开导入对话框) ═════════
@@ -1053,8 +979,6 @@ export function useScanner() {
           if (myGen === xmpGenRef.current) {
             const r = mergeRemoteRatings(ratingsRef.current, remotes);
             if (r.changed.length > 0) applyMergedRatings(r.map);
-            const l = mergeRemoteLabels(labelsRef.current, remotes);
-            if (l.changed.length > 0) applyMergedLabels(l.map);
           }
         } catch (err) {
           console.error("read_decisions:", err);
@@ -1087,7 +1011,7 @@ export function useScanner() {
     // Phase 5: on 档下每次打开文件夹都确认一次目标可写(每个目录每会话只真探一次)。
     // 不放在 browseDrive(浏览设备树)里: 那时还没有照片, 无谓地碰卡。
     if (xmpModeRef.current === "on") void probeXmpTarget(folderPath);
-  }, [applyMergedLabels, applyMergedRatings, probeXmpTarget]);
+  }, [applyMergedRatings, probeXmpTarget]);
 
   /**
    * 「这个**桌面键**还有没落盘的本地改动?」—— 事件合并的跳过判据。
@@ -1108,10 +1032,10 @@ export function useScanner() {
     []
   );
 
-  // 手机端改了评分/色标 → 服务端发事件(`decisions-changed`, 见 src-tauri/src/lib.rs 的
+  // 手机端改了评分 → 服务端发事件(`decisions-changed`, 见 src-tauri/src/lib.rs 的
   // `decisions_notifier`)→ 这里读回那几条边车并合并到本机 map。
   //
-  // 复用 loadFolder 用的**同一对** merge 函数 + 同一对落地函数, 所以撤销栈的既有不变式不受
+  // 复用 loadFolder 用的**同一个** merge 函数 + 落地函数, 所以撤销栈的既有不变式不受
   // 影响(**不许**逐个 path 调 setRating: 2000 张会把 100 深的撤销栈冲爆 —— 这条理由原样写在
   // `applyMergedRatings` 的注释里)。事件里只带 paths, 决策值仍然由 `read_decisions` 从边车读,
   // 与手机端写下去的是同一份真值。
@@ -1141,7 +1065,7 @@ export function useScanner() {
       const { listen } = await import("@tauri-apps/api/event");
       const off = await listen<{ paths: string[] }>("decisions-changed", async (e) => {
         // ① 闸门: XMP 档位为 on, **或**电脑刚批准过一次手机同步(方案 A 的显式同意窗口)。
-        // 后者让"手机点同步 → 电脑弹窗允许 → 星级/标签出现在电脑上"成立, 而不要求用户
+        // 后者让"手机点同步 → 电脑弹窗允许 → 星级出现在电脑上"成立, 而不要求用户
         // 先把全局 XMP 档位改成 on。
         const paths = e.payload?.paths ?? [];
         if (paths.length === 0) return;
@@ -1163,8 +1087,6 @@ export function useScanner() {
         if (local.length === 0) return;
         const r = mergeRemoteRatings(ratingsRef.current, local);
         if (r.changed.length > 0) applyMergedRatings(r.map);
-        const l = mergeRemoteLabels(labelsRef.current, local);
-        if (l.changed.length > 0) applyMergedLabels(l.map);
       });
       // 订阅是异步建好的: 组件在 await 期间卸载的话, 立刻退订而不是把监听器漏在事件总线上。
       if (alive) unlisten = off;
@@ -1176,7 +1098,7 @@ export function useScanner() {
       alive = false;
       unlisten?.();
     };
-  }, [applyMergedLabels, applyMergedRatings, isXmpPending]);
+  }, [applyMergedRatings, isXmpPending]);
 
   /** Load EXIF on demand when user selects a photo */
   /** Pick destination folder */
@@ -1419,9 +1341,8 @@ export function useScanner() {
     customFolder, setCustomFolder, useCustomFolder, setUseCustomFolder,
     analyzing, analysis, analysisNotice, runAnalysis, stopAnalysis,
     ratings, setRating, sortBy, setSortBy, starFilter, setStarFilter,
-    // Phase 4: 颜色标签 + 三个筛选维度 + 排序方向 + 标签修饰键
-    labels, setLabel, labelFilter, setLabelFilter, flagFilter, setFlagFilter,
-    sortDir, setSortDir, labelModifier, setLabelModifier,
+    flagFilter, setFlagFilter,
+    sortDir, setSortDir,
     // Phase 2: canUndo/canRedo 已导出, 但当前 UI(帮助文案)只写静态说明, 暂未消费
     // —— 若要加"撤销"按钮/置灰状态, 直接用这两个布尔值即可(它们随栈变化重渲染)
     undo, redo, canUndo, canRedo, lastUndoPath,

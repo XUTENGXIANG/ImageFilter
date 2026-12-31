@@ -97,6 +97,9 @@ data class ScannedPhotoDto(
  *
  * `null` = **不动**这个属性(不是清空) —— 与桌面端 `DecisionWrite` 同义;
  * 清空标签是显式的 `clearLabel = true`(两者必须区分, 否则撤销标签后旧值会复活)。
+ *
+ * [label] / [clearLabel] 是**兼容字段**: 色标功能已去掉, 新意图恒不带它们,
+ * 留着只为旧版本留下的待同步纯色标项还能 flush 出去。
  */
 @Serializable
 data class DecisionDto(

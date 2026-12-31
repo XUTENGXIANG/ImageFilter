@@ -59,7 +59,7 @@ enum class ReadAction {
 }
 
 /**
- * 读这个文件夹的**星级/色标**这条链路的中文文案表 —— 与 [PairingMessages] / [BrowseMessages] /
+ * 读这个文件夹的**星级**这条链路的中文文案表 —— 与 [PairingMessages] / [BrowseMessages] /
  * [ViewerMessages] / [WriteMessages] 同一种形状, 也放在 Kotlin 里(理由逐条相同: 文案要能在
  * JVM 单测里被钉住, 而安卓资源在单测里读不到)。
  *
@@ -80,7 +80,7 @@ object ReadMessages {
      * 手机端合成的码: 服务端 200 了, 但**没有把问到的每一张都回报回来**(少一条就落这一档)。
      *
      * 与 [WriteMessages.UNCONFIRMED] 同一条理由: 这不是"失败的原因不明", 而是**没有结论** ——
-     * 没被回报的那些照片, 电脑上到底是几星/什么色标, 这台手机此时**不知道**。所以张数只能说
+     * 没被回报的那些照片, 电脑上到底是几星, 这台手机此时**不知道**。所以张数只能说
      * "未统计"; 而已经回报回来的那些是真值, 照常采纳(见 `DecisionStore.pullRemote`)。
      *
      * 它**刻意不放进任何服务端码表**: 服务端永远不发它, "这个错从哪来"因此不会有第二种解释。
@@ -101,11 +101,11 @@ object ReadMessages {
      * **每一次**读取失败都必须说清的那件事。
      *
      * 读者是"已经在这台手机上打完分、正准备看筛选栏"的用户, 他此刻最可能误解的两件事:
-     *   ① 筛选栏上那些张数是不是"就是这些"(其实电脑上原有的星级/色标这次没读到, 数偏小);
+     *   ① 筛选栏上那些张数是不是"就是这些"(其实电脑上原有的星级这次没读到, 数偏小);
      *   ② 我刚才在这台手机上打的分是不是没了(**没有** —— 读取失败绝不碰本地意图)。
      */
     const val COUNTS_UNKNOWN_TAIL =
-        "在这之前，筛选栏上的张数说不出准确的数（它不会拿 0 顶上）：电脑上原有的星级/色标这次" +
+        "在这之前，筛选栏上的张数说不出准确的数（它不会拿 0 顶上）：电脑上原有的星级这次" +
             "没读到，而**你这台手机上的改动一个都没丢**。"
 
     /**
@@ -130,13 +130,13 @@ object ReadMessages {
 
     /** 读取这条链路**认不出来**的 HTTP 码(有动作, 但不猜原因)。 */
     fun httpGeneric(code: String): String = line(
-        "这个文件夹的星级/色标没读出来（原因这台手机不认识：$code）——点「重试读取」；" +
+        "这个文件夹的星级没读出来（原因这台手机不认识：$code）——点「重试读取」；" +
             "若一直失败，把这条码反馈给开发者",
     )
 
     /** 读取这条链路上认不出来的**手机合成码**那一档。 */
     fun clientGeneric(code: String): String = line(
-        "这个文件夹的星级/色标没能确认读到了什么（$code）——点「重试读取」再确认一次",
+        "这个文件夹的星级没能确认读到了什么（$code）——点「重试读取」再确认一次",
     )
 
     /**
@@ -156,9 +156,9 @@ object ReadMessages {
     fun headFor(f: DecisionReadFailure): String = when {
         f.source == ReadSource.HTTP && f.code == ApiErrorCodes.FORBIDDEN_PATH -> "电脑不允许读这个文件夹"
         f.source == ReadSource.HTTP && f.code == ApiErrorCodes.NOT_FOUND -> "电脑上找不到这个文件夹里的照片"
-        f.source == ReadSource.CLIENT && f.code == INCOMPLETE -> "这个文件夹的星级/色标只读回来一部分"
+        f.source == ReadSource.CLIENT && f.code == INCOMPLETE -> "这个文件夹的星级只读回来一部分"
         f.source == ReadSource.CLIENT && f.code == SIDECAR_UNREADABLE -> "有几张的边车在电脑上读不动"
-        else -> "这个文件夹的星级/色标没读出来"
+        else -> "这个文件夹的星级没读出来"
     }
 
     /**
@@ -222,8 +222,8 @@ object ReadMessages {
     /** 手机合成的码([ApiErrorCodes.CLIENT_SYNTHESIZED_CODES] + 本表自己的 [INCOMPLETE] / [SIDECAR_UNREADABLE])。 */
     private fun forClientCode(code: String): String = when (code) {
         INCOMPLETE -> line(
-            "电脑只回报了问到的**一部分**照片的星级/色标——有的没回来。" +
-                "已经回来的那些照样算数（该显示的星级/色标角标都会显示），但**张数**不敢替你数",
+            "电脑只回报了问到的**一部分**照片的星级——有的没回来。" +
+                "已经回来的那些照样算数（该显示的星级角标都会显示），但**张数**不敢替你数",
         )
         SIDECAR_UNREADABLE -> line(
             "电脑把问到的每一张都回报了，但其中**有几张的边车读不动**（最典型的是它正被别的程序" +

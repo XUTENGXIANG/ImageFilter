@@ -6,7 +6,6 @@ import { useTranslation } from "react-i18next";
 import { Movie, PictureOne } from "@icon-park/react";
 import { formatBytes } from "../lib/format";
 import type { ScannedPhoto } from "../types";
-import { LABEL_BG, type Label } from "../labels";
 
 /** 从文件名取扩展名标签 (dng→DNG, jpg→JPG, png→PNG...) */
 function formatBadge(fileName: string): string {
@@ -57,7 +56,6 @@ export const PhotoCard = memo(function PhotoCard({
   fit,
   analysis,
   rating,
-  label,
   onActivate,
   onToggleDirect,
   onOpen,
@@ -77,7 +75,6 @@ export const PhotoCard = memo(function PhotoCard({
   fit: "fit" | "fill";
   analysis?: { isBlurry?: boolean; isOverexposed?: boolean; isUnderexposed?: boolean; isBestInGroup?: boolean; duplicateGroup?: number | null };
   rating?: number;
-  label?: Label;
   onActivate: (mods: { ctrlKey: boolean; shiftKey: boolean }) => void;
   onToggleDirect: () => void;
   onOpen: (rect: { x: number; y: number; w: number; h: number; aspect?: number }) => void;
@@ -97,14 +94,10 @@ export const PhotoCard = memo(function PhotoCard({
   // ── 微交互(只在用户在场的变化时播, 首次挂载不播) ──
   const checkRef = useRef<HTMLSpanElement>(null);
   const checkMarkRef = useRef<HTMLSpanElement>(null);
-  const labelDotRef = useRef<HTMLSpanElement>(null);
   const starRowRef = useRef<HTMLDivElement>(null);
   useOnChange(isChecked, (_prev, next) => {
     popElement(checkRef.current, next ? 1 : 0.6);
     if (next) materializeElement(checkMarkRef.current, 0.3);
-  });
-  useOnChange(label, (_prev, next) => {
-    if (next) materializeElement(labelDotRef.current, 0.3);
   });
   useOnChange(rating ?? 0, (prev, next) => {
     if (next <= prev) return;
@@ -186,13 +179,6 @@ export const PhotoCard = memo(function PhotoCard({
         {analysis?.isUnderexposed && <Badge pop tone="under" label={t("grid.underexposed")} />}
         {analysis?.duplicateGroup != null && !analysis?.isBestInGroup && <Badge pop tone="dup" label={t("grid.duplicate")} />}
         {analysis?.isBestInGroup && <Badge pop tone="best" label={t("grid.best")} />}
-        {/* Phase 4: 颜色标签 —— **只读**展示(卡片不新增可点区域: 免得又多一个
-            "点了会不会勾选"的交互面)。鼠标入口是右键"颜色标签"子菜单,
-            键盘是 Ctrl/Alt + 1-5(修饰键在设置里选)。用圆点而不是图标/文字:
-            五种颜色本身就是信息, 这里也不适合挂 tooltip(卡片是 overflow-hidden)。 */}
-        {label && (
-          <span ref={labelDotRef} className={`inline-block w-3 h-3 mt-[3px] rounded-full border border-white/60 shadow ${LABEL_BG[label]}`} />
-        )}
       </div>
       {(rating ?? 0) > 0 && (
         <div ref={starRowRef} className="absolute bottom-1.5 right-1.5 text-[10px] text-amber-400">

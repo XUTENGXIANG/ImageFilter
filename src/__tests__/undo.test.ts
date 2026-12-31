@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import {
   EMPTY_HISTORY,
   UNDO_LIMIT,
-  applyLabelPatch,
   applyRatingPatch,
   applySelectionPatch,
   patchPath,
@@ -105,37 +104,6 @@ describe("applyRatingPatch(撤销方向: 回到 prev)", () => {
   });
 });
 
-describe("applyLabelPatch", () => {
-  it("回到 prev 标签", () => {
-    const p = { kind: "label", path: "a", prev: "red", next: "blue" } as Extract<
-      Patch,
-      { kind: "label" }
-    >;
-    expect(applyLabelPatch({ a: "blue" }, p)).toEqual({ a: "red" });
-  });
-
-  it("目标是无标签 = 删除键(不是留 null)", () => {
-    const p = { kind: "label", path: "a", prev: null, next: "red" } as Extract<
-      Patch,
-      { kind: "label" }
-    >;
-    const next = applyLabelPatch({ a: "red", b: "green" }, p);
-    expect(next).toEqual({ b: "green" });
-    expect("a" in next).toBe(false);
-  });
-
-  it("键本就不存在且目标无标签 = 已达成, 返回原引用", () => {
-    const cur = { b: "green" } as const;
-    const p = { kind: "label", path: "a", prev: null, next: "red" } as Extract<
-      Patch,
-      { kind: "label" }
-    >;
-    expect(applyLabelPatch({ ...cur }, p)).not.toBe(cur); // 新对象入参
-    const same = { b: "green" as const };
-    expect(applyLabelPatch(same, p)).toBe(same);
-  });
-});
-
 describe("applySelectionPatch / patchPath", () => {
   it("选择集整体回到 prev", () => {
     const p = { kind: "selection", paths: ["a"], prev: ["x", "y"], next: ["a"] } as Extract<
@@ -154,9 +122,8 @@ describe("applySelectionPatch / patchPath", () => {
     expect(applySelectionPatch(cur, p)).toBe(cur);
   });
 
-  it("patchPath: 评分/标签给路径, 选择给 null", () => {
+  it("patchPath: 评分给路径, 选择给 null", () => {
     expect(patchPath(rating("a", 0, 1))).toBe("a");
-    expect(patchPath({ kind: "label", path: "b", prev: null, next: "red" })).toBe("b");
     expect(patchPath({ kind: "selection", paths: ["a"], prev: [], next: ["a"] })).toBeNull();
   });
 });

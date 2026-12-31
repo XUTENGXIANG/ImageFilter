@@ -33,8 +33,6 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { kbd: "J", labelKey: "help.keep" },
       { kbd: "X", labelKey: "help.trash" },
       { kbd: "1-5", labelKey: "help.star" },
-      { kbd: "Ctrl/Alt+1-5", labelKey: "help.labelDesc" },
-      { kbd: "Ctrl/Alt+0", labelKey: "shortcuts.labelClear" },
       { kbd: "Ctrl+Z", labelKey: "help.undoDesc" },
       { kbd: "Ctrl+Shift+Z", labelKey: "shortcuts.redo" },
     ],

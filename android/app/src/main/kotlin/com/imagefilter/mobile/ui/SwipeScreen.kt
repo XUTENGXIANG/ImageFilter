@@ -3,30 +3,22 @@
 package com.imagefilter.mobile.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -72,7 +64,6 @@ import coil3.request.crossfade
 import com.imagefilter.mobile.data.Pairing
 import com.imagefilter.mobile.data.WriteAction
 import com.imagefilter.mobile.ui.components.AppErrorCard
-import com.imagefilter.mobile.ui.components.AppFilterChip
 import com.imagefilter.mobile.ui.components.AppHint
 import com.imagefilter.mobile.ui.components.AppIconButton
 import com.imagefilter.mobile.ui.components.AppIcons
@@ -109,7 +100,7 @@ import kotlin.math.hypot
  *     单指 = 平移, **滑卡禁用**; 双指落下立即取消滑卡判定;
  *   · **双击** → 以点击点为锚放大 2x / 还原 1x(弹簧过渡);
  *   · 缩回原始比例(1x, 或松手低于 1.05x)→ 恢复滑卡;
- *   · 长按**不做**特别的事: 色标面板**一直**在底部([RatingBar]), 少一个会跟滑卡抢手势的检测器。
+ *   · 长按**不做**特别的事: 星级条**一直**在底部([RatingBar]), 少一个会跟滑卡抢手势的检测器。
  *
  * ⚠️ **本文件的手势部分没有真机验证**(本轮没有设备, 也不为本任务引入 Compose UI 测试依赖):
  * `awaitEachGesture` 那一段是标准用法, 但"单指不抖成捏合、双指不误触发滑卡、回弹跟手"只能
@@ -126,7 +117,7 @@ fun SwipeScreen(
     /** 要滑的那些照片 —— **筛出来的**那一批(顺序逐字保留)。 */
     items: List<GridItem>,
     startIndex: Int = 0,
-    /** 星级/色标的本地镜像。**由网格建、由网格持有**(它必须活得比这一页久)。 */
+    /** 星级的本地镜像。**由网格建、由网格持有**(它必须活得比这一页久)。 */
     decisions: DecisionStore,
     /**
      * **持久待重试队列**(M3′ Task 3)—— 由网格建、与 [decisions] 用的是**同一个实例**。
@@ -462,7 +453,7 @@ fun SwipeScreen(
                                     }
                                 }
                                 // ── 轻点/双击: 短时、小位移、单指才算点按。
-                                //    单击本身不做事(不与星级/色标抢), 只记账等第二下;
+                                //    单击本身不做事(不与星级抢), 只记账等第二下;
                                 //    双击以点击点为锚放大/还原, mode 先写目标、显示层弹簧追。
                                 val tapSlopPx = with(density) { 24.dp.toPx() }
                                 val isTap = !multiTouch && !pinched &&
@@ -737,19 +728,17 @@ fun SwipeScreen(
                     )
                 }
 
-                // 底部: 星级 + 色标(滑卡做三态取舍, 星级做细分) —— 与查看器同一个组件。
-                // ⚠️ 这一页开了 advanceOnWriteSuccess, 所以**手点**星级/色标也会在写成功后前进:
+                // 底部: 星级(滑卡做三态取舍, 星级做细分) —— 与查看器同一个组件。
+                // ⚠️ 这一页开了 advanceOnWriteSuccess, 所以**手点**星级也会在写成功后前进:
                 // 那是 M2′ 为滑卡页装的规则("打完一张自动到下一张"), 真机上顺不顺手见 UNVERIFIED。
                 RatingBar(
                     rating = state.rating,
-                    label = state.label,
                     // 电脑上是几星(三态): 一次 1..5 星的绝对赋值在"不知道"时会被拦下(见 setRating)。
                     desktopRating = state.desktopRating,
                     desktopRatingFromWrite = state.desktopRatingFromWrite,
                     enabled = true,
                     writing = state.writing,
                     onRating = { stars -> scope.launch { vm.setRating(stars) } },
-                    onLabel = { label -> scope.launch { vm.setLabel(label) } },
                 )
             }
         }
@@ -957,65 +946,34 @@ private fun SwipeTopBar(
 }
 
 /**
- * 手势语义那一排: 当前映射的一句话 + 三档写入方式 + 左右互换。
+ * 手势语义那一排: 当前映射的一句话 + 左右互换。
  *
  * 配置**可改**就必须**看得见**: 改了不显示的话, 用户只能靠试才知道现在右滑写什么。
+ * 滑卡恒只写星级, 所以这里只剩方向这一件事可改。
  */
 @Composable
 private fun SwipeConfigRow(config: SwipeConfig, onConfig: (SwipeConfig) -> Unit) {
-    // 写入方式不是每张都要看的东西：默认只留一行手势图例，点「写入方式」才展开。
-    var open by remember { mutableStateOf(false) }
     val p = LocalPhotoPalette.current
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             // end 只留 sm: 按钮文字右缘 = sm + 按钮内边距 12 = page, 与图例左缘同一条参考线
             .padding(start = AppSpacing.page, end = AppSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = swipeLegend(config),
-                style = MaterialTheme.typography.bodySmall,
-                color = p.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            AppTextButton(
-                text = if (open) "收起" else "写入方式",
-                onClick = { open = !open },
-                color = p.textSecondary,
-            )
-        }
-        AnimatedVisibility(
-            visible = open,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-        ) {
-            Column {
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    for (mode in SwipeMode.entries) {
-                        AppFilterChip(
-                            selected = mode == config.mode,
-                            onClick = { onConfig(config.copy(mode = mode)) },
-                            label = modeName(mode),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(Modifier.weight(1f))
-                    AppTextButton(
-                        text = "左右互换",
-                        onClick = { onConfig(config.reversed()) },
-                        color = p.accentText,
-                    )
-                }
-            }
-        }
+        Text(
+            text = swipeLegend(config),
+            style = MaterialTheme.typography.bodySmall,
+            color = p.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        AppTextButton(
+            text = "左右互换",
+            onClick = { onConfig(config.reversed()) },
+            color = p.accentText,
+        )
     }
 }
 

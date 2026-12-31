@@ -61,13 +61,11 @@ export default {
     gridFitDesc: "Show the full frame, or fill the square tile",
     gridFitFit: "Full",
     gridFitFill: "Fill",
-    labelKeys: "Color label shortcut",
-    labelKeysDesc: "Label modifier (Alt if taken)",
     // Phase 5 · XMP sidecar (three-step switch, default "Ask" — changed from "Off" in session 6,
     // see src/xmp.ts::DEFAULT_XMP_MODE)
     // Status text shares this row's desc on purpose (adding a row means re-checking total height)
     // Kept to one line each (session ⑤ cleanup); the buttons carry the rest
-    xmpMode: "Write ratings/labels to .xmp",
+    xmpMode: "Write ratings to .xmp",
     xmpModeDesc: "Write .xmp sidecar; Off = app only",
     xmpModeOff: "Off",
     xmpModeAsk: "Ask",
@@ -117,8 +115,6 @@ export default {
     keep: "Keep (3★)",
     trash: "Reject (0★)",
     star: "Rate 1-5★",
-    label: "Ctrl/Alt+1-5",
-    labelDesc: "Color label (grid & viewer)",
     autoAdvance: "Auto-advance after rating",
     rotate: "Rotate (viewer)",
     nav: "Navigate (viewer)",
@@ -149,7 +145,6 @@ export default {
     gridNav: "Move focus",
     gridHomeEnd: "First / last photo",
     select: "Check / uncheck",
-    labelClear: "Clear color label",
     redo: "Redo",
     zoom: "Zoom in / out",
     closeViewer: "Close viewer",
@@ -179,10 +174,8 @@ export default {
     desc: "Copy matching photos to a folder (copy only, never overwrite on clash, XMP sidecars included)",
     minStars: "At least",
     anyStars: "Any",
-    labels: "Color labels",
-    anyLabels: "Any (click a dot to choose)",
     matched: "{n} photos in this folder match",
-    noneMatched: "No photos match yet — pick a star rating or label",
+    noneMatched: "No photos match yet — pick a star rating",
     pickDest: "Choose export folder",
     dest: "Export to: {dir}",
     start: "Export {n}",
@@ -318,18 +311,6 @@ export default {
     fileRuleOriginal: "original",
   },
 
-  // ── Color labels (Phase 4) ──
-  label: {
-    title: "Color labels",
-    red: "Red",
-    yellow: "Yellow",
-    green: "Green",
-    blue: "Blue",
-    purple: "Purple",
-    clear: "Clear label",
-    none: "None",
-  },
-
   menu: {
     importSelected: "Import selected",
     importCount: "Import {n}",
@@ -414,7 +395,6 @@ export default {
     undo: "Undid",
     undoRedo: "Redid",
     ratingChange: "{prev}★ → {next}★",
-    labelChange: "{prev} → {next}",
     selectionChange: "{n} selected",
   },
 
@@ -422,7 +402,7 @@ export default {
   // Error codes mirror XmpError::code() in src-tauri/src/xmp.rs (whitelisted on the
   // front end, then used as the dynamic prefix `xmp.err.<code>`; unknown falls back).
   xmp: {
-    askTitle: "Write ratings/labels into .xmp?",
+    askTitle: "Write ratings into .xmp?",
     askBody: "A sidecar file with the same name will be created next to each photo (e.g. IMG_1234.xmp) so Lightroom / digiKam can read these decisions. Only .xmp files are added or updated — your photos are never modified or deleted.",
     askYes: "Write .xmp",
     askNo: "Local only",
@@ -602,7 +582,7 @@ export default {
   // Sync confirmation gate (option A)
   sync: {
     requestTitle: "Sync request from phone",
-    requestBody: "This phone wants to sync ratings and labels. It will only push pending changes and re-read the desktop after you allow it.",
+    requestBody: "This phone wants to sync ratings. It will only push pending changes and re-read the desktop after you allow it.",
     device: "Device: {name}",
     items: "{n} pending item(s)",
     expiresIn: "This request expires in {seconds}s",

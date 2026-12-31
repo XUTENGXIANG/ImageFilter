@@ -10,7 +10,6 @@ import com.imagefilter.mobile.ui.DesktopRating
 import com.imagefilter.mobile.ui.Filters
 import com.imagefilter.mobile.ui.GRID_EMPTY
 import com.imagefilter.mobile.ui.GridItem
-import com.imagefilter.mobile.ui.LABELS
 import com.imagefilter.mobile.ui.NOT_COUNTED
 import com.imagefilter.mobile.ui.SyncState
 import com.imagefilter.mobile.ui.applyFilters
@@ -32,7 +31,7 @@ import org.junit.Test
  *
  * 这里钉四件事, 每一件都对应一种真实会发生的坏结果:
  *   ① **未评分的照片不算命中任何一个星级下限** —— 否则"筛 ≥3 星"会把没看过的照片全带进来;
- *   ② 三个维度之间是**与**、色标内部是**或**(两条语义各有独立用例, 混了必然有一边是错的);
+ *   ② 两个维度之间是**与**;
  *   ③ **张数在没有权威值时说"未统计", 不拿 0 / 不拿"已知的那些"顶上** —— 这是本任务
  *      点名的一条纪律("not measured" vs "0"), 而且它必须与浏览页用**同一个词**;
  *   ④ "有照片但全被筛掉"与"这个文件夹里没有照片"是**两句不同的话**。
@@ -57,14 +56,14 @@ class FiltersTest {
     private val photos = listOf(p("a.jpg"), p("b.jpg"), p("c.jpg"))
 
     private val decisions = mapOf(
-        "a.jpg" to Decision("a.jpg", rating = 5, label = "green"),
-        "b.jpg" to Decision("b.jpg", rating = 2, label = "red"),
+        "a.jpg" to Decision("a.jpg", rating = 5),
+        "b.jpg" to Decision("b.jpg", rating = 2),
         // c.jpg 没有任何决策 —— 这是关键边界
     )
 
     private fun names(r: List<ScannedPhotoDto>) = r.map { it.fileName }
 
-    // ── ① 三个维度的语义 ────────────────────────────────────────────────────
+    // ── ① 两个维度的语义 ────────────────────────────────────────────────────
 
     @Test
     fun no_filter_returns_everything() {
@@ -102,30 +101,8 @@ class FiltersTest {
     }
 
     @Test
-    fun label_filter_is_an_or_union() {
-        assertEquals(2, applyFilters(photos, decisions, Filters(labels = setOf("green", "red"))).size)
-        assertEquals(1, applyFilters(photos, decisions, Filters(labels = setOf("red"))).size)
-        assertEquals(listOf("b.jpg"), names(applyFilters(photos, decisions, Filters(labels = setOf("red")))))
-    }
-
-    @Test
-    fun a_photo_without_a_label_matches_no_label_filter() {
-        // c.jpg 没有任何决策, b.jpg 的色标不在集合里 —— 两个都不许因为"没有标签"而漏进来。
-        assertEquals(
-            listOf("a.jpg"),
-            names(applyFilters(photos, decisions, Filters(labels = setOf("green", "blue")))),
-        )
-    }
-
-    @Test
-    fun star_and_label_filters_combine_with_and() {
-        val r = applyFilters(photos, decisions, Filters(minStars = 3, labels = setOf("red")))
-        assertEquals(0, r.size)   // b 是红标但只有 2 星 → 两个条件同时满足的没有
-    }
-
-    @Test
     fun the_unsynced_dimension_keeps_only_what_the_phone_has_not_written_yet() {
-        // 纪律③的第三个维度: 只看"这台手机改了但电脑还没确认"的那些。
+        // 纪律③的第二个维度: 只看"这台手机改了但电脑还没确认"的那些。
         // 远端读到的值(UNTOUCHED)与已经写成的(SYNCED)**都不算** —— 把它们算进来,
         // 这个筛选立刻变成整页都是"未同步"。
         val d = mapOf(
@@ -141,13 +118,13 @@ class FiltersTest {
     }
 
     @Test
-    fun all_three_dimensions_are_anded_together() {
+    fun both_dimensions_are_anded_together() {
         val d = mapOf(
-            "a.jpg" to Decision("a.jpg", rating = 5, label = "green", sync = SyncState.UNSYNCED),
-            "b.jpg" to Decision("b.jpg", rating = 5, label = "green", sync = SyncState.SYNCED),
-            "c.jpg" to Decision("c.jpg", rating = 4, label = "green", sync = SyncState.UNSYNCED),
+            "a.jpg" to Decision("a.jpg", rating = 5, sync = SyncState.UNSYNCED),
+            "b.jpg" to Decision("b.jpg", rating = 5, sync = SyncState.SYNCED),
+            "c.jpg" to Decision("c.jpg", rating = 4, sync = SyncState.UNSYNCED),
         )
-        val f = Filters(minStars = 5, labels = setOf("green"), onlyUnsynced = true)
+        val f = Filters(minStars = 5, onlyUnsynced = true)
         assertEquals(listOf("a.jpg"), names(applyFilters(photos, d, f)))
     }
 
@@ -184,19 +161,7 @@ class FiltersTest {
         assertTrue(matchesFilters(null, Filters()))
     }
 
-    // ── ② 条件本身的合法性(闭集 / 范围) ─────────────────────────────────────
-
-    @Test
-    fun the_label_set_is_the_desktop_five_and_a_sixth_colour_is_a_programming_error() {
-        var threw = false
-        try {
-            Filters(labels = setOf("chartreuse"))
-        } catch (e: IllegalArgumentException) {
-            threw = true
-        }
-        assertTrue("闭集之外的颜色传进来只能是编程错误(与 Decision.withLabel 同一条)", threw)
-        assertEquals(5, LABELS.size)
-    }
+    // ── ② 条件本身的合法性(范围) ───────────────────────────────────────────
 
     @Test
     fun the_star_floor_is_a_closed_range_too() {
@@ -218,11 +183,9 @@ class FiltersTest {
         assertNull("没有筛选时不许显示一句空话", Filters().summary)
         assertEquals("≥3★", Filters(minStars = 3).summary)
         assertEquals("仅未同步", Filters(onlyUnsynced = true).summary)
-        // 色标按**闭集顺序**列(不是 Set 的迭代顺序): 同一个条件必须永远画出同一句话
-        assertEquals("色标：红/绿", Filters(labels = setOf("green", "red")).summary)
         assertEquals(
-            "≥3★ · 色标：红/紫 · 仅未同步",
-            Filters(minStars = 3, labels = setOf("purple", "red"), onlyUnsynced = true).summary,
+            "≥3★ · 仅未同步",
+            Filters(minStars = 3, onlyUnsynced = true).summary,
         )
     }
 
@@ -255,9 +218,6 @@ class FiltersTest {
         assertEquals("3 张有 ≥2 星(a 5 星 / b 2 星 / c 3 星)", "3", counts.starText(2))
         assertEquals("2 张有 ≥3 星(a 5 星 / c 3 星)", "2", counts.starText(3))
         assertEquals("1 张有 ≥5 星(a)", "1", counts.starText(5))
-        assertEquals("1 张绿标", "1", counts.labelText("green"))
-        assertEquals("1 张红标", "1", counts.labelText("red"))
-        assertEquals("0 张蓝标是真的 0(此时它是有权威值的)", "0", counts.labelText("blue"))
         assertEquals("未同步的张数只数 UNTOUCHED/UNSYNCED 里的 UNSYNCED", "1", counts.unsynced.toString())
     }
 
@@ -267,7 +227,6 @@ class FiltersTest {
         // 这一条与下一条合起来把"两个 0"分得清清楚楚。
         val counts = filterCounts(listOf("a.jpg"), emptyMap(), decisionsKnown = true)
         assertEquals("0", counts.starText(3))
-        assertEquals("0", counts.labelText("green"))
         assertEquals(0, counts.unsynced)
         assertNotEquals(COUNT_UNKNOWN, counts.starText(3))
     }
@@ -290,7 +249,7 @@ class FiltersTest {
 
     @Test
     fun unknown_counts_say_so_instead_of_guessing_a_number() {
-        // 电脑上原有的星级/色标这次没读到 ⇒ 手机上数出来的只是**下界**。拿它当答案比"不知道"更坏:
+        // 电脑上原有的星级这次没读到 ⇒ 手机上数出来的只是**下界**。拿它当答案比"不知道"更坏:
         // 用户会照着"只有 1 张 4 星"去筛, 而电脑上可能还有 200 张。
         val d = mapOf("a.jpg" to Decision("a.jpg", rating = 4, sync = SyncState.SYNCED))
         val paths = photos.map { it.path }
@@ -302,7 +261,6 @@ class FiltersTest {
         for (wrong in listOf("0", "1", "2", "3")) {
             assertNotEquals("未统计不许变成任何一个数(至少不是 $wrong)", wrong, counts.starText(4))
         }
-        assertEquals(COUNT_UNKNOWN, counts.labelText("green"))
         assertEquals(COUNT_UNKNOWN, counts.starText(1))
     }
 
@@ -341,15 +299,15 @@ class FiltersTest {
     // ── ⑥ 角标的无障碍描述 ─────────────────────────────────────────────────
 
     @Test
-    fun the_cell_description_carries_the_rating_the_colour_and_the_unsynced_marker() {
+    fun the_cell_description_carries_the_rating_and_the_unsynced_marker() {
         val cell = item("a.jpg")
         assertEquals("没有决策时只说文件名", "a.jpg", cellDescription(cell, null, ratingKnown = true))
         assertEquals(
-            "星/色标/未同步都要能被读出来(边框对读屏完全不可见)",
-            "a.jpg，4 星，红色标，未同步",
+            "星级/未同步都要能被读出来(边框对读屏完全不可见)",
+            "a.jpg，4 星，未同步",
             cellDescription(
                 cell,
-                Decision("a.jpg", rating = 4, label = "red", sync = SyncState.UNSYNCED),
+                Decision("a.jpg", rating = 4, sync = SyncState.UNSYNCED),
                 ratingKnown = true,
             ),
         )
@@ -360,10 +318,10 @@ class FiltersTest {
         )
         assertEquals(
             "已同步/远端读到的项不许读出'未同步'",
-            "a.jpg，5 星，绿色标",
+            "a.jpg，5 星",
             cellDescription(
                 cell,
-                Decision("a.jpg", rating = 5, label = "green", sync = SyncState.UNTOUCHED),
+                Decision("a.jpg", rating = 5, sync = SyncState.UNTOUCHED),
                 ratingKnown = true,
             ),
         )

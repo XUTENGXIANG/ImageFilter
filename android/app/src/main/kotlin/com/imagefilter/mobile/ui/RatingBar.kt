@@ -5,8 +5,6 @@ package com.imagefilter.mobile.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Box
@@ -29,7 +27,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -41,40 +38,21 @@ import com.imagefilter.mobile.ui.components.rememberAppHaptics
 import com.imagefilter.mobile.ui.theme.AppMotion
 import com.imagefilter.mobile.ui.theme.AppSpacing
 import com.imagefilter.mobile.ui.theme.LocalPhotoPalette
-import com.imagefilter.mobile.ui.theme.PhotoColors
 
 /**
- * 五色标签对应的颜色。**只在这里出现一次** —— 与 [LABELS] 的取值一一对应
- * (桌面端 `labels.ts` 的五色). 颜色不是协议的一部分, 协议只是那五个字符串。
+ * 查看器底部的**星级条** —— M2′ 的价值点就是这一行上面的每一次点击。
  *
- * `internal` 而不是 `private`: 网格格子的色标角标([GridCells.kt])要画**同一个**颜色 ——
- * 两处各写一份调色板, 迟早有一处忘记跟着改, 而"红标"在筛选栏与格子上就不是一个红了。
- */
-internal val LABEL_COLORS: Map<String, Color> = mapOf(
-    "red" to PhotoColors.LabelRed,
-    "yellow" to PhotoColors.LabelYellow,
-    "green" to PhotoColors.LabelGreen,
-    "blue" to PhotoColors.LabelBlue,
-    "purple" to PhotoColors.LabelPurple,
-)
-
-/**
- * 查看器底部的**星级 + 色标条** —— M2′ 的价值点就是这一行上面的每一次点击。
- *
- * 这个 Composable 里**没有一条业务判断**: 星级/色标是什么来自状态(真相在 [DecisionStore]),
- * "再点一次当前颜色 = 清掉"来自 [labelAfterTap], "写成功了没有"来自服务端回报。
- * 它只做两件事: 把点击变成回调, 把状态画出来。
+ * 这个 Composable 里**没有一条业务判断**: 星级是什么来自状态(真相在 [DecisionStore]),
+ * "写成功了没有"来自服务端回报。它只做两件事: 把点击变成回调, 把状态画出来。
  *
  * 苹果风落点: 从"整宽 S1 条"改成一张**浮起来的圆角卡片**（18dp、S2、四周留 12dp）;
- * 星星换成自绘图标（实心/空心）, 每颗 44dp 命中; 色点外圈也是 44dp。打分/选色给一次
- * 触觉 —— 这一页用户的眼睛在看照片, 手指需要知道"点到了"。
+ * 星星换成自绘图标（实心/空心）, 每颗 44dp 命中。打分给一次触觉 ——
+ * 这一页用户的眼睛在看照片, 手指需要知道"点到了"。
  */
 @Composable
 fun RatingBar(
     /** 当前这张的星级; `null` = 还没定过, `0` = 明确废弃。 */
     rating: Int?,
-    /** 当前这张的色标([LABELS] 里的一个或 null)。 */
-    label: String?,
     /** **电脑上**这一张的星级(三态): 不知道时画未知角标并把话说清(见本函数 KDoc)。 */
     desktopRating: DesktopRating,
     /**
@@ -89,14 +67,13 @@ fun RatingBar(
     /** 正在写给电脑(显示一行进度说明)。 */
     writing: Boolean,
     onRating: (Int) -> Unit,
-    onLabel: (String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val p = LocalPhotoPalette.current
     Column(
         modifier = modifier
             .fillMaxWidth()
-            // 底部要让开系统手势条: 否则那条半透明手势把手会横穿色标那一行。
+            // 底部要让开系统手势条: 否则那条半透明手势把手会横穿星级那一行。
             .bottomBarInsets()
             .padding(horizontal = AppSpacing.md, vertical = AppSpacing.sm),
     ) {
@@ -142,32 +119,6 @@ fun RatingBar(
                         color = p.textSecondary,
                     )
                 }
-            }
-
-            Spacer(Modifier.size(2.dp))
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "色标",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = p.textSecondary,
-                )
-                Spacer(Modifier.width(4.dp))
-                for (name in LABELS) {
-                    LabelDot(
-                        name = name,
-                        selected = label == name,
-                        enabled = enabled,
-                        onClick = { onLabel(labelAfterTap(label, name)) },
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                // 当前色标的中文名(肉眼能看出"点上去了没有")
-                Text(
-                    text = if (label == null) "无标签" else "标签：${labelName(label)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = p.textMuted,
-                )
             }
         }
     }
@@ -241,57 +192,6 @@ private fun StarButton(
                     scaleX = scale
                     scaleY = scale
                 },
-        )
-    }
-}
-
-/** 一个色标圆点。44dp 命中区包着 22dp 的色点 —— 视觉不变, 手指不用瞄准。 */
-@Composable
-private fun LabelDot(
-    name: String,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    val p = LocalPhotoPalette.current
-    val haptics = rememberAppHaptics()
-    val source = remember { MutableInteractionSource() }
-    val color = LABEL_COLORS[name] ?: p.textMuted
-    // 1dp 描边: 浅色 / 深色都让色点在照片与面板上有一条自己的边界 —— 颜色本身是数据,
-    // 但"这是一个圆点"不该靠背景色碰巧相同来判断。选中时把描边加粗到 2dp(第二重信号)。
-    val ringWidth = if (selected) 2.dp else 1.dp
-    val ringColor = if (selected) p.textPrimary else p.labelRing
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .appClickable(
-                interactionSource = source,
-                enabled = enabled,
-                role = Role.Button,
-                onClickLabel = "色标 ${labelName(name)}",
-                onClick = {
-                    haptics.tick()
-                    onClick()
-                },
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        val dotScale by animateFloatAsState(
-            targetValue = if (selected) 1.22f else 1f,
-            animationSpec = AppMotion.bouncy,
-            label = "label-dot-scale",
-        )
-        Box(
-            modifier = Modifier
-                .size(22.dp)
-                .graphicsLayer {
-                    scaleX = dotScale
-                    scaleY = dotScale
-                }
-                .clip(CircleShape)
-                .background(color)
-                .border(ringWidth, ringColor, CircleShape),
         )
     }
 }

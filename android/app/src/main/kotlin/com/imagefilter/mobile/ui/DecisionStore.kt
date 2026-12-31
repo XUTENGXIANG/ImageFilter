@@ -30,15 +30,9 @@ import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 
 /**
- * 五色标签 —— 取值与桌面端 `src/labels.ts` 完全一致(服务端只认这五个字符串)。
- * 桌面端的色标是**闭集**, 所以手机端也不许发明第六种颜色。
+ * 旧色标的中文名 —— **只剩兼容用途**: 待重试面板要说清一条旧版本留下的纯色标待同步项
+ * 写的是什么([pendingTargetText])。新界面不再产生色标, 不是协议的一部分。
  */
-val LABELS: List<String> = listOf("red", "yellow", "green", "blue", "purple")
-
-/** 点一个色标: 点**当前这个** = 清掉它(走 `clearLabel`), 点别的 = 设为它。 */
-fun labelAfterTap(current: String?, tapped: String): String? = if (current == tapped) null else tapped
-
-/** 色标的中文名(只用于界面上的气泡/读屏, 不是协议的一部分)。 */
 fun labelName(label: String?): String = when (label) {
     "red" -> "红"
     "yellow" -> "黄"
@@ -62,7 +56,7 @@ fun labelName(label: String?): String = when (label) {
  * 所以在 [Unknown] 下保留那一支**一个字节都不许写**(判据在 `decideSwipe`)。
  *
  * 注意它描述的是**电脑**, 不是这台手机上的意图: 只有 [DecisionStore] 读回来的东西才能让它
- * 不是 [Unknown](本地打分/标色与它无关, 见 [Decision.desktopRating])。
+ * 不是 [Unknown](本地打分与它无关, 见 [Decision.desktopRating])。
  */
 sealed interface DesktopRating {
     /** 服务端明确回报了这一张**没有**星级(读过, 而且读了它)。 */
@@ -82,6 +76,9 @@ sealed interface DesktopRating {
  *   · `rating = null` / `label = null` + `clearLabel = false` = **不动这个属性**;
  *   · `clearLabel = true` = 明确要把边车里的标签**删掉**。
  * 混成一个(null 当成"清空"), 用户撤销标签后边车里的旧值会在下次读盘时复活。
+ *
+ * ⚠️ [label] / [clearLabel] 是**兼容字段**: 色标功能已去掉, 新意图恒不带它们
+ * (见 [withRating]); 留着只为旧版本留下的待同步纯色标项还能 flush 出去、不卡队列。
  */
 data class Decision(
     val path: String,
@@ -126,21 +123,26 @@ data class Decision(
      */
     val hasLocalIntent: Boolean get() = sync != SyncState.UNTOUCHED
 
-    /** 打星(0..=5)。`0` 是"废弃", 与服务端 `xmp:Rating` 的取值一致。 */
+    /**
+     * 打星(0..=5)。`0` 是"废弃", 与服务端 `xmp:Rating` 的取值一致。
+     *
+     * 新意图**恒不带色标**: 远端读回来的 / 已被确认的 [label] 不随星级重发
+     * (`label = null` 是"不动", 电脑上原有的色标不受影响)。只有一个例外 ——
+     * 还没被电脑确认的旧色标决定([SyncState.UNSYNCED], 旧版本留下的待同步项)
+     * 原样留着等它 flush, 不许因为用户顺手打了个星就被静默丢掉。
+     */
     fun withRating(stars: Int): Decision {
         require(stars in 0..5) { "星级只能是 0..5(0 = 废弃), 收到的是 $stars" }
-        return copy(rating = stars, sync = SyncState.UNSYNCED, lastError = null)
-    }
-
-    /** 标色(或 `null` = 清掉)。取值是 [LABELS] 这个闭集, 与服务端一致。 */
-    fun withLabel(label: String?): Decision {
-        require(label == null || label in LABELS) {
-            "色标只能是 ${LABELS.joinToString("/")} 之一, 收到的是 $label"
-        }
-        return if (label == null) {
-            copy(label = null, clearLabel = true, sync = SyncState.UNSYNCED, lastError = null)
+        return if (sync == SyncState.UNSYNCED) {
+            copy(rating = stars, sync = SyncState.UNSYNCED, lastError = null)
         } else {
-            copy(label = label, clearLabel = false, sync = SyncState.UNSYNCED, lastError = null)
+            copy(
+                rating = stars,
+                label = null,
+                clearLabel = false,
+                sync = SyncState.UNSYNCED,
+                lastError = null,
+            )
         }
     }
 
@@ -334,8 +336,8 @@ internal fun afterAck(current: Decision?, sent: DecisionDto, failure: WriteFailu
  *     (`src-tauri/src/xmp.rs::DecisionWrite`); 桌面端读到 `0` 就把本地那个键删掉
  *     (`src/xmp.ts::mergeRemoteRatings`), 而桌面端自己的 Ctrl+Z 走的正是这条
  *     (`src/undo.ts::applyRatingPatch`, `prev` 是 `number`, "之前没评过"就是 `0`);
- *   · **色标 → `clearLabel = true`**: 删掉标签是显式的一次性命令(`[Decision.clearLabel]`,
- *     与 [Decision.withLabel] 同一条), 光发 `label = null` 只会让旧标签在下次读盘时复活。
+ *   · **色标 → `clearLabel = true`**: 删掉标签是显式的一次性命令([Decision.clearLabel]),
+ *     光发 `label = null` 只会让旧标签在下次读盘时复活。(兼容路径: 只对旧色标决定成立。)
  *
  * ⚠️ 判据是"**现在**电脑上带着一个 `before` 表达不出来的值", 与 `before` 是不是本地意图无关:
  * 一份 `{rating = null}` 的本地意图(例如"只加过标签"的那一份)后来被抬到 3 星, 电脑上同样是我们
@@ -642,7 +644,7 @@ class DecisionStore(
     private val remote = LinkedHashMap<String, Decision>()
 
     /**
-     * **服务端确认过**的路径(回报里有它, 哪怕它没有星级/色标)。
+     * **服务端确认过**的路径(回报里有它, 哪怕它没有星级)。
      *
      * 这是"电脑上这一张是什么"的知识本身, 而 [remote] 只是那份知识**有值时**的镜像 ——
      * 两者必须分开, 否则"服务端回报了这一张没有星级"与"这台手机没读到这一张"又会混成一个
@@ -895,7 +897,7 @@ class DecisionStore(
     }
 
     /**
-     * 用户改了一下(星级/色标): 立即生效(乐观更新), 并把它标成**未同步**。
+     * 用户改了一下(星级): 立即生效(乐观更新), 并把它标成**未同步**。
      *
      * 即使值没变(又点了一次同一颗星)也标未同步: 本地这份意图**确实**还没被电脑确认过。
      * 随后的推送里服务端会回 `skipped`(changed=false 不写), 那时再落成已同步。
@@ -1114,7 +1116,7 @@ class DecisionStore(
      * [PendingStore.reconcile])。
      *
      * 为什么放在这个类里: 只有它知道"电脑确认了什么"([applyAck] 是唯一改同步状态的地方)。
-     * 放在界面那一层就意味着每一条写入链路(打星 / 标色 / 滑卡 / 撤销 / 重试)都得自己记得调一次
+     * 放在界面那一层就意味着每一条写入链路(打星 / 滑卡 / 撤销 / 重试)都得自己记得调一次
      * —— 漏一处就是"那一种操作在离线时不被持久化", 而且**看不出来**。
      *
      * 调用点覆盖全部写入链路: [enqueueSync] 入队即防抖触发、[drainSyncQueue] 启动、
@@ -1254,8 +1256,8 @@ class DecisionStore(
     /**
      * 记下"这一张的星级就是我们刚写进去的那个值, 而且服务端确认了"。
      *
-     * ⚠️ **只在这一批真的碰了星级时才记**([DecisionDto.rating] 非 null): 一次只改色标的写入
-     * 关于星级**什么都没告诉我们** —— 拿它去更新星级知识, 就是无中生有。
+     * ⚠️ **只在这一批真的碰了星级时才记**([DecisionDto.rating] 非 null): 一次不带星级的写入
+     * (旧待同步纯色标项 flush)关于星级**什么都没告诉我们** —— 拿它去更新星级知识, 就是无中生有。
      *
      * [known] 一起加进来: [written] 里的路径本来就必须同时"知道", 两个集合各写一半会让
      * `knows()` 与 `desktopRating` 说出互相矛盾的话(一个说不认识、一个说 4 星)。

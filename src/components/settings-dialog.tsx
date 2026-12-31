@@ -54,9 +54,6 @@ interface Props {
   /** 缩略图显示: fit = 完整构图(默认), fill = 填满方形格子 */
   gridFit: "fit" | "fill";
   onGridFitChange: (v: "fit" | "fill") => void;
-  /** Phase 4: 颜色标签用哪个修饰键(Ctrl / Alt)。见 docs 4.1 */
-  labelModifier: "ctrl" | "alt";
-  onLabelModifierChange: (v: "ctrl" | "alt") => void;
   /** Phase 5: XMP 边车三档开关 + 常驻状态行(见 docs §5.2/§5.3) */
   xmpMode: XmpMode;
   onXmpModeChange: (m: XmpMode) => void;
@@ -1079,7 +1076,6 @@ export function SettingsDialog({
   autoAdvance, onToggleAutoAdvance,
   showCounts, onToggleShowCounts,
   gridFit, onGridFitChange,
-  labelModifier, onLabelModifierChange,
   xmpMode, onXmpModeChange, xmpStatus,
   lrcProbe, lrcMode, onLrcModeChange, onReprobeLightroom,
   glassOpacity, onGlassOpacityChange, backgroundOpacity, onBackgroundOpacityChange,
@@ -1202,8 +1198,7 @@ export function SettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* max-h 从 80vh 抬到 88vh + 行距 4→3: 让 9 行设置尽量一屏放下(会话 ③ 加了
-          "颜色标签快捷键"那一行后, 内容超过 80vh → 右侧滚动条回来了)。
+      {/* max-h 从 80vh 抬到 88vh + 行距 4→3: 让设置行尽量一屏放下。
           no-scrollbar 兜底: 万一窗口太矮还是要滚, 滚轮/触控板照旧可用, 但不显示侧边滚动条。 */}
       <DialogContent className="flex w-[420px] sm:max-w-[420px] max-h-[88vh] flex-col gap-0 overflow-hidden p-0">
         <div className="min-h-0 flex-1 overflow-auto no-scrollbar">
@@ -1264,19 +1259,6 @@ export function SettingsDialog({
                 { value: "fit" as const, label: t("settings.gridFitFit") },
                 { value: "fill" as const, label: t("settings.gridFitFill") },
               ]}
-            />
-          </SettingRow>
-
-          {/* Phase 4: 颜色标签的修饰键。分段按钮与上面的"语言"同一套写法。
-              之所以让用户选: Tauri 的 WebView2 可能把 Ctrl+数字当浏览器加速键吃掉 */}
-          <SettingRow title={t("settings.labelKeys")} desc={t("settings.labelKeysDesc")}>
-            <SegmentedControl
-              value={labelModifier}
-              onChange={onLabelModifierChange}
-              options={[
-                { value: "ctrl", label: "Ctrl" },
-                { value: "alt", label: "Alt" },
-              ] as const}
             />
           </SettingRow>
 

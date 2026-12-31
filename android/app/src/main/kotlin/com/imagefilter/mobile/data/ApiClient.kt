@@ -168,7 +168,7 @@ class ApiClient(
         Json.decodeFromString(getJson(Endpoint.SCAN, listOf("path" to path)))
 
     /**
-     * 读边车(星级/色标)。`paths` 是**重复的同名参数**(`?paths=a&paths=b`), 不是逗号分隔。
+     * 读边车(星级)。`paths` 是**重复的同名参数**(`?paths=a&paths=b`), 不是逗号分隔。
      *
      * 空数组在服务端是 `badRequest`("你不知道自己要什么"), 所以本地先挡住 ——
      * 白跑一趟只会让用户多等一次超时。

@@ -13,28 +13,28 @@
 //    真正的绝对约束是"**永不静默写卡**": 缺省档位由会话 ⑥ 从 `off` 改为 `ask`,
 //    于是首次写盘会**问一次**(用户点"只写本机"即回到 off 的行为), 但任何路径都
 //    不会在用户不知情的情况下往卡上写字节。
-// 2. **边车只在"真的有值"时覆盖本地**(rating/label 为 null 一律保留本地),
+// 2. **边车只在"真的有值"时覆盖本地**(rating 为 null 一律保留本地),
 //    否则"卡格式化后新照片占用同名路径"会被当成"边车说是 0"。
 // 3. **提交载荷只带用户真的改过的字段**(字段集合), 值在 flush 时现读 ——
 //    绝不"把整份本地状态回写整卡": 那会把 Lightroom 写的星级抹成 0。
-// 4. **"不动"与"清空"必须可区分**(label=null + clearLabel): 否则 Ctrl+Z
-//    撤掉标签后, 边车里的旧标签会在下次读盘时把它复活。
+// 4. **颜色标签已下线, 协议字段只做兼容**: 写入恒发 label=null +
+//    clearLabel=false(="不动"), 旧边车里的 xmp:Label 字节原样保留,
+//    绝不批量清除; 读取到的 label 一律忽略(见 buildDecisionWrite)。
 // ═══════════════════════════════════════════════════════════════════
 
-import { isLabel, type Label } from "./labels";
 import type { DecisionRead, DecisionWrite } from "./types";
 
 /** 三档开关(docs §5.2)。缺省 = [`DEFAULT_XMP_MODE`]("询问")。 */
 export type XmpMode = "off" | "ask" | "on";
 
-/** localStorage key —— 与 imagefilter-ratings / imagefilter-labels 都无关 */
+/** localStorage key —— 与 imagefilter-ratings 无关 */
 export const XMP_MODE_STORAGE_KEY = "imagefilter-xmp-mode";
 
 /** 待同步队列上限: 超过就丢最旧的并提示一次, 避免极端情况下无限堆积 */
 export const XMP_QUEUE_LIMIT = 256;
 
 /** 一次写盘要带上哪些字段 —— 队列存的是"字段集合", 不是值(不变式 3) */
-export type XmpField = "rating" | "label";
+export type XmpField = "rating";
 
 export function isXmpMode(v: unknown): v is XmpMode {
   return v === "off" || v === "ask" || v === "on";
@@ -49,7 +49,7 @@ export function isXmpMode(v: unknown): v is XmpMode {
  * 本会话不再问(见 useScanner::queueXmpWrite / resolveXmpAsk)。
  *
  * 与 `off` 的实质差别: `off` 是"永不写盘、也永不询问"; 缺省改成 `ask` 之后,
- * 首次评分/打标会看到一次弹窗。用户点"只写本机"即回到 `off` 的行为。
+ * 首次评分会看到一次弹窗。用户点"只写本机"即回到 `off` 的行为。
  */
 export const DEFAULT_XMP_MODE: XmpMode = "ask";
 
@@ -58,7 +58,7 @@ export const DEFAULT_XMP_MODE: XmpMode = "ask";
  * 别的东西 → 一律 [`DEFAULT_XMP_MODE`]。
  *
  * 刻意不用 useLocalStorageSetting: 那个 hook 原样读回字符串(会话 ① 已否决过它
- * 处理布尔值的写法), 绕不过校验; 与 autoAdvance / labelModifier 同款防御写法。
+ * 处理布尔值的写法), 绕不过校验; 与 autoAdvance 同款防御写法。
  */
 export function readXmpMode(): XmpMode {
   try {
@@ -123,7 +123,7 @@ export function dirOfPath(path: string): string {
 // (src-tauri/src/scanner/browse.rs:26-34 / 46-52)。两边字面不等, 所以
 // `decisions-changed` 事件里的路径**必须先映射回来再合并** —— 直接合并不报错, 只是
 // 写进一个谁也不会再读到的新键: 手机改了分、电脑上不刷新(而这个通道存在的唯一理由
-// 就是这一次刷新), 而 imagefilter-ratings / imagefilter-labels 会为手机碰过的每张
+// 就是这一次刷新), 而 imagefilter-ratings 会为手机碰过的每张
 // 照片攒下一个 `\\?\...` 重复键。
 
 /** 扩展长度(verbatim)前缀 */
@@ -251,48 +251,24 @@ export function mergeRemoteRatings(
 }
 
 /**
- * 标签合并。同样只在边车有值时覆盖(不变式 2); 越界值再校验一层丢弃。
- *
- * 已知边界(写进遗留): 边车的"没有 xmp:Label"与"用户在 LR 里清掉了标签"无法区分,
- * 所以本地标签会保留 —— 宁可留着, 也不要因为读不到就删掉用户的数据。
- */
-export function mergeRemoteLabels(
-  local: Record<string, Label>,
-  remote: DecisionRead[],
-): MergeResult<Label> {
-  let map = local;
-  const changed: string[] = [];
-  for (const r of remote) {
-    if (r.label == null) continue;
-    if (!isLabel(r.label)) continue;
-    if (map[r.path] === r.label) continue;
-    if (map === local) map = { ...local };
-    map[r.path] = r.label;
-    changed.push(r.path);
-  }
-  return { map, changed };
-}
-
-/**
  * 构造一次写入的载荷(不变式 3 / 4)。
  *
  * ⚠️ 两处最危险的写法(会话 ② 的教训: 最危险的失败方向要专门钉死):
  *  · 星级必须 `ratings[path] ?? 0` —— **不能**写 `ratings[path] || null`:
  *    0 是合法值("清除星级"), 被当成"没有"就等于撤销回不去;
- *  · 清标签走 `clearLabel`, 而不是把 label 传成 "" —— "不动"与"清空"必须可区分。
+ *  · label 恒为 null、clearLabel 恒为 false: 颜色标签功能已下线, 但协议形状
+ *    (types.ts 的 DecisionWrite)保留不动 —— 恒发"不动"意味着旧边车里的
+ *    xmp:Label 字节原样保留, 绝不因为写星级就顺手清掉用户旧的标签。
  */
 export function buildDecisionWrite(
   path: string,
   fields: ReadonlySet<XmpField>,
   ratings: Record<string, number>,
-  labels: Record<string, Label>,
 ): DecisionWrite {
-  const wantRating = fields.has("rating");
-  const wantLabel = fields.has("label");
   return {
     path,
-    rating: wantRating ? ratings[path] ?? 0 : null,
-    label: wantLabel ? labels[path] ?? null : null,
-    clearLabel: wantLabel && labels[path] === undefined,
+    rating: fields.has("rating") ? ratings[path] ?? 0 : null,
+    label: null,
+    clearLabel: false,
   };
 }

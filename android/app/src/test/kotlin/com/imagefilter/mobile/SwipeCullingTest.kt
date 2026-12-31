@@ -21,7 +21,6 @@ import com.imagefilter.mobile.ui.RemotePull
 import com.imagefilter.mobile.ui.SWIPE_PREFETCH_AHEAD
 import com.imagefilter.mobile.ui.SwipeConfig
 import com.imagefilter.mobile.ui.SwipeDirection
-import com.imagefilter.mobile.ui.SwipeMode
 import com.imagefilter.mobile.ui.SyncState
 import com.imagefilter.mobile.ui.ViewerViewModel
 import com.imagefilter.mobile.ui.swipeViewModel
@@ -45,9 +44,9 @@ import org.junit.Test
  * 这里钉的五件事(每一件都对应一种真实会发生的坏结果, 而且**每一条都有非空的对照**):
  *   ① **保留绝不降级**: 对一张电脑上已有 5 星的照片右滑 → **一个请求都不发**, 本地也不许
  *      凭空多一条"未同步"意图; 同一份测试里"左滑 = 明确废弃, 允许降级"是它的对照;
- *   ② **右滑没评过的给 3 星**, 而且默认档**只写星级**, 请求体里连 `label` / `clearLabel` 都没有;
- *   ③ **只写星级这一档绝不碰色标**: 有一张紫标的照片右滑, 线上带出去的是**原来那个紫**,
- *      绝不是滑卡的红/绿; "只写色标"那一档左滑同理**绝不写 0 星**;
+ *   ② **右滑没评过的给 3 星**, 而且滑卡**恒只写星级**, 请求体里连 `label` / `clearLabel` 都没有;
+ *   ③ **滑卡绝不碰色标**: 有一张紫标的照片右滑, 线上也只带星级 —— 电脑上原有的色标
+ *      靠 `label` 缺席("不动")原样留着, 绝不是被滑卡改成别的颜色或清掉;
  *   ④ **本地先行、写失败决定还在、可重试**: 失败后卡片照常前进(连续滑不等网络),
  *      但决定进未同步/待重试、角标有话说、重开这一页(同一份
  *      store)也还在 —— 而同一套配置下**成功会前进**(对照组, 于是"失败不前进"不是一句空话);
@@ -153,7 +152,7 @@ class SwipeCullingTest {
         return s
     }
 
-    /** 服务端明确回报"这一张没有星级/色标"的种子 —— "没评过 ⇒ 右滑给 3 星"那条的前提。 */
+    /** 服务端明确回报"这一张没有星级"的种子 —— "没评过 ⇒ 右滑给 3 星"那条的前提。 */
     private fun unrated(vararg paths: String) = paths.map { DecisionReadDto(path = it) }
 
     /**
@@ -402,7 +401,7 @@ class SwipeCullingTest {
         assertTrue(result is PushResult.Ok)
         val body = server.takeRequest().body.readUtf8()
         assertTrue(body, body.contains("\"rating\":3"))
-        assertFalse("默认档(只写星级)不许带色标: $body", body.contains("\"label\""))
+        assertFalse("滑卡恒只写星级, 不许带色标: $body", body.contains("\"label\""))
         assertFalse("更不许顺手清色标: $body", body.contains("\"clearLabel\""))
         assertEquals(3, store.get(paths[0]).rating)
         assertEquals(SyncState.SYNCED, store.get(paths[0]).sync)
@@ -423,76 +422,40 @@ class SwipeCullingTest {
         assertEquals(3, store.get(paths[0]).rating)
     }
 
-    // ── ③ 模式: 只写星级不碰色标 / 只写色标不碰星级 ──────────────────────────
+    // ── ③ 滑卡恒只写星级, 绝不碰色标 ────────────────────────────────────────
 
     @Test
-    fun stars_only_never_writes_the_swipe_colour_even_when_the_photo_has_a_label() = runTest {
+    fun swipe_never_writes_a_label_even_when_the_photo_has_one_on_the_pc() = runTest {
+        // 电脑上原有一枚紫标(远端读回来的那份)。滑卡恒只写星级: 线上只带 rating,
+        // label 缺席 = "不动", 电脑上那枚紫标原样留着 —— 不是被改色, 也不是被清掉。
         val store = store(listOf(DecisionReadDto(path = paths[0], rating = null, label = "purple")))
         enqueueSummary(written = 1)
         val vm = culler(store)
 
-        vm.swipe(SwipeDirection.Right, SwipeConfig(mode = SwipeMode.StarsOnly))
+        vm.swipe(SwipeDirection.Right)
 
         val body = server.takeRequest().body.readUtf8()
         assertTrue("星级照写: $body", body.contains("\"rating\":3"))
-        assertFalse("只写星级这一档**绝不**写绿标: $body", body.contains("\"green\""))
-        assertFalse("也不许写红标: $body", body.contains("\"red\""))
+        assertFalse("新意图恒不带色标: $body", body.contains("\"label\""))
         assertFalse("更不许把色标清掉: $body", body.contains("\"clearLabel\""))
-        assertTrue(
-            "带出去的是它**原来那个**值(store 逐字发整份意图), 不是滑卡的目标色: $body",
-            body.contains("\"label\":\"purple\""),
-        )
-        assertEquals("本地色标一个字节都没变", "purple", store.get(paths[0]).label)
+        assertNull("本地新意图也不带色标", store.get(paths[0]).label)
         assertEquals(3, store.get(paths[0]).rating)
     }
 
     @Test
-    fun stars_only_writes_nothing_when_the_stars_need_no_write_either() = runTest {
-        // 已有 3 星 + 紫标: "只写星级"这一档右滑**没有任何东西要写** —— 所以一个请求都不发,
+    fun swipe_writes_nothing_when_the_stars_need_no_write_either() = runTest {
+        // 已有 3 星 + 紫标: 右滑**没有任何东西要写** —— 所以一个请求都不发,
         // 色标也就绝无被碰到的机会。
         val store = store(listOf(DecisionReadDto(path = paths[0], rating = 3, label = "purple")))
         val vm = culler(store)
 
-        val result = vm.swipe(SwipeDirection.Right, SwipeConfig(mode = SwipeMode.StarsOnly))
+        val result = vm.swipe(SwipeDirection.Right)
 
         assertEquals(PushResult.NothingToPush(1), result)
         assertEquals("一个字节都不发", 0, server.requestCount)
         assertEquals(3, store.get(paths[0]).rating)
         assertEquals("purple", store.get(paths[0]).label)
         assertEquals(1, vm.state.value.index)
-    }
-
-    @Test
-    fun labels_only_never_sends_the_reject_stars() = runTest {
-        // 电脑上给的 4 星: "只写色标"这一档左滑**不许**把它变成 0 星。
-        val store = store(listOf(DecisionReadDto(path = paths[0], rating = 4)))
-        enqueueSummary(written = 1)
-        val vm = culler(store)
-
-        vm.swipe(SwipeDirection.Left, SwipeConfig(mode = SwipeMode.LabelsOnly))
-
-        val body = server.takeRequest().body.readUtf8()
-        assertTrue("色标照写: $body", body.contains("\"label\":\"red\""))
-        assertFalse("只写色标这一档**绝不**写 0 星: $body", body.contains("\"rating\":0"))
-        assertTrue("带出去的是原来那个 4 星: $body", body.contains("\"rating\":4"))
-        assertEquals(4, store.get(paths[0]).rating)
-        assertEquals("red", store.get(paths[0]).label)
-    }
-
-    @Test
-    fun both_mode_writes_the_colour_and_still_keeps_the_five_stars() = runTest {
-        val store = store(listOf(DecisionReadDto(path = paths[0], rating = 5)))
-        enqueueSummary(written = 1)
-        val vm = culler(store)
-
-        vm.swipe(SwipeDirection.Right, SwipeConfig(mode = SwipeMode.Both))
-
-        val body = server.takeRequest().body.readUtf8()
-        assertTrue("色标要写: $body", body.contains("\"label\":\"green\""))
-        assertFalse("但星级绝不许被写成 3: $body", body.contains("\"rating\":3"))
-        assertEquals(5, store.get(paths[0]).rating)
-        // 命中"不降级"那一支时**照样**要给出反馈(用户得知道星级没被改动)
-        assertEquals("已保留 · 保持 5★", vm.state.value.swipeNote)
     }
 
     @Test
@@ -604,7 +567,7 @@ class SwipeCullingTest {
 
     @Test
     fun the_swipe_only_ever_touches_the_filtered_queue() = runTest {
-        // 网格里有 3 张, 但用户把筛选设成"只要绿标", 于是只有 p2 在队列里。
+        // 网格里有 3 张, 但用户把筛选设成"≥5 星", 于是只有 p2 在队列里。
         server.enqueue(
             MockResponse().setResponseCode(200).setBody(
                 "[" + listOf(
@@ -617,8 +580,8 @@ class SwipeCullingTest {
         server.enqueue(
             MockResponse().setResponseCode(200).setBody(
                 "[" + listOf(
-                    decision(paths[0], null, null),
-                    decision(paths[1], null, "green"),
+                    decision(paths[0], 2, null),
+                    decision(paths[1], 5, null),
                     decision(paths[2], null, null),
                 ).joinToString(",") + "]",
             ),
@@ -632,7 +595,7 @@ class SwipeCullingTest {
             clientFactory = factory,
         )
         grid.loadAll()
-        grid.setFilters(Filters(labels = setOf("green")))
+        grid.setFilters(Filters(minStars = 5))
 
         val queue = grid.state.value.visibleItems
         assertEquals("队列 = **筛出来的**那些(不是全部照片)", listOf(paths[1]), queue.map { it.path })
@@ -647,7 +610,7 @@ class SwipeCullingTest {
             decisions = grid.decisions,
             prefetch = {},
         )
-        vm.swipe(SwipeDirection.Left, SwipeConfig(mode = SwipeMode.Both))
+        vm.swipe(SwipeDirection.Left)
 
         // 前两个请求是 scan 与 decisions(loadAll), 第三个才是这一次写入
         val scan = server.takeRequest()

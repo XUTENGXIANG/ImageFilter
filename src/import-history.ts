@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // ═══════════════════════════════════════════════════════
 // Phase 6 · 导入历史的纯逻辑(零 React、零 Tauri 依赖)
-// 与 undo.ts / labels.ts / xmp.ts 并列: 组件只消费结果, 规则都写在这里。
+// 与 undo.ts / xmp.ts 并列: 组件只消费结果, 规则都写在这里。
 // 这里的东西都能用"临时脚本 + 仓库自带 esbuild 转译 + Node 断言"直接验。
 //
 // 「取父目录」不在这里重复实现 —— 直接用 xmp.ts 的 dirOfPath(两份定义必有一份腐烂)。

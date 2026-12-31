@@ -46,7 +46,6 @@ import {
 import { Disk, DiskOne, FolderClose, Movie, Rotate } from "@icon-park/react";
 import type { ScannedPhoto, AnalysisResult, FlagFilter, FolderNode } from "./types";
 import type { Patch } from "./undo";
-import { LABEL_ORDER, isLabelChord, type Label } from "./labels";
 import { xmpErrKey, type XmpNotice } from "./xmp";
 import { lrcErrKey, type LrcNotice } from "./lightroom";
 import { animateSpring, prefersReducedMotion, MOTION_TUNING, type SpringHandle } from "./motion/spring";
@@ -64,10 +63,6 @@ function patchToast(t: TFunction, p: Patch, kind: "undo" | "redo"): string {
   let what: string;
   if (p.kind === "rating") {
     what = t("toast.ratingChange", { prev: p.prev, next: p.next });
-  } else if (p.kind === "label") {
-    // 标签值要翻成"红/黄/…"/"无标签", 渲染时才拼文案(语言可切)
-    const name = (l: Label | null) => (l ? t(`label.${l}`) : t("label.none"));
-    what = t("toast.labelChange", { prev: name(p.prev), next: name(p.next) });
   } else {
     what = t("toast.selectionChange", { n: p.next.length });
   }
@@ -135,7 +130,7 @@ function matchesFlag(a: AnalysisResult | undefined, flag: FlagFilter): boolean {
 const SCAN_HINT_DELAY_MS = 150;
 
 const PhotoGridItem = memo(function PhotoGridItem({
-  photo, thumbnail, isSelected, isChecked, selectionActive, isFocused, fit, analysis, rating, label,
+  photo, thumbnail, isSelected, isChecked, selectionActive, isFocused, fit, analysis, rating,
   onToggle, onRate, onOpenViewer, onFocus, onCtx, loadThumb,
 }: {
   photo: ScannedPhoto;
@@ -147,7 +142,6 @@ const PhotoGridItem = memo(function PhotoGridItem({
   fit: "fit" | "fill";
   analysis?: AnalysisResult;
   rating?: number;
-  label?: Label;
   onToggle: (path: string, mods: { ctrlKey: boolean; shiftKey: boolean }) => void;
   onRate: (path: string, stars: number) => void;
   onOpenViewer: (photo: ScannedPhoto, rect: { x: number; y: number; w: number; h: number; aspect?: number }) => void;
@@ -196,7 +190,6 @@ const PhotoGridItem = memo(function PhotoGridItem({
       fit={fit}
       analysis={analysis}
       rating={rating}
-      label={label}
       onActivate={handleActivate}
       onToggleDirect={handleToggleDirect}
       onOpen={handleOpen}
@@ -243,16 +236,10 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
     setSortBy,
     starFilter,
     setStarFilter,
-    labels,
-    setLabel,
-    labelFilter,
-    setLabelFilter,
     flagFilter,
     setFlagFilter,
     sortDir,
     setSortDir,
-    labelModifier,
-    setLabelModifier,
     importing,
     importProgress,
     importDone,
@@ -496,21 +483,14 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
   }, [detectDrives]);
 
   // Keyboard shortcuts: J=rate3, X=rate0, 1-5=star (查看器打开时不处理, 交给viewer)
-  // Phase 4 追加: 颜色标签的组合键(Ctrl/Alt + 1-5 / 0, 修饰键由设置决定)
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (viewerIndex !== null) return;
       if (!selectedPhoto || e.target instanceof HTMLInputElement) return;
       const key = e.key.toLowerCase();
-      // 颜色标签。判定统一走 isLabelChord(App 与 viewer 共用一份语义, 不许各写一遍)。
-      // ⚠️ 必须排在下面的 plain 1-5 之前: 否则 Ctrl+2 会先被星级分支吃掉、变成打星。
-      // 打标**不**触发任何前进(与评分不同, 那在 viewer 里), 也不动勾选。
-      if (isLabelChord(e, labelModifier) && key >= "0" && key <= "5") {
-        // 0 = 清除; 1-5 按 LABEL_ORDER 映射到五种颜色(与查看器完全同一套)
-        setLabel(selectedPhoto.path, key === "0" ? null : LABEL_ORDER[Number(key) - 1]);
-        e.preventDefault();
-        return;
-      }
+      // 带 Ctrl/Alt/Meta 的数字不打星: 以前 Ctrl/Alt+1-5 是颜色标签(已下线),
+      // 现在若落进下面的 plain 1-5, 用户按旧习惯按 Ctrl+2 就会误打 2 星。
+      if ((e.ctrlKey || e.altKey || e.metaKey) && key >= "0" && key <= "5") return;
       if (key === "j") setRating(selectedPhoto.path, 3);
       else if (key === "x") setRating(selectedPhoto.path, 0);
       else if (key >= "1" && key <= "5") setRating(selectedPhoto.path, Number(key));
@@ -519,11 +499,11 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
     return () => window.removeEventListener("keydown", handler);
     // viewerIndex 必须进依赖: 否则查看器打开后闭包里的值仍是旧值(null),
     // 本处理器会与 viewer 自己的快捷键同时触发, 把"选中的那张"也改掉星级
-  }, [selectedPhoto, setRating, viewerIndex, setLabel, labelModifier]);
+  }, [selectedPhoto, setRating, viewerIndex]);
 
-  // Sort + filter photos —— 三个维度**叠加(交集)**, 顺序只按"短路成本"排:
-  //   ① 星级(一次数值比较, 最便宜) → ② 标签(Set 命中) → ③ 分析(取对象+多字段, 最贵)
-  //   → ④ 排序(必须在所有筛选之后, 否则白排被丢掉的项) → ⑤ 方向
+  // Sort + filter photos —— 两个维度**叠加(交集)**, 顺序只按"短路成本"排:
+  //   ① 星级(一次数值比较, 最便宜) → ② 分析(取对象+多字段, 最贵)
+  //   → ③ 排序(必须在所有筛选之后, 否则白排被丢掉的项) → ④ 方向
   // 顺序不影响结果(都是 AND), 只影响性能; 方向放在最后是为了不做"3 键 × 2 方向"六个比较器。
   const sortedPhotos = useMemo(() => {
     let list = [...photos];
@@ -531,19 +511,11 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
     if (starFilter > 0) {
       list = list.filter((p) => (ratings[p.path] || 0) >= starFilter);
     }
-    // ② 标签: 空数组=不过滤; 多选=命中任一
-    if (labelFilter.length > 0) {
-      const want = new Set(labelFilter);
-      list = list.filter((p) => {
-        const l = labels[p.path];
-        return l !== undefined && want.has(l);
-      });
-    }
-    // ③ 分析结果: all=不过滤; 其余一律"有分析结果且命中"(matchesFlag 里有注释)
+    // ② 分析结果: all=不过滤; 其余一律"有分析结果且命中"(matchesFlag 里有注释)
     if (flagFilter !== "all") {
       list = list.filter((p) => matchesFlag(analysis[p.path], flagFilter));
     }
-    // ④ 排序: asc = "今天的观感"(name/type A→Z, date 新→旧), desc = 反转比较器。
+    // ③ 排序: asc = "今天的观感"(name/type A→Z, date 新→旧), desc = 反转比较器。
     // 刻意不把 asc 理解成字面"旧→新": 否则第一次切到日期排序就会觉得"排序反了"(docs 4.5)。
     const cmp = (a: ScannedPhoto, b: ScannedPhoto): number => {
       if (sortBy === "name") return a.fileName.toLowerCase().localeCompare(b.fileName.toLowerCase());
@@ -556,7 +528,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
     };
     list.sort(sortDir === "desc" ? (a, b) => -cmp(a, b) : cmp);
     return list;
-  }, [photos, sortBy, sortDir, starFilter, labelFilter, flagFilter, ratings, labels, analysis]);
+  }, [photos, sortBy, sortDir, starFilter, flagFilter, ratings, analysis]);
 
   // ── Phase 4 · 分析范围(选区优先) ─────────────────────────────────────
   // scope 一份定义、三处共用(工具栏按钮文案 / "未分析"提示的 N / 提示按钮要分析的对象),
@@ -579,18 +551,17 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
   const showPendingHint =
     flagFilter !== "all" && photos.length > 0 && !analyzing && pendingAnalysis.length > 0;
 
-  // 三维筛选后 0 命中的兜底: 只有"还没分析"的提示盖不住"全分析完但 0 命中"这一支。
+  // 筛选后 0 命中的兜底: 只有"还没分析"的提示盖不住"全分析完但 0 命中"这一支。
   // 与"未分析"提示互斥(!showPendingHint): 后者已经解释了为什么是空的,
   // 两条横幅一起弹只是噪音。
-  const anyFilterActive = starFilter > 0 || labelFilter.length > 0 || flagFilter !== "all";
+  const anyFilterActive = starFilter > 0 || flagFilter !== "all";
   const showNoMatch =
     photos.length > 0 && sortedPhotos.length === 0 && anyFilterActive && !showPendingHint;
-  // 清筛选: 三维复位, **不动排序方式与方向**(用户没要求把排序也重置)
+  // 清筛选: 筛选复位, **不动排序方式与方向**(用户没要求把排序也重置)
   const clearFilters = useCallback(() => {
     setStarFilter(0);
-    setLabelFilter([]);
     setFlagFilter("all");
-  }, [setStarFilter, setLabelFilter, setFlagFilter]);
+  }, [setStarFilter, setFlagFilter]);
 
   // Context menu — tracks which photo was right-clicked for menu items
   const [ctxTarget, setCtxTarget] = useState<ScannedPhoto | null>(null);
@@ -609,20 +580,13 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
         { label: "★", action: () => setRating(sp.path, 1) },
         { label: t("menu.clearRating"), action: () => setRating(sp.path, 0) },
       ]},
-      // Phase 4: 颜色标签的鼠标入口(键盘是 Ctrl/Alt + 1-5)。
-      // 菜单项不显示"当前是哪个颜色" —— MenuItem 只有字符串标签, 加对勾就得用文字符号,
-      // 与"图标一律 IconPark"的约定冲突; 当前色由卡片上的色点表达。
-      { label: t("label.title"), children: [
-        ...LABEL_ORDER.map((l): MenuItem => ({ label: t(`label.${l}`), action: () => setLabel(sp.path, l) })),
-        { label: t("label.clear"), action: () => setLabel(sp.path, null) },
-      ]},
       { label: t("menu.viewExif"), action: () => { setSelectedPhoto(sp); loadExif(sp); } },
       { label: t("menu.openLocation"), action: () => { const dir = sp.path.replace(/\\[^\\]+$/, ""); invoke("open_folder", { path: dir }); } },
       SEPARATOR,
       { label: t("menu.selectAll"), action: selectAll },
       { label: t("menu.deselect"), action: clearSelection },
     ];
-  }, [ctxTarget, selectedPaths, startImport, setRating, setLabel, loadExif, selectAll, clearSelection, t]);
+  }, [ctxTarget, selectedPaths, startImport, setRating, loadExif, selectAll, clearSelection, t]);
 
   const emptyMenuItems = useMemo((): MenuItem[] => [
     { label: t("menu.refresh"), action: () => selectedDrive && browseDrive(selectedDrive!) },
@@ -632,7 +596,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
   ], [photos, selectedDrive, startImport, selectAll, browseDrive, runAnalysis, t]);
 
   // 照片网格 — 稳定回调(配合 PhotoGridItem memo, 避免整表重渲染)
-  // sortedPhotos 用 ref 持有: 评分/标签/分析任一变化都会换数组引用,
+  // sortedPhotos 用 ref 持有: 评分/分析任一变化都会换数组引用,
   // openViewer 若依赖它, 所有 PhotoGridItem 的 memo 一起失效全量重渲染,
   // 网格动效的帧率先被这个吃掉。ref 读到的永远是最新列表。
   const sortedPhotosRef = useRef(sortedPhotos);
@@ -1146,8 +1110,6 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
         onToggleShowCounts={() => setShowCounts(!showCounts)}
         gridFit={gridFit}
         onGridFitChange={setGridFit}
-        labelModifier={labelModifier}
-        onLabelModifierChange={setLabelModifier}
         xmpMode={xmpMode}
         onXmpModeChange={setXmpMode}
         xmpStatus={xmpStatus}
@@ -1333,8 +1295,6 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
           onToggleSortDir={() => setSortDir((d) => (d === "asc" ? "desc" : "asc"))}
           starFilter={starFilter}
           onStarFilterChange={setStarFilter}
-          labelFilter={labelFilter}
-          onLabelFilterChange={setLabelFilter}
           flagFilter={flagFilter}
           onFlagFilterChange={setFlagFilter}
           onClearFilters={clearFilters}
@@ -1424,7 +1384,6 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
                   fit={gridFit}
                   analysis={analysis[photo.path]}
                   rating={ratings[photo.path]}
-                  label={labels[photo.path]}
                   onToggle={handlePhotoClick}
                   onRate={setRating}
                   onOpenViewer={openViewer}
@@ -1506,7 +1465,6 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
         onOpenChange={setExportPicksOpen}
         photos={photos}
         ratings={ratings}
-        labels={labels}
         onPickDest={pickExportDest}
         onExport={runExport}
         onOpenFolder={(dir) => invoke("open_folder", { path: dir })}
@@ -1518,9 +1476,6 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
           index={viewerIndex}
           ratings={ratings}
           onRate={setRating}
-          labels={labels}
-          onLabel={setLabel}
-          labelModifier={labelModifier}
           onClose={() => setViewerIndex(null)}
           originRect={viewerOrigin}
           gridFit={gridFit}
@@ -1535,7 +1490,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
         />
       )}
       {/* Phase 5 · XMP 边车 ask 档的"问一次"弹窗。
-          本地评分/标签**已经写完**了 —— 这个框只决定"要不要落盘", 所以用户选"只写本机"
+          本地评分**已经写完**了 —— 这个框只决定"要不要落盘", 所以用户选"只写本机"
           不需要回滚任何东西; 直接关掉/按 Esc = 未作答(本会话不再问, 下次启动再问)。 */}
       <Dialog
         open={xmpAskPending}

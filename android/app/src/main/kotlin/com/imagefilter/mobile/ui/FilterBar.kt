@@ -11,16 +11,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,7 +27,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.imagefilter.mobile.ui.components.AppDivider
@@ -48,10 +44,10 @@ import com.imagefilter.mobile.ui.theme.LocalPhotoPalette
  *   · "当前显示 N / 共 M 张"在 [shownCountLabel] 里。
  * 它只做三件事: 收状态、把点击变成 `onChange(新条件)`、把字画出来。
  *
- * 苹果风落点: 默认只有**一行摘要**（条件 + 显示张数 + 「筛选」）; 展开后三个维度各一行
+ * 苹果风落点: 默认只有**一行摘要**（条件 + 显示张数 + 「筛选」）; 展开后两个维度各一行
  * 横向可滚的胶囊。选中态由 [AppFilterChip] 的勾 + 柔和主色底表达, 不再在文字前拼 "✓"。
  *
- * ⚠️ **本组件的真实观感没有真机验证**(本轮没有设备): 三个维度各占一行并可以横向滚动
+ * ⚠️ **本组件的真实观感没有真机验证**(本轮没有设备): 两个维度各占一行并可以横向滚动
  * (`horizontalScroll`), 不引入任何新依赖(没有 FlowRow / material-icons)。设备步骤在报告的
  * UNVERIFIED 清单里。
  */
@@ -66,7 +62,7 @@ fun FilterBar(
     onChange: (Filters) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 默认收起: 网格页的主角是照片, 三行 chips 常驻会吃掉接近四成的高度。
+    // 默认收起: 网格页的主角是照片, 两行 chips 常驻会吃掉接近四成的高度。
     // 摘要行仍然说清"现在在按什么筛", 点「筛选」才展开。
     var open by remember { mutableStateOf(false) }
     val p = LocalPhotoPalette.current
@@ -80,7 +76,7 @@ fun FilterBar(
         ) {
             Text(
                 // 顶栏的"筛选条件摘要"(规格 §8.1): 没开筛选时说明这里能做什么
-                text = f.summary ?: "星级 · 色标 · 未同步",
+                text = f.summary ?: "星级 · 未同步",
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (f.isEmpty) p.textSecondary else p.textPrimary,
                 maxLines = 1,
@@ -128,29 +124,6 @@ fun FilterBar(
                     }
                 }
 
-                // 色标: 五色闭集, 内部是**或**关系(可以多选)。
-                ChipRow(label = "色标") {
-                    for (name in LABELS) {
-                        AppFilterChip(
-                            selected = name in f.labels,
-                            onClick = {
-                                val next = if (name in f.labels) f.labels - name else f.labels + name
-                                onChange(f.copy(labels = next))
-                            },
-                            label = "${labelName(name)} ${counts.labelText(name)}",
-                            leading = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(LABEL_COLORS[name] ?: p.textMuted),
-                                )
-                            },
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    }
-                }
-
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "未同步",
@@ -186,7 +159,7 @@ fun FilterBar(
 /**
  * 一个维度的标题 + 一行可以横向滚动的按钮。
  *
- * 不引入 `FlowRow`(它在本项目的 compose 版本里是实验 API), 也不把三个维度挤成网格:
+ * 不引入 `FlowRow`(它在本项目的 compose 版本里是实验 API), 也不把两个维度挤成网格:
  * 横向滚动在窄屏上是稳定的, 而且每个按钮的字都能完整显示。
  */
 @Composable

@@ -11,10 +11,9 @@ import com.imagefilter.mobile.data.ScannedPhotoDto
 // 断言**的纯函数, 而不是散在 Composable 里的一堆 when。
 
 /**
- * 筛选的三个维度 —— 规格 §8.1: **只有星级、色标、待重试三个**(没有分析标记这一维, 因为不做 AI)。
+ * 筛选的两个维度 —— 规格 §8.1: **只有星级、待重试两个**(没有分析标记这一维, 因为不做 AI)。
  *
- * 维度之间是**与**关系(三个都满足才留下); [labels] 内部是**或**关系(命中任意一个色标即可)。
- * 这两条语义各有测试钉住(计划 Task 3 Step 1 的两条用例)。
+ * 维度之间是**与**关系(两个都满足才留下)。这条语义有测试钉住。
  */
 data class Filters(
     /**
@@ -24,36 +23,21 @@ data class Filters(
      * (与桌面端语义一致 —— 否则"筛 ≥3 星"会把没看过的照片全带进来, 筛选就没意义了)。
      */
     val minStars: Int = 0,
-    /** 色标(多选, 或关系); 空集 = 不按色标筛。取值是五色闭集 [LABELS]。 */
-    val labels: Set<String> = emptySet(),
-    /** 只看"这台手机改了但电脑还没确认"的那些(规格 §11 纪律③的第三个维度)。 */
+    /** 只看"这台手机改了但电脑还没确认"的那些(规格 §11 纪律③的第二个维度)。 */
     val onlyUnsynced: Boolean = false,
 ) {
     init {
-        // 闭集之外的颜色在数据里根本不存在(服务端只认那五个字符串), 传进来只能是编程错误 ——
-        // 与 `Decision.withLabel` 的 require 同一条: 当场炸掉好过一个悄悄筛不出任何东西的条件。
-        require(labels.all { it in LABELS }) {
-            "色标只能是 ${LABELS.joinToString("/")} 之一, 收到的是 $labels"
-        }
         require(minStars in 0..5) { "星级下限只能是 0..5, 收到的是 $minStars" }
     }
 
     /** 一个维度都没开 —— 网格据此决定画不画"清除筛选", 以及空网格该说哪一句话。 */
-    val isEmpty: Boolean get() = minStars == 0 && labels.isEmpty() && !onlyUnsynced
+    val isEmpty: Boolean get() = minStars == 0 && !onlyUnsynced
 
-    /**
-     * 顶栏的**筛选条件摘要**(规格 §8.1 的顶栏里有这一项); 没有筛选时是 `null`。
-     *
-     * 色标按 [LABELS] 的**闭集顺序**列(不是 Set 的迭代顺序): 同一个筛选条件必须永远画出同一句话,
-     * 否则"摘要"会自己抖动, 也没法被测试钉住。
-     */
+    /** 顶栏的**筛选条件摘要**(规格 §8.1 的顶栏里有这一项); 没有筛选时是 `null`。 */
     val summary: String?
         get() {
             val parts = mutableListOf<String>()
             if (minStars > 0) parts.add("≥$minStars★")
-            if (labels.isNotEmpty()) {
-                parts.add("色标：" + LABELS.filter { it in labels }.joinToString("/") { labelName(it) })
-            }
             if (onlyUnsynced) parts.add("仅未同步")
             return if (parts.isEmpty()) null else parts.joinToString(" · ")
         }
@@ -63,16 +47,12 @@ data class Filters(
  * 一张照片在这套筛选条件下**是否命中**。
  *
  * [decision] 是"合并之后的"决策(本地意图优先) —— 没有(`null`)就等于"这台手机没动过、电脑上
- * 也没读到", 于是除了"不按星级/色标筛"以外它什么都不命中(它不是"0 星", 是**不知道**)。
+ * 也没读到", 于是除了"不按星级筛"以外它什么都不命中(它不是"0 星", 是**不知道**)。
  */
 fun matchesFilters(decision: Decision?, f: Filters): Boolean {
     if (f.minStars > 0) {
         val rating = decision?.rating ?: return false
         if (rating < f.minStars) return false
-    }
-    if (f.labels.isNotEmpty()) {
-        val label = decision?.label ?: return false
-        if (label !in f.labels) return false
     }
     if (f.onlyUnsynced && decision?.sync != SyncState.UNSYNCED) return false
     return true
@@ -103,7 +83,7 @@ fun <T> applyFilters(
     pathOf: (T) -> String,
 ): List<T> = if (f.isEmpty) items else items.filter { matchesFilters(decisions[pathOf(it)], f) }
 
-// ── 三个维度上的张数(诚实: 不知道就说不知道) ─────────────────────────────────
+// ── 两个维度上的张数(诚实: 不知道就说不知道) ─────────────────────────────────
 
 /**
  * 一个维度上的张数**没有权威值**时的说法。
@@ -117,9 +97,9 @@ const val COUNT_UNKNOWN: String = NOT_COUNTED
 fun countText(count: Int?): String = count?.toString() ?: COUNT_UNKNOWN
 
 /**
- * 筛选栏三个维度上的张数。
+ * 筛选栏两个维度上的张数。
  *
- * [stars] / [labels] 的类型是 `Int?`: `null` = 这个数**没有权威值** —— 电脑上原有的星级/色标这次
+ * [stars] 的类型是 `Int?`: `null` = 这个数**没有权威值** —— 电脑上原有的星级这次
  * 没读到, 于是手机这边数出来的只是**下界**(电脑上可能还有 200 张 4 星)。拿这个下界当答案比
  * "不知道"更坏: 用户会照着它去筛, 然后以为剩下的照片都没打过分。
  *
@@ -128,36 +108,30 @@ fun countText(count: Int?): String = count?.toString() ?: COUNT_UNKNOWN
 data class FilterCounts(
     /** 星级下限(1..5) → "有多少张 ≥ 这个下限"(未评分与 0 星都不算命中)。 */
     val stars: Map<Int, Int?>,
-    /** 色标(五色闭集) → 有多少张是它(没打色标的不在任何一档里)。 */
-    val labels: Map<String, Int?>,
     /** 这个文件夹里"改了但电脑还没确认"的张数 —— 永远确定。 */
     val unsynced: Int,
 ) {
     /** 某个星级下限上的张数说法(筛选栏的按钮上写它)。 */
     fun starText(minStars: Int): String = countText(stars[minStars])
 
-    /** 某个色标上的张数说法。 */
-    fun labelText(label: String): String = countText(labels[label])
-
     companion object {
         /**
-         * 星级与色标两维都"不知道"的那一份(读回来之前 / 读失败之后 / 读得不全时用它)。
+         * 星级那一维"不知道"的那一份(读回来之前 / 读失败之后 / 读得不全时用它)。
          *
          * 注意 [unsynced] **照常给确定值**: 一次失败的读取不会让"我刚才在手机上打的分还没发出去"
          * 这件事变得不确定。
          */
         fun unknown(unsynced: Int): FilterCounts = FilterCounts(
             stars = (1..5).associateWith { null },
-            labels = LABELS.associateWith { null },
             unsynced = unsynced,
         )
     }
 }
 
 /**
- * 数出三个维度上的张数。
+ * 数出两个维度上的张数。
  *
- * ⚠️ [decisionsKnown] 为 false 时, 星级与色标两维一律 [COUNT_UNKNOWN] —— **不是 0,
+ * ⚠️ [decisionsKnown] 为 false 时, 星级那一维一律 [COUNT_UNKNOWN] —— **不是 0,
  * 也不是"按已知的那些数一数"**: 后者会得到一个偏小的数, 而界面上它看起来与真值一模一样。
  * (与浏览页"张数未统计"、与写边车的 `unconfirmed` 是同一条纪律的三个落点。)
  */
@@ -170,7 +144,6 @@ fun filterCounts(
     if (!decisionsKnown) return FilterCounts.unknown(unsynced)
     return FilterCounts(
         stars = (1..5).associateWith { n -> paths.count { atLeastStars(decisions[it], n) } },
-        labels = LABELS.associateWith { c -> paths.count { decisions[it]?.label == c } },
         unsynced = unsynced,
     )
 }
@@ -202,9 +175,9 @@ fun filteredOutMessage(total: Int): String =
 // ── 格子角标(读屏也要能听懂) ──────────────────────────────────────────────────
 
 /**
- * 一个格子的无障碍描述 —— 星级/色标/未同步**都要能被读出来**。
+ * 一个格子的无障碍描述 —— 星级/未同步**都要能被读出来**。
  *
- * 为什么要有这个纯函数: 角标是**画**出来的(右下角星级、左上角色点、未同步加一圈边框),
+ * 为什么要有这个纯函数: 角标是**画**出来的(右下角星级、未同步加一圈边框),
  * 而"画出来"这件事在读屏里等于不存在; 未同步只靠一圈边框更是完全不可见。测试钉住的是这段话,
  * 不是像素(像素只能真机看, 见报告的 UNVERIFIED)。
  *
@@ -221,7 +194,6 @@ fun cellDescription(item: GridItem, decision: Decision?, ratingKnown: Boolean): 
         // 没有值可显示时才需要区分: "没读到"(未知)与"确实没有星级"(不额外说什么)。
         !ratingKnown -> parts.add("电脑上的星级没读到")
     }
-    decision?.label?.let { parts.add("${labelName(it)}色标") }
     if (decision?.sync == SyncState.UNSYNCED) parts.add("未同步")
     return parts.joinToString("，")
 }

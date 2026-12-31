@@ -68,7 +68,7 @@ export function popElement(el: HTMLElement | null | undefined, strength = 1) {
 }
 
 /**
- * materialize: 元素"长出来"(缩放+淡入), 用于徽标/色标/进度行等
+ * materialize: 元素"长出来"(缩放+淡入), 用于徽标/进度行等
  * 新出现的小元素。已在动的元素不重播(分析结果重复推送时防闪)。
  */
 export function materializeElement(

@@ -6,7 +6,6 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { Select } from "./ui/select";
-import { LABEL_BG, LABEL_ORDER, type Label } from "../labels";
 import { pickPaths, type PickCriteria } from "../picks";
 import { formatBytes, formatDuration } from "../lib/format";
 import type { ExportSummary, ScannedPhoto } from "../types";
@@ -17,37 +16,32 @@ interface Props {
   /** 当前文件夹的照片(精选范围 = 当前文件夹, 与界面所见一致) */
   photos: ScannedPhoto[];
   ratings: Record<string, number>;
-  labels: Record<string, Label>;
   onPickDest: () => Promise<string | null>;
   onExport: (paths: string[], destDir: string) => Promise<ExportSummary>;
   onOpenFolder: (dir: string) => void;
 }
 
 /**
- * 精选导出: 选条件(星级≥N 和/或色标, 交集) → 显示符合张数 → 选文件夹 → 导出。
+ * 精选导出: 选条件(星级≥N) → 显示符合张数 → 选文件夹 → 导出。
  * 复制语义在后端 export_picks: 只复制不移动、重名绝不覆盖、边车跟随。
  */
 export function ExportPicksDialog({
-  open, onOpenChange, photos, ratings, labels, onPickDest, onExport, onOpenFolder,
+  open, onOpenChange, photos, ratings, onPickDest, onExport, onOpenFolder,
 }: Props) {
   const { t } = useTranslation();
   const [minStars, setMinStars] = useState(3);
-  const [pickedLabels, setPickedLabels] = useState<Label[]>([]);
   const [destDir, setDestDir] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [result, setResult] = useState<ExportSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const criteria: PickCriteria = { minStars, labels: pickedLabels };
+  const criteria: PickCriteria = { minStars };
   const matched = useMemo(
-    () => pickPaths(photos, ratings, labels, criteria),
+    () => pickPaths(photos, ratings, criteria),
     // criteria 每次渲染是新对象, 依赖拆到字段上
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [photos, ratings, labels, minStars, pickedLabels],
+    [photos, ratings, minStars],
   );
-
-  const toggleLabel = (l: Label) =>
-    setPickedLabels((prev) => (prev.includes(l) ? prev.filter((x) => x !== l) : [...prev, l]));
 
   const start = async () => {
     if (!destDir || matched.length === 0 || exporting) return;
@@ -91,24 +85,6 @@ export function ExportPicksDialog({
                 ]}
                 className="bg-zinc-800 text-xs text-zinc-300 border-zinc-700 px-1.5"
               />
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-muted-foreground text-xs w-[76px] shrink-0">{t("exportPicks.labels")}</span>
-              {LABEL_ORDER.map((l) => (
-                <button
-                  key={l}
-                  onClick={() => toggleLabel(l)}
-                  title={t(`label.${l}`)}
-                  className={`w-5 h-5 rounded-full border ${
-                    pickedLabels.includes(l)
-                      ? "ring-2 ring-white/70 border-white/70"
-                      : "border-white/20 opacity-60 hover:opacity-100"
-                  } ${LABEL_BG[l]}`}
-                />
-              ))}
-              {pickedLabels.length === 0 && (
-                <span className="text-[11px] text-muted-foreground">{t("exportPicks.anyLabels")}</span>
-              )}
             </div>
             <div className={matched.length > 0 ? "text-brand-hover text-xs" : "text-muted-foreground text-xs"}>
               {matched.length > 0

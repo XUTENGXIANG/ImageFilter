@@ -64,12 +64,10 @@ export default {
     gridFitDesc: "完整保留构图，或填满方形格子",
     gridFitFit: "完整",
     gridFitFill: "填满",
-    labelKeys: "颜色标签快捷键",
-    labelKeysDesc: "打标修饰键（被占用换 Alt）",
     // Phase 5 · XMP 边车(三档开关, 默认"询问" —— 会话 ⑥ 由"关闭"改来, 见 src/xmp.ts)
     // 状态文案挂在同一行的 desc 上, **不新增整行** —— 加行 = 重新算对话框总高(会话 ③ 第 28 项)
     // 文案从简(会话 ⑤ 收尾): 每行说明控制在**一行**内, 细节交给三档按钮自己的字面与悬停
-    xmpMode: "评分/颜色标签写入 .xmp",
+    xmpMode: "评分写入 .xmp",
     xmpModeDesc: "写 .xmp 边车；关闭 = 本机",
     xmpModeOff: "关闭",
     xmpModeAsk: "询问",
@@ -120,8 +118,6 @@ export default {
     keep: "保留(3星)",
     trash: "废弃(0星)",
     star: "星级评分",
-    label: "Ctrl/Alt+1-5",
-    labelDesc: "颜色标签（网格与查看器）",
     autoAdvance: "评分后自动前进",
     rotate: "旋转(查看器)",
     nav: "切换(查看器)",
@@ -153,7 +149,6 @@ export default {
     gridNav: "移动焦点",
     gridHomeEnd: "第一张 / 最后一张",
     select: "勾选 / 取消勾选",
-    labelClear: "清除颜色标签",
     redo: "重做",
     zoom: "放大 / 缩小",
     closeViewer: "关闭查看器",
@@ -185,10 +180,8 @@ export default {
     desc: "把符合条件的照片复制到指定文件夹(只复制不移动，重名绝不覆盖，XMP 边车一并复制)",
     minStars: "星级至少",
     anyStars: "不限",
-    labels: "颜色标签",
-    anyLabels: "不限(点色点选择)",
     matched: "当前文件夹符合条件: {n} 张",
-    noneMatched: "没有符合条件的照片，先选星级或色标",
+    noneMatched: "没有符合条件的照片，先选星级",
     pickDest: "选择导出文件夹",
     dest: "导出到: {dir}",
     start: "导出 {n} 张",
@@ -330,19 +323,6 @@ export default {
     fileRuleOriginal: "原名",
   },
 
-  // ── 颜色标签(Phase 4) ──
-  // title 同时用作工具栏筛选分区标题与右键子菜单标题(一处定义, 两处调用)
-  label: {
-    title: "颜色标签",
-    red: "红",
-    yellow: "黄",
-    green: "绿",
-    blue: "蓝",
-    purple: "紫",
-    clear: "清除颜色标签",
-    none: "无标签",
-  },
-
   // ── 右键菜单 ──
   menu: {
     importSelected: "导入选中",
@@ -433,7 +413,6 @@ export default {
     // 注意: 本项目插值用**单括号** {n}(见 i18n/index.ts 的 prefix/suffix),
     // 写成 {{prev}} 会被解析成不存在的变量 "{prev" 并原样显示。
     ratingChange: "{prev}★ → {next}★",
-    labelChange: "{prev} → {next}",
     selectionChange: "勾选 {n} 张",
   },
 
@@ -441,7 +420,7 @@ export default {
   // 错误码与 src-tauri/src/xmp.rs 的 XmpError::code() 一一对应(前端白名单校验后
   // 用动态前缀 `xmp.err.<code>`, 未知码落到 unknown)。全部**单括号**插值。
   xmp: {
-    askTitle: "把星级/颜色标签写入 .xmp？",
+    askTitle: "把星级写入 .xmp？",
     askBody: "会在照片所在文件夹生成同名的 .xmp 边车文件（例如 IMG_1234.xmp），Lightroom / digiKam 等软件也能读到这些决策。只增改 .xmp，绝不改动或删除你的照片。",
     askYes: "写入 .xmp",
     askNo: "只写本机",
@@ -616,7 +595,7 @@ export default {
   // 手机「同步」确认门（方案 A）
   sync: {
     requestTitle: "手机请求同步",
-    requestBody: "这台手机想把星级/色标同步到电脑。允许后手机才会推送未同步的改动，并重新读取电脑上的星级。",
+    requestBody: "这台手机想把星级同步到电脑。允许后手机才会推送未同步的改动，并重新读取电脑上的星级。",
     device: "设备：{name}",
     items: "待写 {n} 项",
     expiresIn: "请求将在 {seconds} 秒后自动过期",

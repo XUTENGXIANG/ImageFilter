@@ -26,7 +26,7 @@
 
 You come back from a shoot with thousands of RAW files on the card. The usual workflow imports the whole card into Lightroom first, then culls — rejects eating disk space, catalog size, and your time.
 
-**ImageFilter culls before import**: preview straight from the card, rate and label with the keyboard, let blur and burst-duplicate detection flag the obvious rejects, then copy only the keepers to your destination folder. Ratings and color labels are written to XMP sidecars, so they are already there when you import into Lightroom.
+**ImageFilter culls before import**: preview straight from the card, rate with the keyboard, let blur and burst-duplicate detection flag the obvious rejects, then copy only the keepers to your destination folder. Ratings are written to XMP sidecars, so they are already there when you import into Lightroom.
 
 Everything runs locally — photos never leave your machine. Free and open source.
 
@@ -39,12 +39,12 @@ Everything runs locally — photos never leave your machine. Free and open sourc
 ## Why ImageFilter
 
 - **Browse from the card, no import first** — cards are detected the moment you insert them, thumbnails appear in seconds
-- **Keyboard-first culling** — `J` keep, `X` reject, `1`–`5` stars, one-key color labels; the same muscle memory as Lightroom
+- **Keyboard-first culling** — `J` keep, `X` reject, `1`–`5` stars; the same muscle memory as Lightroom
 - **1:1 focus check** — press `Z` in the viewer to zoom to actual pixels and drag around; toolbar button and live zoom percentage included
 - **Blur / exposure / duplicate detection** — soft shots, blown highlights, and burst duplicates are flagged for you; you make the final call
 - **Import only the keepers** — auto-organize by date / camera / sequence, with a completion report: imported, skipped, and failed files at a glance
-- **One-click picks export** — copy your starred or labeled selects to a folder for the client, XMP sidecars included
-- **Seamless Lightroom handoff** — ratings and labels go into XMP sidecars and show up in Lightroom, no re-culling
+- **One-click picks export** — copy your starred selects to a folder for the client, XMP sidecars included
+- **Seamless Lightroom handoff** — ratings go into XMP sidecars and show up in Lightroom, no re-culling
 - **Data safety first** — no delete feature, never overwrites existing files, MD5 verification after copying, sidecars only — originals untouched (see FAQ)
 - **Auto-update** — upgrade in-app when a new version ships
 
@@ -74,7 +74,7 @@ Experimental macOS and Android builds are on [Releases](https://github.com/XUTEN
 2. **Cull** — open the photo folder and rate with `J` / `X` / `1`–`5`; double-click for the viewer and press `Z` to check focus at 1:1
 3. **Import** — pick a destination folder at the bottom and click Import; only keepers are copied, and you get a completion report
 
-Organize on import with templates: `{date}` date taken, `{camera}` camera model, `{seq}` sequence number, `{original}` original file name. For example `{date}/{camera}/{seq}.{ext}` produces `2026-08-10/Sony_A7M4/0001.ARW`, with ratings and labels written to `0001.xmp`.
+Organize on import with templates: `{date}` date taken, `{camera}` camera model, `{seq}` sequence number, `{original}` original file name. For example `{date}/{camera}/{seq}.{ext}` produces `2026-08-10/Sony_A7M4/0001.ARW`, with ratings written to `0001.xmp`.
 
 ## Supported Formats
 
@@ -93,7 +93,6 @@ Press `?` or `F1` in the app for the full cheat sheet. The essentials:
 |-----|--------|
 | `J` / `X` | Keep (3 stars) / Reject (0 stars) |
 | `1`–`5` | Star rating |
-| `Ctrl`/`Alt` + `1`–`5` | Color label (`+0` clears) |
 | Arrow keys | Move in grid; previous / next in viewer |
 | `Enter` / `Space` | Open viewer / select |
 | `Z` | Viewer 1:1 zoom / back to fit |
@@ -105,10 +104,10 @@ Press `?` or `F1` in the app for the full cheat sheet. The essentials:
 ## FAQ
 
 **Can it delete or damage my photos?**
-No. There is no delete feature. Import and export only copy, never overwrite existing files (name clashes are renamed or skipped), copies are MD5-verified, and ratings/labels go to XMP sidecars — originals are never modified. Files on your card stay exactly as they were.
+No. There is no delete feature. Import and export only copy, never overwrite existing files (name clashes are renamed or skipped), copies are MD5-verified, and ratings go to XMP sidecars — originals are never modified. Files on your card stay exactly as they were.
 
 **How does it work with Lightroom?**
-Ratings and color labels are written to XMP sidecars. Import the destination folder into Lightroom and your marks are already there. A Lightroom handoff helper is included on Windows.
+Ratings are written to XMP sidecars. Import the destination folder into Lightroom and your marks are already there. A Lightroom handoff helper is included on Windows.
 
 **How accurate is blur/duplicate detection?**
 It flags, you decide: blur, over/underexposure, and near-duplicate bursts are marked so you can skim fast. Known blind spots: very noisy high-ISO blur may be missed, and sharp low-contrast scenes (fog, snow) may be flagged. The 1:1 focus check is the final word.
