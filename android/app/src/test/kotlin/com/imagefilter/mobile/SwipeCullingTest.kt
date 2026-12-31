@@ -48,7 +48,8 @@ import org.junit.Test
  *   ② **右滑没评过的给 3 星**, 而且默认档**只写星级**, 请求体里连 `label` / `clearLabel` 都没有;
  *   ③ **只写星级这一档绝不碰色标**: 有一张紫标的照片右滑, 线上带出去的是**原来那个紫**,
  *      绝不是滑卡的红/绿; "只写色标"那一档左滑同理**绝不写 0 星**;
- *   ④ **写失败不前进、决定还在、可重试**: 失败后索引不动、失败卡有话说、重开这一页(同一份
+ *   ④ **本地先行、写失败决定还在、可重试**: 失败后卡片照常前进(连续滑不等网络),
+ *      但决定进未同步/待重试、角标有话说、重开这一页(同一份
  *      store)也还在 —— 而同一套配置下**成功会前进**(对照组, 于是"失败不前进"不是一句空话);
  *   ⑤ **滑的是筛出来的那一批**: 队列由网格的 `visibleItems` 给出, 被筛掉的照片一个请求都不发;
  *      预取用的是**同一个**预取器、**默认档**、向前 2 张([SWIPE_PREFETCH_AHEAD])。
@@ -512,7 +513,8 @@ class SwipeCullingTest {
 
     @Test
     fun a_failed_swipe_keeps_the_decision_visible_and_does_not_advance() = runTest {
-        // 写没成却滑到下一张 = 用户以为打过了, 而电脑上还是旧的。本任务最不能出的一种错。
+        // 本地先行: 卡片前进不等网络, 但决定必须留着且未同步看得见 ——
+        // 前进本身不撒谎, 撒谎的是把没写成的说成写成了。
         enqueueSummary(failed = 1, failures = "[${failJson(paths[0], "busy")}]")
         val store = store()
         val vm = culler(store)
@@ -522,12 +524,10 @@ class SwipeCullingTest {
         val failed = result as PushResult.Failed
         assertEquals("busy", failed.failures.single().code)
         val st = vm.state.value
-        assertEquals("写失败绝不前进", 0, st.index)
-        assertEquals("用户刚才那个决定必须留着", 0, st.rating)
-        assertEquals(SyncState.UNSYNCED, st.sync)
-        assertTrue(st.hasUnsyncedChange)
-        assertNotNull("失败卡要有话说(界面一个字都不拼)", st.writeText)
-        assertEquals("busy", st.writeFailure?.code)
+        assertEquals("本地先行: 失败也前进, 连续滑卡不被网络拖住", 1, st.index)
+        assertEquals("用户刚才那个决定必须留着", 0, store.get(paths[0]).rating)
+        assertEquals(SyncState.UNSYNCED, store.get(paths[0]).sync)
+        assertEquals("busy", store.get(paths[0]).lastError?.code)
         assertEquals(1, st.unsyncedCount)
         assertEquals("1 张未同步·重试", st.unsyncedLabel)
     }
@@ -554,7 +554,8 @@ class SwipeCullingTest {
         val store = store()
         val vm = culler(store)
         vm.swipe(SwipeDirection.Left)
-        assertEquals(0, vm.state.value.index)
+        assertEquals("本地先行已前进", 1, vm.state.value.index)
+        vm.go(-1) // 回到失败那张(撤销/待重试面板也是这样把人带回来)
 
         val retry = vm.retryCurrent()
 
@@ -580,10 +581,10 @@ class SwipeCullingTest {
 
         val failed = result as PushResult.Failed
         assertEquals(FailureSource.CLIENT, failed.failures.single().source)
-        assertEquals(0, vm.state.value.index)
-        assertEquals(3, vm.state.value.rating)
-        assertEquals(SyncState.UNSYNCED, vm.state.value.sync)
-        assertNotNull(vm.state.value.writeText)
+        assertEquals("本地先行: 断网也前进, 决定进待重试", 1, vm.state.value.index)
+        assertEquals(3, store.get(paths[0]).rating)
+        assertEquals(SyncState.UNSYNCED, store.get(paths[0]).sync)
+        assertEquals(1, vm.state.value.unsyncedCount)
     }
 
     @Test

@@ -64,8 +64,10 @@ import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.imagefilter.mobile.data.Pairing
 import com.imagefilter.mobile.data.WriteAction
+import com.imagefilter.mobile.ui.components.AppErrorCard
 import com.imagefilter.mobile.ui.components.AppFilterChip
 import com.imagefilter.mobile.ui.components.AppHint
 import com.imagefilter.mobile.ui.components.AppIconButton
@@ -145,6 +147,12 @@ fun SwipeScreen(
     }
     val scope = rememberCoroutineScope()
     val haptics = rememberAppHaptics()
+    // 邻图预取闸门: 新一批预取取消上一批未完成的, 当前图永远优先(见 PrefetchGate)。
+    val prefetchGate = remember { PrefetchGate() }
+    DisposableEffect(prefetchGate) { onDispose { prefetchGate.cancelAll() } }
+    val screenWidthPx = with(density) {
+        LocalConfiguration.current.screenWidthDp.dp.toPx()
+    }
 
     /** 手势语义(左 = 废弃 / 右 = 保留 / 只写星级是**默认**; 用户可在这一页改)。 */
     var config by remember { mutableStateOf(DEFAULT_SWIPE_CONFIG) }
@@ -162,33 +170,33 @@ fun SwipeScreen(
             // 预取走 Coil 的 enqueue(没有 target 的请求 = 只把图备进缓存)。
             // URL 由状态机给, **一律是默认档**。
             prefetch = { urls ->
-                urls.forEach { url ->
-                    imageLoader.enqueue(ImageRequest.Builder(context).data(url).build())
-                }
+                // 可取消的邻图预取: 滑过去之后旧邻图立刻让位给当前图。
+                prefetchGate.replace(
+                    imageLoader,
+                    prefetchRequests(context, urls, screenWidthPx.toInt()),
+                )
             },
         )
     }
     val state by vm.state.collectAsState()
 
     /**
-     * 手指带动的水平偏移。
+     * 手指带动的偏移(水平决策 + 垂直跟随)。
      *
-     * 拖动必须是**逐事件直接写值**（`floatValue`），不能在 `awaitEachGesture` 的受限协程里
-     * `snapTo` —— 那个作用域不允许调用会真正挂起的函数。松手时才启动一次
-     * [Animatable.animateTo]：从当前位移弹回 0，`dragSettle` 只做一次轻微过冲后停稳。
-     *
-     * 每一帧只在 `graphicsLayer` 里读 [dragX]，不把整页重组掉；这就是之前掉帧的来源。
-     * `remember(currentPath)`：写入成功换下一张时，新卡片从全新的 0 开始，不继承上一张的回弹。
+     * 拖动逐事件直接写值(`floatValue`), 每一帧只在 `graphicsLayer` 里读,
+     * 不触发整页重组 —— 这是 60fps 的前提。松手后:
+     *   · 决策 → 卡片**带松手速度飞出**(独立的飞出层, 下一张同时登场),
+     *     本地立刻落定前进, 同步在后台合并送, 不等网络;
+     *   · 不决策/被拦住 → 弹簧回弹并**继承松手速度**, 中途可被新手指抓住。
      */
     val currentPath = state.current?.path
     val dragX = remember(currentPath) { mutableFloatStateOf(0f) }
+    val dragY = remember(currentPath) { mutableFloatStateOf(0f) }
     val settleJob = remember { mutableStateOf<Job?>(null) }
-    /**
-     * 松手后**等回弹播完**才提交的决策。网络一快时, 旧代码会在回弹还没播完就把卡片换掉,
-     * 看起来就是"松手直接跳帧消失"。这里把决策押后到 spring 结束; 如果用户立刻开始下一次
-     * 拖拽, 新一次 [awaitFirstDown] 会先把这份决策补交, 不会丢。
-     */
-    var pendingSwipe by remember(currentPath) { mutableStateOf<SwipeDirection?>(null) }
+    /** 正在飞出的卡片(可多张: 连续快滑时前一张还没飞完, 下一张已经能拖了)。 */
+    var flyingCards by remember { mutableStateOf<List<FlyingCard>>(emptyList()) }
+    /** 上一张飞出时后卡的登场进度: 新卡从那个缩放接续, 不跳变。 */
+    var enterFromScale by remember { mutableFloatStateOf(0.94f) }
     DisposableEffect(currentPath) {
         onDispose { settleJob.value?.cancel() }
     }
@@ -203,9 +211,15 @@ fun SwipeScreen(
      * (true → false), 所以关着电脑滑一张, 角标当场 +1, 不必等退出这一页。
      */
     var pendingCount by remember { mutableStateOf(0) }
-    LaunchedEffect(state.writing) {
-        if (!state.writing) pendingCount = pending.snapshot().count
+    LaunchedEffect(state.writing, state.unsyncedCount) {
+        pendingCount = pending.snapshot().count
     }
+    // 超顶警告直接收集计数状态流(持久队列 + 内存同步队列任一撞顶都亮):
+    // 入队防抖落盘是异步的, 靠上面那个快照边沿刷新会在"滑到超顶后停手"时
+    // 迟迟不出现; 状态流在落盘撞顶那一刻就推到界面。
+    val pendingOverflowRejected by pending.overflowRejectedState.collectAsState()
+    val syncOverflowRejected by decisions.syncQueueOverflowRejected.collectAsState()
+    val pendingOverflow = pendingOverflowRejected > 0 || syncOverflowRejected > 0
 
     // 系统返回键 = 关掉滑卡页(它比网格那个 BackHandler 后注册, 所以先吃到返回键)
     BackHandler { onClose() }
@@ -250,78 +264,123 @@ fun SwipeScreen(
                         // 而两个检测器叠在一起必然互相抢事件(那正是 §8.2 点名要避免的事)。
                         // key 用 `vm`: 它换了(换了这一批)才重建手势; `dragX` 每帧都在变,
                         // 绝不能把它放进 key —— 那会在拖动中途把这一场手势掐掉。
-                        .pointerInput(vm, dragX) {
+                        .pointerInput(vm, dragX, dragY) {
                             awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = true)
-                                // 新手指打断回弹: 先补交上一次还没提交的决策, 再跟这一次。
+                                val down = awaitFirstDown(requireUnconsumed = true)
+                                // 抓住正在回弹的卡片: 停在当前位置, 从这里继续跟手(可打断)。
                                 settleJob.value?.cancel()
-                                val interrupted = pendingSwipe
-                                pendingSwipe = null
-                                if (interrupted != null && !vm.state.value.writing) {
-                                    scope.launch { vm.swipe(interrupted, config) }
-                                }
-                                var dragged = 0f
+                                var dragged = dragX.floatValue
+                                var draggedY = dragY.floatValue
                                 var pinched = false
                                 var released = false
+                                var crossedThreshold = abs(dragged) >= thresholdPx
+                                val tracker = PointerVelocityTracker()
+                                tracker.add(down.uptimeMillis, down.position.x, down.position.y)
+                                var lastUptime = down.uptimeMillis
                                 while (!released) {
                                     val event = awaitPointerEvent()
                                     val zoom = event.calculateZoom()
                                     val pan = event.calculatePan()
+                                    val change = event.changes.firstOrNull()
+                                    if (change != null) {
+                                        lastUptime = change.uptimeMillis
+                                        tracker.add(
+                                            change.uptimeMillis,
+                                            change.position.x,
+                                            change.position.y,
+                                        )
+                                    }
                                     when {
                                         // ① 双指(或它残留的比例变化)→ 缩放 / 进出查看态
                                         zoom != 1f -> {
                                             pinched = true
                                             dragged = 0f
+                                            draggedY = 0f
                                             dragX.floatValue = 0f
+                                            dragY.floatValue = 0f
                                             vm.onTransform(zoom = zoom, panX = 0f, panY = 0f)
                                         }
                                         // ② 查看态: 单指**平移**, 绝不滑卡(缩回 1x 时 applyZoom 自动归位)
                                         pinched || vm.state.value.isViewing ->
                                             vm.onTransform(zoom = 1f, panX = pan.x, panY = pan.y)
-                                        // ③ 决策态: 卡片跟手(直接写值, 不挂起)
+                                        // ③ 决策态: 卡片 1:1 跟手(直接写值, 不挂起、不重组)
                                         else -> {
-                                            val before = abs(dragged)
                                             dragged += pan.x
+                                            draggedY += pan.y * SWIPE_VERTICAL_FOLLOW
                                             dragX.floatValue = dragged
-                                            // 刚越过 25% 阈值时给一次"过线"触觉 —— 只响一次,
-                                            // 不是每帧; 用户的眼睛在看照片, 手指需要知道"这一滑算数"。
-                                            if (before < thresholdPx && abs(dragged) >= thresholdPx) {
-                                                haptics.threshold()
-                                            }
+                                            dragY.floatValue = draggedY
+                                            // 越过决策线给一次触觉, 退回来再越过再给 ——
+                                            // 手指需要知道"这一滑现在算不算数"。
+                                            val over = abs(dragged) >= thresholdPx
+                                            if (over && !crossedThreshold) haptics.threshold()
+                                            crossedThreshold = over
                                         }
                                     }
                                     if (event.changes.none { it.pressed }) {
                                         released = true
                                     } else {
-                                        // 这一下由我们管: 全部吃掉, 免得别的控件跟着动
                                         event.changes.forEach { it.consume() }
                                     }
                                 }
-                                // 松手: 过阈值才决策; **无论决策与否, 卡片都先弹回原位**。
-                                // 只有这一段在普通协程里做 spring —— 受限的手势作用域里不做挂起调用。
-                                val direction = if (pinched || vm.state.value.isViewing) {
-                                    null
+                                // ── 松手: 动量投影判定(位移 + 速度), 不是只看位移 ──
+                                val velocityX = tracker.velocityX(lastUptime)
+                                val velocityY = tracker.velocityY(lastUptime)
+                                val release = if (pinched || vm.state.value.isViewing) {
+                                    SwipeRelease(null, dragged)
                                 } else {
-                                    swipeDirectionFor(dragged, thresholdPx)
+                                    decideSwipeRelease(dragged, velocityX, thresholdPx)
                                 }
-                                pendingSwipe = direction
-                                settleJob.value?.cancel()
-                                settleJob.value = scope.launch {
-                                    // 从松手时的当前位置起步(不是从 0), 这样短拖/长拖都不会跳。
-                                    val anim = Animatable(dragX.floatValue)
-                                    anim.animateTo(
-                                        targetValue = 0f,
-                                        animationSpec = AppMotion.dragSettle,
-                                    ) {
-                                        dragX.floatValue = value
+                                val direction = release.direction
+                                // 被拦住(不知道电脑上是几星的保留)不许飞出: 飞出去
+                                // 等于假装记下了。先预演结论再决定飞还是弹。
+                                val outcome = direction?.let { vm.previewSwipe(it, config) }
+                                if (direction != null && outcome?.blocked != true) {
+                                    // 飞出: 捕获这一张的画面进飞出层, 本地立刻落定前进,
+                                    // 同步后台合并送。下一张当场可拖, 不等飞出播完。
+                                    val flyingPhoto = vm.state.value.current
+                                    val flyingUrl = vm.state.value.displayUrl
+                                    enterFromScale = swipeBackCardScale(
+                                        swipeBackCardProgress(dragged, thresholdPx),
+                                    )
+                                    if (flyingPhoto != null) {
+                                        flyingCards = (flyingCards + FlyingCard(
+                                            id = flyingPhoto.path + "@" + lastUptime,
+                                            photo = flyingPhoto,
+                                            url = flyingUrl,
+                                            startX = dragged,
+                                            startY = draggedY,
+                                            velocityX = velocityX,
+                                            velocityY = velocityY * SWIPE_VERTICAL_FOLLOW,
+                                            direction = direction,
+                                        )).takeLast(3)
                                     }
-                                    // 回弹**播完**才提交决策: 否则网络快时卡片会在动画中途消失。
-                                    // 写入放在 scope 里(不是这个 job), 这样换张时取消回弹 job
-                                    // 不会顺手取消一次已经在飞的网络请求。
-                                    val toCommit = pendingSwipe
-                                    pendingSwipe = null
-                                    if (toCommit != null && !vm.state.value.writing) {
-                                        scope.launch { vm.swipe(toCommit, config) }
+                                    dragX.floatValue = 0f
+                                    dragY.floatValue = 0f
+                                    // backgroundSync 路径不挂起(本地落定+排队), 直接调用
+                                    // 保证状态前进与飞出层同帧发生, 不闪重复卡。
+                                    vm.swipeLocal(direction, config)
+                                } else {
+                                    if (direction != null) {
+                                        // 被拦住: 把那句话说出来(不前进、不写入)。
+                                        vm.swipeLocal(direction, config)
+                                    }
+                                    // 回弹继承松手速度: 往回甩就带速弹回, 慢放就轻轻落位。
+                                    settleJob.value?.cancel()
+                                    settleJob.value = scope.launch {
+                                        val animX = Animatable(dragX.floatValue)
+                                        val animY = Animatable(dragY.floatValue)
+                                        launch {
+                                            animY.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = AppMotion.dragSettle,
+                                                initialVelocity = velocityY * SWIPE_VERTICAL_FOLLOW,
+                                            ) { dragY.floatValue = value }
+                                        }
+                                        animX.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = AppMotion.dragSettle,
+                                            initialVelocity = velocityX,
+                                        ) { dragX.floatValue = value }
                                     }
                                 }
                             }
@@ -329,11 +388,24 @@ fun SwipeScreen(
                 ) {
                     val next = state.photos.getOrNull(state.index + 1)
                     if (next != null) {
-                        // 后面那张: 只画个轮廓(它在 Coil 里已经被预取, 所以滑过去是瞬时的)
-                        SwipeCardBack(photo = next, url = vm.defaultUrlAt(state.index + 1).orEmpty(), imageLoader = imageLoader)
+                        // 后面那张: 随当前卡拖动连续长大/变实(它已被预取, 滑过去是瞬时的)
+                        SwipeCardBack(
+                            photo = next,
+                            url = vm.defaultUrlAt(state.index + 1).orEmpty(),
+                            imageLoader = imageLoader,
+                            dragState = dragX,
+                            thresholdPx = thresholdPx,
+                        )
                     }
                     val current = state.current
                     if (current != null) {
+                        // 登场缩放: 从后卡刚才的缩放接续到 1, 切图不跳变。
+                        val enterScale = remember(current.path) {
+                            Animatable(enterFromScale)
+                        }
+                        LaunchedEffect(current.path) {
+                            enterScale.animateTo(1f, AppMotion.cardEnter)
+                        }
                         SwipeCard(
                             photo = current,
                             url = state.displayUrl,
@@ -344,10 +416,25 @@ fun SwipeScreen(
                             modifier = Modifier.graphicsLayer {
                                 // 只读绘制层: 拖动/回弹的每一帧不触发整页重组。
                                 translationX = dragX.floatValue
-                                // 轻微旋转: 纯观感。没有它, 卡片更像"平移的图片"而不是"被甩出去的卡片"
-                                rotationZ = dragX.floatValue / 60f
+                                translationY = dragY.floatValue
+                                scaleX = enterScale.value
+                                scaleY = enterScale.value
+                                rotationZ = swipeCardRotationDeg(dragX.floatValue)
                             },
                         )
+                    }
+                    // 飞出层: 已决策的卡片带松手速度飞出屏外, 与下一张的拖动互不阻塞。
+                    for (flying in flyingCards) {
+                        key(flying.id) {
+                            FlyingSwipeCard(
+                                flying = flying,
+                                imageLoader = imageLoader,
+                                screenWidthPx = screenWidthPx,
+                                onDone = {
+                                    flyingCards = flyingCards.filterNot { it.id == flying.id }
+                                },
+                            )
+                        }
                     }
 
                     // 拖到哪一侧就预告那一侧的动作(过阈值前后都看得见"松手会发生什么")。
@@ -465,6 +552,16 @@ fun SwipeScreen(
                     )
                 }
 
+                // 超顶警告: 与待重试面板逐字同文案、同组件(AppErrorCard,
+                // zinc 底 + 品牌色系由主题调色板给), 不另写一句/另做一种样式。
+                if (pendingOverflow) {
+                    AppErrorCard(
+                        head = "待重试已满",
+                        text = PENDING_OVERFLOW_MESSAGE,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
+
                 // 底部: 星级 + 色标(滑卡做三态取舍, 星级做细分) —— 与查看器同一个组件。
                 // ⚠️ 这一页开了 advanceOnWriteSuccess, 所以**手点**星级/色标也会在写成功后前进:
                 // 那是 M2′ 为滑卡页装的规则("打完一张自动到下一张"), 真机上顺不顺手见 UNVERIFIED。
@@ -474,7 +571,7 @@ fun SwipeScreen(
                     // 电脑上是几星(三态): 一次 1..5 星的绝对赋值在"不知道"时会被拦下(见 setRating)。
                     desktopRating = state.desktopRating,
                     desktopRatingFromWrite = state.desktopRatingFromWrite,
-                    enabled = !state.writing,
+                    enabled = true,
                     writing = state.writing,
                     onRating = { stars -> scope.launch { vm.setRating(stars) } },
                     onLabel = { label -> scope.launch { vm.setLabel(label) } },
@@ -489,16 +586,25 @@ fun SwipeScreen(
  * 也让下一张提前进 Coil 的缓存(它的 URL 与显示用的那张**逐字同源**, 所以不会多拉一次)。
  */
 @Composable
-private fun SwipeCardBack(photo: ViewerPhoto, url: String, imageLoader: ImageLoader) {
+private fun SwipeCardBack(
+    photo: ViewerPhoto,
+    url: String,
+    imageLoader: ImageLoader,
+    dragState: State<Float>,
+    thresholdPx: Float,
+) {
     val p = LocalPhotoPalette.current
     Surface(
         modifier = Modifier
             .fillMaxSize()
             .padding(AppSpacing.md)
             .graphicsLayer {
-                scaleX = 0.94f
-                scaleY = 0.94f
-                alpha = 0.72f
+                // 随当前卡拖动连续登场: 拖到决策线时正好就位, 松手不跳变。
+                val progress = swipeBackCardProgress(dragState.value, thresholdPx)
+                val scale = swipeBackCardScale(progress)
+                scaleX = scale
+                scaleY = scale
+                alpha = swipeBackCardAlpha(progress)
             },
         shape = RoundedCornerShape(AppRadius.card),
         color = p.s2,
@@ -535,8 +641,13 @@ private fun SwipeCard(
         Box(modifier = Modifier.fillMaxSize()) {
             // key(retryNonce): 「重试」要真的重建这一张(URL 不变时 Coil 不会自己重发)
             key(retryNonce) {
+                val ctx = LocalContext.current
                 AsyncImage(
-                    model = url,
+                    model = remember(url) {
+                        ImageRequest.Builder(ctx).data(url)
+                            .crossfade(false)
+                            .build()
+                    },
                     imageLoader = imageLoader,
                     contentDescription = photo.displayName,
                     contentScale = ContentScale.Fit,
@@ -586,7 +697,13 @@ private fun BoxScope.SwipeBadge(
             .align(if (direction == SwipeDirection.Right) Alignment.TopStart else Alignment.TopEnd)
             .padding(20.dp)
             .graphicsLayer {
-                alpha = (abs(dragState.value) / thresholdPx).coerceIn(0f, 1f)
+                val progress = abs(dragState.value) / thresholdPx
+                alpha = progress.coerceIn(0f, 1f)
+                // 过线时轻微过冲长大: "算数了"眼睛也要看得见。
+                val scale = swipeBadgeScale(progress)
+                scaleX = scale
+                scaleY = scale
+                rotationZ = if (direction == SwipeDirection.Right) -6f else 6f
             },
     ) {
         Text(
@@ -628,12 +745,27 @@ private fun SwipeTopBar(
         actions = {
             // 撤销: **步数看得见**(为 0 / 正在写时禁用)—— 一个永远可点却什么都不做的按钮
             // 比没有这个按钮更坏。
-            AppTextButton(
-                text = if (undoCount > 0) "撤销 $undoCount" else "撤销",
-                onClick = onUndo,
-                enabled = undoCount > 0 && !writing,
-                color = p.textSecondary,
-            )
+            // 撤销步数变化时按钮轻微弹一下: 连续滑卡时眼睛不用找它在哪。
+            val undoScale = remember { Animatable(1f) }
+            LaunchedEffect(undoCount) {
+                if (undoCount > 0) {
+                    undoScale.snapTo(1.18f)
+                    undoScale.animateTo(1f, AppMotion.bouncy)
+                }
+            }
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    scaleX = undoScale.value
+                    scaleY = undoScale.value
+                },
+            ) {
+                AppTextButton(
+                    text = if (undoCount > 0) "撤销 $undoCount" else "撤销",
+                    onClick = onUndo,
+                    enabled = undoCount > 0 && !writing,
+                    color = p.textSecondary,
+                )
+            }
             // 角标**本身就是按钮**: 点一下打开重试面板(那里能逐项看原因、逐项重试、放弃);
             // 没有动作的警告等于没警告。显示什么就按什么 —— 判定在 [topBarBadge] 一处。
             val badge = topBarBadge(pendingCount = pendingCount, unsyncedLabel = unsyncedLabel)
@@ -709,4 +841,61 @@ private fun SwipeConfigRow(config: SwipeConfig, onConfig: (SwipeConfig) -> Unit)
             }
         }
     }
+}
+
+/** 一张正在飞出的卡片的快照: 画面与松手物理都在决策那一刻捕获。 */
+private data class FlyingCard(
+    val id: String,
+    val photo: ViewerPhoto,
+    val url: String,
+    val startX: Float,
+    val startY: Float,
+    val velocityX: Float,
+    val velocityY: Float,
+    val direction: SwipeDirection,
+)
+
+/**
+ * 飞出层的一张卡: 从松手位置、带松手速度飞出屏外。
+ *
+ * 弹簧临界阻尼([AppMotion.cardFlyOut])保证不回头; 初速度继承让快甩与
+ * 慢拖过线是两种自然手感。飞完自移除。图走缓存(刚显示过), 不发新请求。
+ */
+@Composable
+private fun FlyingSwipeCard(
+    flying: FlyingCard,
+    imageLoader: ImageLoader,
+    screenWidthPx: Float,
+    onDone: () -> Unit,
+) {
+    val animX = remember(flying.id) { Animatable(flying.startX) }
+    val animY = remember(flying.id) { Animatable(flying.startY) }
+    LaunchedEffect(flying.id) {
+        launch {
+            animY.animateTo(
+                targetValue = flying.startY + flying.velocityY * 0.25f,
+                animationSpec = AppMotion.cardFlyOut,
+                initialVelocity = flying.velocityY,
+            )
+        }
+        animX.animateTo(
+            targetValue = swipeFlyOutTargetPx(flying.direction, screenWidthPx),
+            animationSpec = AppMotion.cardFlyOut,
+            initialVelocity = flying.velocityX,
+        )
+        onDone()
+    }
+    SwipeCard(
+        photo = flying.photo,
+        url = flying.url,
+        imageLoader = imageLoader,
+        retryNonce = 0,
+        onLoaded = {},
+        onFailed = {},
+        modifier = Modifier.graphicsLayer {
+            translationX = animX.value
+            translationY = animY.value
+            rotationZ = swipeCardRotationDeg(animX.value)
+        },
+    )
 }

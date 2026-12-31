@@ -62,6 +62,8 @@ class PendingPanel(
     val armed: String?,
     /** 队列读不回来(可能已经丢了一部分待重试的改动)—— 必须说出来。 */
     val corrupted: Boolean,
+    /** 队列撞硬顶(有决定没落盘)—— 必须说出来, 不静默丢评分。 */
+    val overflow: Boolean = false,
     /** 正在重试(串行): 期间所有动作禁用, 免得自己制造乱序。 */
     val busy: Boolean,
     /** 上一次重试/放弃的结论。 */
@@ -97,6 +99,7 @@ fun pendingPanel(
     rows = state.pending.rows,
     armed = state.pending.abandonArmed,
     corrupted = state.pending.corrupted,
+    overflow = state.pending.overflow,
     busy = state.pending.busy,
     note = state.pending.note,
     onRetry = { path -> scope.launch { vm.retryPendingOne(path) } },
@@ -152,6 +155,14 @@ fun PendingSheet(panel: PendingPanel) {
                     head = "待重试记录没能读出来",
                     text = "这台手机上的待重试记录**没能读出来**（文件坏了或版本对不上）：下面这份列表可能" +
                         "不完整，之前没写进电脑的改动**可能已经丢了**。点「重试」只会重发还读得到的那些。",
+                )
+                Spacer(Modifier.size(AppSpacing.sm))
+            }
+
+            if (panel.overflow) {
+                AppErrorCard(
+                    head = "待重试已满",
+                    text = PENDING_OVERFLOW_MESSAGE,
                 )
                 Spacer(Modifier.size(AppSpacing.sm))
             }

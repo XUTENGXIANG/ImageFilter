@@ -8,6 +8,7 @@ mod importer;
 mod jxl_dng;
 mod lightroom;
 mod mover;
+mod raw_preview;
 mod scanner;
 pub mod server;
 mod tinydng;

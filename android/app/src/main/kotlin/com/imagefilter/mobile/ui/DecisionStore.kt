@@ -14,8 +14,17 @@ import com.imagefilter.mobile.data.WriteFailure
 import com.imagefilter.mobile.data.WriteMessages
 import com.imagefilter.mobile.data.WriteSummaryDto
 import com.imagefilter.mobile.data.apiCodeFor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
@@ -206,6 +215,89 @@ sealed class PushResult {
 
     /** 没有本地改动可发(请求没有发出去)。 */
     data class NothingToPush(override val requested: Int) : PushResult()
+
+    /**
+     * 已本地落定、排进后台合并同步队列([DecisionStore.enqueueSync])。
+     *
+     * 它**不是成功**(电脑还没确认), 也不是失败: 界面据此立刻前进到下一张,
+     * 同步结论稍后由队列的 onSettled 回报, 失败进待重试队列并亮角标。
+     * 把它冒充 [Ok] 就是纪律③最怕的那种假话。
+     */
+    data class Queued(override val requested: Int) : PushResult()
+}
+
+/** 后台合并同步的短窗口(ms): 窗口内的连续滑卡合成一个请求。 */
+const val SYNC_COALESCE_WINDOW_MS = 120L
+
+/** 一次同步请求最多带几项: 再多就分批, 单请求不许无限长。 */
+const val SYNC_MAX_BATCH = 50
+
+/**
+ * 入队后**异步落盘**的防抖窗口(ms)。
+ *
+ * 取舍: 选"入队即触发 + 固定窗口合并", 而不是"每批 push 完成后对齐" —— 后者在
+ * 一批同步在飞(API 读超时最长 15s)期间对新决定毫无帮助, 那正是要修的窄窗。
+ * 窗口从**第一次**触发起算、不被后续滑卡重置(节流式防抖): 连续快滑也不会把
+ * 落盘无限推迟, 每张新决定最迟一个窗口 + 一次写盘就进待重试队列; 同时窗口内
+ * 滑多少张都只写一次盘, 不是每滑一次全量写一次。
+ */
+const val PERSIST_DEBOUNCE_MS = 150L
+
+/**
+ * 内存同步队列的**硬顶**, 与持久待重试队列([PENDING_MAX_ITEMS])对齐。
+ *
+ * 超顶行为与持久队列一致:**先来先留**, 超顶的新项不进内存队列并计数
+ * ([DecisionStore.syncQueueOverflowRejected]), 绝不淘汰旧项。被拒的决定仍在
+ * 本地镜像里、仍会被入队落盘送进待重试队列(待重试面板可重试), 不是当场丢弃;
+ * 界面靠计数把 [PENDING_OVERFLOW_MESSAGE] 说出来, 不静默。
+ */
+const val SYNC_QUEUE_MAX_ITEMS = PENDING_MAX_ITEMS
+
+/**
+ * 把几批 [PushResult] 并成一个结论(逐项隔离重试 / 分批推送共用)。
+ *
+ * 规则: 有任何一项失败 → [PushResult.Failed], 逐项失败原样带上;
+ * 全成 → [PushResult.Ok]; 一项都没发 → [PushResult.NothingToPush]。
+ * written/skipped 求和, degraded 任一为真即真。
+ */
+internal fun mergePushResults(requested: Int, results: List<PushResult>): PushResult {
+    if (results.isEmpty()) return PushResult.NothingToPush(requested)
+    var written = 0
+    var skipped = 0
+    var degraded = false
+    var summaryConfirmed = true
+    val failures = mutableListOf<WriteFailure>()
+    var anySent = false
+    for (r in results) {
+        when (r) {
+            is PushResult.Ok -> {
+                anySent = true
+                written += r.written
+                skipped += r.skipped
+                degraded = degraded || r.degraded
+            }
+            is PushResult.Failed -> {
+                anySent = true
+                written += r.written
+                skipped += r.skipped
+                failures += r.failures
+                summaryConfirmed = summaryConfirmed && r.summaryConfirmed
+            }
+            is PushResult.NothingToPush -> Unit
+            is PushResult.Queued -> Unit
+        }
+    }
+    return when {
+        failures.isNotEmpty() -> PushResult.Failed(
+            requested = requested,
+            written = written,
+            skipped = skipped,
+            failures = failures,
+            summaryConfirmed = summaryConfirmed,
+        )
+        anySent -> PushResult.Ok(requested, written, skipped, degraded)
+        else -> PushResult.NothingToPush(requested)
+    }
 }
 
 /**
@@ -354,14 +446,186 @@ class DecisionStore(
      * 而界面上那个角标会显示 0 —— 一句安静的假话。
      */
     private val pending: PendingStore? = null,
+    /**
+     * 后台合并同步跑在哪个作用域。生产默认自有 IO 作用域(寿命与 store 一样长,
+     * 关掉滑卡页同步照样跑完); 单测注入 TestScope 才能确定性地推进窗口。
+     */
+    private val syncScope: CoroutineScope =
+        CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    /** 合并窗口(ms): 窗口内的连续决定合成一个请求。单测可调小。 */
+    private val coalesceWindowMs: Long = SYNC_COALESCE_WINDOW_MS,
+    /** 入队后异步落盘的防抖窗口(ms, 见 [PERSIST_DEBOUNCE_MS])。单测可调小。 */
+    private val persistDebounceMs: Long = PERSIST_DEBOUNCE_MS,
+    /** 内存同步队列硬顶(见 [SYNC_QUEUE_MAX_ITEMS])。单测可调小以便真的撞顶。 */
+    private val syncQueueMaxItems: Int = SYNC_QUEUE_MAX_ITEMS,
 ) {
+    init {
+        require(syncQueueMaxItems > 0) { "同步队列硬顶必须 > 0, 收到的是 $syncQueueMaxItems" }
+    }
+
     private val mutex = Mutex()
+
+    // ── 后台合并同步队列(本地先行: 滑卡不等网络) ──────────────────────────
+    private val syncQueueLock = Any()
+    private val syncQueue = LinkedHashSet<String>()
+    private val syncCallbacks = mutableListOf<(PushResult) -> Unit>()
+    private var syncJob: Job? = null
+
+    /**
+     * 撞到内存队列硬顶、没能排进自动同步的项数(0 = 没撞顶)。
+     *
+     * 与持久队列的 overflow 计数同一口径: 先来先留、超顶计数、界面必须说出来。
+     * 队列排空后清零 —— 那时还没被电脑确认的决定都在待重试队列/角标里如实
+     * 显示着(持久队列若也超顶, 它自己的 overflow 计数继续亮警告)。
+     */
+    private val _syncQueueOverflowRejected = MutableStateFlow(0)
+    val syncQueueOverflowRejected: StateFlow<Int> = _syncQueueOverflowRejected.asStateFlow()
+
+    // ── 入队即落盘(防抖合并, 见 PERSIST_DEBOUNCE_MS 的取舍) ────────────────
+    private val persistLock = Any()
+    private var persistJob: Job? = null
+    private var persistDirty = false
+
+    /** 还在队列里等同步的项数(界面"正在同步 N 张"与测试用)。 */
+    fun queuedSyncCount(): Int = synchronized(syncQueueLock) { syncQueue.size }
+
+    /**
+     * 把这些路径排进后台合并同步, **立刻返回**([PushResult.Queued])。
+     *
+     * 三件事按顺序保证:
+     *   ① **入队即异步触发落盘**([schedulePersist], 防抖合并): 不等合并窗口、
+     *      更不等在飞的那批同步落定 —— 一批请求在飞(最长 15s)期间新滑的决定
+     *      也在秒级内进待重试队列, 进程被杀/重启不丢;
+     *   ② [coalesceWindowMs] 窗口内的连续滑卡合成一批(上限 [SYNC_MAX_BATCH]),
+     *      一次请求送完 —— 连续滑 10 张是 1 个请求, 不是 10 个串行往返;
+     *   ③ 结论逐项落定([push] 的逐项确认/隔离), 失败留在待重试队列,
+     *      [onSettled] 收到这一批的结论供界面刷新角标/失败卡。
+     *
+     * 同路径重复排队只留一份: 送的是排队时本地最新那版意图([push] 现读),
+     * 旧版被新版覆盖正是"同路径保留最新意图"(新版同样被 ① 落盘)。
+     *
+     * 内存队列撞硬顶([SYNC_QUEUE_MAX_ITEMS])时超顶的新项不进队列并计数
+     * ([syncQueueOverflowRejected]), 但 ① 照样触发: 它仍进待重试队列,
+     * 可在面板里重试, 不是静默丢弃。
+     */
+    fun enqueueSync(
+        paths: List<String>,
+        onSettled: ((PushResult) -> Unit)? = null,
+    ): PushResult {
+        val distinct = paths.distinct()
+        if (distinct.isEmpty()) return PushResult.NothingToPush(0)
+        synchronized(syncQueueLock) {
+            var rejected = 0
+            for (path in distinct) {
+                when {
+                    path in syncQueue -> Unit // 已排队: 最新意图由 push 现读 + ① 落盘
+                    syncQueue.size < syncQueueMaxItems -> syncQueue.add(path)
+                    else -> rejected++ // 先来先留: 绝不淘汰旧项给新项让位
+                }
+            }
+            if (rejected > 0) _syncQueueOverflowRejected.value += rejected
+            if (onSettled != null) syncCallbacks.add(onSettled)
+            if (syncJob?.isActive != true) {
+                syncJob = syncScope.launch { drainSyncQueue() }
+            }
+        }
+        // ① 入队即落盘(异步防抖): 在飞批次不许把新决定挡在内存里。
+        schedulePersist()
+        return PushResult.Queued(distinct.size)
+    }
+
+    /**
+     * 触发一次防抖落盘: 窗口内多次入队只写一次盘, 窗口不被后续入队重置
+     * (连续快滑不推迟落盘)。没接持久队列(单测)时是空操作。
+     */
+    private fun schedulePersist() {
+        if (pending == null) return
+        synchronized(persistLock) {
+            persistDirty = true
+            if (persistJob?.isActive == true) return
+            persistJob = syncScope.launch { drainPersist() }
+        }
+    }
+
+    private suspend fun drainPersist() {
+        while (true) {
+            synchronized(persistLock) {
+                if (!persistDirty) {
+                    persistJob = null
+                    return
+                }
+            }
+            if (persistDebounceMs > 0) delay(persistDebounceMs)
+            // 快照在 persistPending 里现取: 窗口内入队的决定已被这一份快照
+            // 包含, 所以落盘前清脏标记; 落盘**期间**新入队的会重新置脏,
+            // 下一轮窗口再写一次, 一张都不漏。
+            synchronized(persistLock) { persistDirty = false }
+            persistPending()
+        }
+    }
+
+    private suspend fun drainSyncQueue() {
+        // 先落盘: 窗口还没到、请求还没发, 决定已经在待重试队列里了。
+        // (入队防抖落盘是第二道: 它管"在飞期间新入队"的那一段。)
+        persistPending()
+        // 合并窗口: 等一小会儿, 让连续滑卡攒成一批。
+        if (coalesceWindowMs > 0) delay(coalesceWindowMs)
+        while (true) {
+            val batch: List<String>
+            val callbacks: List<(PushResult) -> Unit>
+            synchronized(syncQueueLock) {
+                if (syncQueue.isEmpty()) {
+                    // 队列排空: 超顶计数清零(剩余未确认的由待重试角标如实显示);
+                    // 只剩"撞顶被拒"留下的回调也要回调, 否则界面的 writing 指示
+                    // 永远灭不掉。结论如实是 Queued(已本地落定+进待重试, 没发请求)。
+                    _syncQueueOverflowRejected.value = 0
+                    val leftover = syncCallbacks.toList()
+                    syncCallbacks.clear()
+                    syncJob = null
+                    leftover.forEach { runCatching { it(PushResult.Queued(0)) } }
+                    return
+                }
+                batch = syncQueue.take(SYNC_MAX_BATCH)
+                syncQueue.removeAll(batch.toSet())
+                callbacks = syncCallbacks.toList()
+                syncCallbacks.clear()
+            }
+            // 逐项确认在 push 里; 这里只负责把结论告诉界面。
+            val result = push(batch)
+            callbacks.forEach { runCatching { it(result) } }
+            // 推送期间新排进来的不重新等窗口: 它们已经等过一次往返了。
+        }
+    }
+
+    /** 等队列排空且入队落盘完成(测试与"离开前确认同步"用)。都空时立刻返回。 */
+    suspend fun flushSync() {
+        while (true) {
+            val job = synchronized(syncQueueLock) { syncJob }
+            val persist = synchronized(persistLock) { persistJob }
+            val active = listOfNotNull(job, persist).filter { it.isActive }
+            if (active.isEmpty()) return
+            active.forEach { it.join() }
+        }
+    }
 
     /**
      * 本地意图, 按路径。**只用 `applyLocal` / 推送回报来写** —— 界面不许直接改它,
      * 否则"本地意图"与"同步状态"会各自漂移。
      */
     private val local = LinkedHashMap<String, Decision>()
+
+    /**
+     * 只护 [local] 的**结构性写入**([applyLocal]/[discardLocal])与落盘快照拷贝:
+     * 入队落盘在后台线程现取快照时, 用户正滑下一张(往 map 里加新键)不许把
+     * 拷贝撞出 ConcurrentModificationException。其余读写沿用原有并发口径。
+     */
+    private val localLock = Any()
+
+    /**
+     * 所有 [persistPending] 串行执行, 且快照在锁内现取: 防抖落盘与"推送落定
+     * 后对齐"并发时, 旧快照不许在新对齐之后把已确认的项复活回待重试队列。
+     */
+    private val persistMutex = Mutex()
 
     /**
      * 电脑上读到的值, 按路径。**只有 [mergeRemote] 写它**。
@@ -637,7 +901,9 @@ class DecisionStore(
      * 随后的推送里服务端会回 `skipped`(changed=false 不写), 那时再落成已同步。
      */
     fun applyLocal(d: Decision) {
-        local[d.path] = d.copy(sync = SyncState.UNSYNCED, lastError = null)
+        synchronized(localLock) {
+            local[d.path] = d.copy(sync = SyncState.UNSYNCED, lastError = null)
+        }
     }
 
     /** 用户看过了那条失败提示(本地改动与"未同步"标记都留着, 只是不再重复唠叨)。 */
@@ -656,7 +922,7 @@ class DecisionStore(
      * 所以它**绝不会**把刚刚被放弃的东西复活 —— 那条路径上不会留下任何"半个意图"。
      */
     fun discardLocal(path: String) {
-        local.remove(path)
+        synchronized(localLock) { local.remove(path) }
     }
 
     /**
@@ -739,8 +1005,20 @@ class DecisionStore(
     suspend fun push(paths: List<String>): PushResult = mutex.withLock {
         val requested = paths.distinct()
         if (requested.isEmpty()) return@withLock PushResult.NothingToPush(0)
+        // 分批: 一次请求最多 [SYNC_MAX_BATCH] 项。离线攒了几百张时,
+        // 一个巨型请求既慢又让"哪几张成了"变成整批结论; 分批后逐批确认。
+        if (requested.size > SYNC_MAX_BATCH) {
+            val results = requested.chunked(SYNC_MAX_BATCH).map { pushLocked(it) }
+            return@withLock mergePushResults(requested.size, results)
+        }
+        pushLocked(requested)
+    }
+
+    /** [push] 的单批实现(调用方已持有 [mutex], 且批大小 ≤ [SYNC_MAX_BATCH])。 */
+    private suspend fun pushLocked(requested: List<String>): PushResult {
+        if (requested.isEmpty()) return PushResult.NothingToPush(0)
         val items = requested.mapNotNull { local[it] }
-        if (items.isEmpty()) return@withLock PushResult.NothingToPush(requested.size)
+        if (items.isEmpty()) return PushResult.NothingToPush(requested.size)
         // 请求**发出去之前**先把意图落盘: 请求还在飞的时候进程被系统杀掉, 用户的决定也不该丢
         // (这是"半离线承诺"的落点 —— 决定一做出就有一份持久的副本)。
         persistPending()
@@ -757,7 +1035,7 @@ class DecisionStore(
         }
         if (live.isEmpty()) {
             persistPending()
-            return@withLock PushResult.Failed(
+            return PushResult.Failed(
                 requested = requested.size,
                 written = 0,
                 skipped = 0,
@@ -770,7 +1048,42 @@ class DecisionStore(
         // 它们会走 settle 那条"没发出去"的口子, 记成 [WriteMessages.UNCONFIRMED]
         // (与本次改动之前逐字同一条 —— 少报一条就是"这一项的结果没人说得出")。
         val notLocal = requested.filter { local[it] == null }
-        withDeadFailures(send(live.map { it.path } + notLocal, live), deadFailures, total = requested.size)
+        val first = send(live.map { it.path } + notLocal, live)
+        // ── 逐项隔离: 一张坏路径不许毒掉整批 ──────────────────────────────
+        // 桌面端 PUT /decisions 先全量校验再动手: 一张越界/不存在的路径让
+        // 整批 403、一个字节都不写。合并同步把多张合成一批后, 这个整批
+        // 拒绝会把同批的好照片一起拖下水。所以整批被 HTTP 拒绝时, 逐项
+        // 重发一次隔离出坏的那张, 其余照常落定。
+        // ⚠️ 只对 HTTP 拒绝这样做: 网络断开(CLIENT)时逐项重发等于把一次
+        // 超时放大成 N 次超时, 那时整批留队列等下次同步才是对的。
+        val poisoned = first as? PushResult.Failed
+        val isolated = if (
+            live.size > 1 && poisoned != null && !poisoned.summaryConfirmed &&
+            poisoned.failures.isNotEmpty() &&
+            poisoned.failures.all { it.source == FailureSource.HTTP }
+        ) {
+            val perItem = live.map { item -> send(listOf(item.path), listOf(item)) }
+            // notLocal 的那些没有本地意图、没发出去: 结论与整批时一致(UNCONFIRMED)。
+            val notLocalResult = if (notLocal.isEmpty()) {
+                emptyList()
+            } else {
+                listOf(
+                    PushResult.Failed(
+                        requested = notLocal.size,
+                        written = 0,
+                        skipped = 0,
+                        failures = notLocal.map {
+                            WriteFailure(it, WriteMessages.UNCONFIRMED, FailureSource.CLIENT)
+                        },
+                        summaryConfirmed = false,
+                    ),
+                )
+            }
+            mergePushResults(requested.size, perItem + notLocalResult)
+        } else {
+            first
+        }
+        return withDeadFailures(isolated, deadFailures, total = requested.size)
     }
 
     /**
@@ -804,11 +1117,20 @@ class DecisionStore(
      * 放在界面那一层就意味着每一条写入链路(打星 / 标色 / 滑卡 / 撤销 / 重试)都得自己记得调一次
      * —— 漏一处就是"那一种操作在离线时不被持久化", 而且**看不出来**。
      *
-     * 调用点三处, 覆盖全部写入链路: [push] 发请求之前、[send] 落定之后、[undo] 的"没发请求"
-     * 那一支。没有接队列时(pending = null, 只给单测)整段是空操作。
+     * 调用点覆盖全部写入链路: [enqueueSync] 入队即防抖触发、[drainSyncQueue] 启动、
+     * [push] 发请求之前、[send] 落定之后、[undo] 的"没发请求"那一支。
+     * 没有接队列时(pending = null, 只给单测)整段是空操作。
+     *
+     * 快照在 [persistMutex] 内现取并拷贝([localLock] 护结构性写入): 并发的
+     * 防抖落盘与落定对齐谁先谁后, 后跑的那次看到的都是更新的状态, 旧快照
+     * 不许把已确认的项复活回队列。
      */
     private suspend fun persistPending() {
-        pending?.reconcile(local.values)
+        val queue = pending ?: return
+        persistMutex.withLock {
+            val snapshot = synchronized(localLock) { local.values.toList() }
+            queue.reconcile(snapshot)
+        }
     }
 
     private suspend fun send(requested: List<String>, items: List<Decision>): PushResult {

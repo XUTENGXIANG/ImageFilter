@@ -423,6 +423,17 @@ class ViewerViewModel(
      * (那正是"预取高清"这类错误最容易溜进来的地方)。
      */
     private val prefetchAhead: Int = 1,
+    /**
+     * 本地先行 + 后台合并同步(滑卡页传 true)。
+     *
+     * true 时一次决定**本地落定就立刻前进**, 同步排进
+     * [DecisionStore.enqueueSync] 的短窗口合并队列, 连续滑卡不等待网络;
+     * 同步失败不回滚、不丢决定 —— 它进待重试队列, 角标与失败卡如实显示。
+     * 唯一不前进的仍是"被拦住"(不知道电脑上是几星的保留): 那一滑什么
+     * 都没记下, 前进会撒谎。
+     * false(查看器)保持旧语义: 写成功才前进、失败留在这一张。
+     */
+    private val backgroundSync: Boolean = false,
 ) {
     /**
      * ⚠️ **必须声明在 [_state] 之前**: `_state` 的初值里就要拼默认档的 URL, 而 Kotlin 的
@@ -683,6 +694,26 @@ class ViewerViewModel(
         direction: SwipeDirection,
         config: SwipeConfig = DEFAULT_SWIPE_CONFIG,
     ): PushResult {
+        val local = swipeLocal(direction, config)
+        if (local is PushResult.Queued) {
+            // 等后台合并同步落定, 把服务端结论交回调用方(界面手势走
+            // swipeLocal 不等; 这里等的是"结论", 不是卡片前进)。
+            decisions.flushSync()
+            return lastSyncResult ?: local
+        }
+        return local
+    }
+
+    /**
+     * 一次滑卡的**本地落定**(不挂起): 决定立刻生效、卡片立刻前进,
+     * 同步排进后台合并队列。手势松手时直接调用它, 与飞出动画同帧。
+     * 非 backgroundSync(查看器)时它退化为"只落本地不送"——查看器不该
+     * 用它, 用 [swipe]。这里仍按 backgroundSync 分支保证语义不串。
+     */
+    fun swipeLocal(
+        direction: SwipeDirection,
+        config: SwipeConfig = DEFAULT_SWIPE_CONFIG,
+    ): PushResult {
         val path = currentPath() ?: return PushResult.NothingToPush(0)
         val before = decisions.get(path)
         val outcome = decideSwipe(before, direction, config)
@@ -709,10 +740,46 @@ class ViewerViewModel(
         undoStack.push(UndoEntry(path, before, after))
         decisions.applyLocal(after)
         _state.update { refresh(it).copy(swipeNote = outcome.message, undoNote = null, undoCount = undoStack.size) }
-        val result = push(listOf(path))
-        // 与手点星级同一条纪律(规格 §8.2): **写成功才前进**。失败留在这一张, 失败卡可见、可重试。
-        if (result is PushResult.Ok && advanceOnWriteSuccess) go(+1)
-        return result
+        if (backgroundSync) {
+            // 本地先行: 立刻前进, 同步在后台合并送。失败不丢决定(待重试队列),
+            // 也不把用户拽回这一张 —— 角标/面板会说清哪几张没写成。
+            if (advanceOnWriteSuccess) go(+1)
+            return scheduleSync(path)
+        }
+        // 非后台模式(查看器)不走这里送同步: swipe() 会接手。走到这里
+        // 说明调用方直接用了 swipeLocal —— 本地已落定, 同步同样排队送,
+        // 只是不自动前进(查看器打完分不该被踢走)。
+        return scheduleSync(path)
+    }
+
+    /**
+     * 预演一次滑卡的结论(不落任何状态): 界面在松手时先问它,
+     * 才知道这张卡该**飞出去**(会记下)还是**弹回来**(被拦住/没什么可写但照样前进的除外)。
+     * 被拦住([SwipeOutcome.blocked])时卡片必须弹回原位 —— 飞出去再回来是撒谎式动画。
+     */
+    fun previewSwipe(
+        direction: SwipeDirection,
+        config: SwipeConfig = DEFAULT_SWIPE_CONFIG,
+    ): SwipeOutcome? {
+        val path = currentPath() ?: return null
+        return decideSwipe(decisions.get(path), direction, config)
+    }
+
+    /**
+     * 把一张的同步排进后台合并队列, 结论回来时刷新界面状态
+     * (未同步计数、失败卡、writing 指示)。返回 [PushResult.Queued]。
+     */
+    @Volatile
+    private var lastSyncResult: PushResult? = null
+
+    private fun scheduleSync(path: String): PushResult {
+        _state.update { it.copy(writing = true) }
+        return decisions.enqueueSync(listOf(path)) { result ->
+            lastSyncResult = result
+            _state.update { st ->
+                refresh(st).copy(writing = decisions.queuedSyncCount() > 0)
+            }
+        }
     }
 
     /**
@@ -800,6 +867,12 @@ class ViewerViewModel(
         _state.update {
             refresh(it).copy(swipeNote = null, undoNote = null, undoCount = undoStack.size)
         }
+        if (backgroundSync) {
+            if (advanceOnWriteSuccess) go(+1)
+            val queued = scheduleSync(path)
+            decisions.flushSync()
+            return lastSyncResult ?: queued
+        }
         val result = push(listOf(path))
         // 规格 §8.2: 写成功才自动前进。失败**绝不**前进 —— 那会让用户以为打过了,
         // 而实际上那张在电脑上还是旧的(本任务最不能出的一种错)。
@@ -811,7 +884,8 @@ class ViewerViewModel(
         // 上一次批量重试的结论不再适用(用户又动了手) —— 先清掉, 免得界面上留着一句过期的话。
         _state.update { it.copy(writing = true, lastBatchNote = null) }
         val result = decisions.push(paths)
-        _state.update { refresh(it).copy(writing = false) }
+        // 后台队列里还有没送完的时, writing 不许先灭(撤销的闸门靠它)。
+        _state.update { refresh(it).copy(writing = decisions.queuedSyncCount() > 0) }
         return result
     }
 

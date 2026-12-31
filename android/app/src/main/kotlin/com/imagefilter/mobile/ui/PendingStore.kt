@@ -10,6 +10,9 @@ import com.imagefilter.mobile.data.FailureSource
 import com.imagefilter.mobile.data.Json
 import com.imagefilter.mobile.data.WriteFailure
 import com.imagefilter.mobile.data.WriteMessages
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -157,6 +160,55 @@ fun decodePending(text: String?): PendingDecode {
 }
 
 /**
+ * 待重试队列的**硬顶**: 项数与落盘字节数双限, 先到先停。
+ *
+ * 为什么必须有顶: 离线连续滑卡现在不等待网络(本地先行), 队列是唯一
+ * 会随操作无限增长的持久结构。没有顶, 一次长离线能把 DataStore 单键
+ * JSON 撑到每次读-改-写都卡顿, 甚至写失败丢整队。
+ * 2000 项 ≈ 连续滑 2000 张不连电脑; 1MiB 对应平均每项约 512 字节
+ * (长路径也够)。正常使用离顶很远, 顶只防失控。
+ */
+const val PENDING_MAX_ITEMS = 2000
+const val PENDING_MAX_BYTES = 1_048_576
+
+/** 超顶时必须说给用户听的那句话(不静默丢评分: 没落盘的那几张只活在内存里)。 */
+const val PENDING_OVERFLOW_MESSAGE =
+    "待重试已满（$PENDING_MAX_ITEMS 张）：新打的分暂时只存在手机内存里，重启会丢。" +
+        "请先连上电脑同步，或在待重试面板里重试/放弃一些，再继续选片。"
+
+/** 一份队列落盘后的字节数(UTF-8)。纯函数, 顶的判定可测。 */
+fun pendingEncodedBytes(items: Map<String, Decision>): Int =
+    encodePending(items).toByteArray(Charsets.UTF_8).size
+
+/** 这份队列是否在硬顶之内(项数与字节数都算)。 */
+fun pendingWithinCap(items: Map<String, Decision>): Boolean =
+    items.size <= PENDING_MAX_ITEMS && pendingEncodedBytes(items) <= PENDING_MAX_BYTES
+
+/**
+ * 把 [next] 钳进硬顶: **先来先留**, 超顶的新项不落盘并计数。
+ *
+ * 绝不淘汰旧项给新项让位 —— 旧项是更早做出的决定, 淘汰它就是静默丢评分;
+ * 新项没落盘这件事必须通过 [PendingSnapshot.overflow] 说出来, 而且它
+ * 还在内存的本地镜像里、后台同步还会继续尝试送它, 不是当场丢弃。
+ * 返回 (落盘的那份, 没落盘的项数)。
+ */
+fun capPending(next: Map<String, Decision>): Pair<Map<String, Decision>, Int> {
+    if (pendingWithinCap(next)) return next to 0
+    // 先按项数钳(保留最先来的), 再按字节从尾部(最新)往回减 ——
+    // 全程只编码 O(减掉的项数) 次, 不对整队做 O(n²) 试探。
+    val kept = LinkedHashMap<String, Decision>()
+    var rejected = 0
+    for ((path, d) in next) {
+        if (kept.size < PENDING_MAX_ITEMS) kept[path] = d else rejected++
+    }
+    while (kept.isNotEmpty() && pendingEncodedBytes(kept) > PENDING_MAX_BYTES) {
+        kept.remove(kept.keys.last())
+        rejected++
+    }
+    return kept to rejected
+}
+
+/**
  * 队列的一次快照。**逐字是磁盘上那一份** —— 角标与面板都只能用它, 不许拿"本地未同步数"去猜
  * (两者在重启之后完全不同: 本地镜像是空的, 而队列里还有昨晚那三张)。
  */
@@ -167,6 +219,14 @@ data class PendingSnapshot(
      * 一次读失败不许被当成"没有待重试的改动"。
      */
     val corrupted: Boolean = false,
+    /**
+     * true = 队列撞到硬顶([PENDING_MAX_ITEMS]/[PENDING_MAX_BYTES]),
+     * 有决定没能落盘。界面必须显示 [PENDING_OVERFLOW_MESSAGE] ——
+     * 不说出来就是静默丢评分。
+     */
+    val overflow: Boolean = false,
+    /** 这一次没能落盘的项数(overflow 时 >0)。 */
+    val overflowRejected: Int = 0,
 ) {
     val count: Int get() = items.size
 }
@@ -208,6 +268,32 @@ class PendingStore(private val backend: PendingQueueStore) {
 
     private val mutex = Mutex()
 
+    /**
+     * 最近一次写入撞顶时没落盘的项数(0 = 没撞顶)。
+     *
+     * 这是**内存**状态: 没落盘的那几项重启后本来就不存在, 所以它不需要
+     * 自己落盘; 它要做的是让界面在当下把 [PENDING_OVERFLOW_MESSAGE] 说出来。
+     * 队列被同步/放弃腾出空间后, 下一次对齐会把它清零。
+     */
+    @Volatile
+    var overflowRejected: Int = 0
+        private set
+
+    val overflow: Boolean get() = overflowRejected > 0
+
+    /**
+     * [overflowRejected] 的可观察形态: 界面(滑卡页)直接收集它, 落盘一撞顶
+     * 警告立刻出现 —— 不靠"下一次滑动/写入边沿顺带刷新快照"那种时序赌博
+     * (用户滑到超顶后停手时, 快照刷新可能迟迟不来)。
+     */
+    private val _overflowRejectedState = MutableStateFlow(0)
+    val overflowRejectedState: StateFlow<Int> = _overflowRejectedState.asStateFlow()
+
+    private fun updateOverflowRejected(rejected: Int) {
+        overflowRejected = rejected
+        _overflowRejectedState.value = rejected
+    }
+
     /** 读一份快照(**不碰网络**)。角标、面板、以及"重试谁"都以它为准。 */
     suspend fun snapshot(): PendingSnapshot = mutex.withLock { readLocked() }
 
@@ -223,7 +309,9 @@ class PendingStore(private val backend: PendingQueueStore) {
      * 返回合并之后的队列, 让调用方能立刻把结果用上(而不必再读一次盘)。
      */
     suspend fun add(d: Decision): Map<String, Decision> = mutex.withLock {
-        val next = mergePending(readLocked().items, d)
+        val merged = mergePending(readLocked().items, d)
+        val (next, rejected) = capPending(merged)
+        updateOverflowRejected(rejected)
         backend.save(encodePending(next))
         next
     }
@@ -236,7 +324,10 @@ class PendingStore(private val backend: PendingQueueStore) {
     }
 
     /** 清空(目前只有测试与"重新配对"这类显式重置会用到)。 */
-    suspend fun clear() = mutex.withLock { backend.clear() }
+    suspend fun clear() = mutex.withLock {
+        backend.clear()
+        updateOverflowRejected(0)
+    }
 
     /**
      * 把队列与"这台手机上还没被电脑确认的本地意图"对齐 —— **队列唯一的写入口**。
@@ -273,15 +364,29 @@ class PendingStore(private val backend: PendingQueueStore) {
                 SyncState.UNTOUCHED -> Unit
             }
         }
-        if (changed) backend.save(encodePending(next))
+        // 硬顶: 超顶的新项不落盘(旧项绝不淘汰), 没落盘的项数如实报出来。
+        // 注意 changed 的判定要在钳制之后: 只超顶没别的变化时也要把 overflow 说出来。
+        val (capped, rejected) = capPending(next)
+        updateOverflowRejected(rejected)
+        if (changed || capped != cur.items) backend.save(encodePending(capped))
         // 写下去了就已经不是原来那份读不回来的内容了(丢掉的项找不回来, 但"现在盘上是什么"是明确的)。
-        PendingSnapshot(next, corrupted = cur.corrupted && !changed)
+        PendingSnapshot(
+            capped,
+            corrupted = cur.corrupted && !changed,
+            overflow = rejected > 0,
+            overflowRejected = rejected,
+        )
     }
 
     /** 真的读一次盘。读不动 / 解析不了都落到 [PendingSnapshot.corrupted], **绝不往上抛**。 */
     private suspend fun readLocked(): PendingSnapshot = try {
         when (val decoded = decodePending(backend.load())) {
-            is PendingDecode.Ok -> PendingSnapshot(decoded.items, corrupted = false)
+            is PendingDecode.Ok -> PendingSnapshot(
+                decoded.items,
+                corrupted = false,
+                overflow = overflowRejected > 0,
+                overflowRejected = overflowRejected,
+            )
             PendingDecode.NotStored -> PendingSnapshot(emptyMap(), corrupted = false)
             PendingDecode.Corrupt -> PendingSnapshot(emptyMap(), corrupted = true)
         }

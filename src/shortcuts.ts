@@ -47,6 +47,8 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { kbd: "+ / -", labelKey: "shortcuts.zoom" },
       { kbd: "0", labelKey: "help.reset" },
       { kbd: "R / Shift+R", labelKey: "help.rotate" },
+      { kbd: "F", labelKey: "shortcuts.peaking" },
+      { kbd: "H", labelKey: "shortcuts.clipping" },
       { kbd: "J / X / 1-5", labelKey: "help.autoAdvance" },
       { kbd: "Space", labelKey: "shortcuts.select" },
       { kbd: "Esc", labelKey: "shortcuts.closeViewer" },

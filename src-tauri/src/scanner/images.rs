@@ -16,12 +16,47 @@ static FULL_TASK_ID: AtomicU64 = AtomicU64::new(0);
 
 const FULL_MIN_EDGE: u32 = 1500;
 
-fn cache_hash(file_path: &str, mtime_secs: u64) -> u64 {
+/// 缓存键指纹: 路径 + mtime(秒) + 文件大小。只用路径+mtime 时,
+/// 同名文件被替换成另一张大小不同但 mtime 秒相同的照片(连拍导出
+/// 覆盖)会命中旧缓存; 大小几乎免费(metadata 本来就要读)且能挡住
+/// 绝大多数这类替换。改了哈希输入 = 旧缓存自然失效重建。
+fn cache_hash(file_path: &str, mtime_secs: u64, file_size: u64) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     file_path.hash(&mut h);
     mtime_secs.hash(&mut h);
+    file_size.hash(&mut h);
     h.finish()
+}
+
+fn cache_fingerprint(src: &std::path::Path, file_path: &str) -> u64 {
+    let meta = std::fs::metadata(src).ok();
+    let mtime = meta
+        .as_ref()
+        .and_then(|m| m.modified().ok())
+        .map(|t| t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs())
+        .unwrap_or(0);
+    let size = meta.map(|m| m.len()).unwrap_or(0);
+    cache_hash(file_path, mtime, size)
+}
+
+/// 查看器高优先级计数: 用户正在看的那张(预览/全图)提取期间,
+/// 批量缩略图在发新任务前让路(见 batch_thumbnails), 保主图先上屏。
+/// 计数而非布尔: 预览与全图可重叠。RAII 守卫防漏减。
+static HIGH_PRIORITY_ACTIVE: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+struct HighPriorityGuard;
+impl HighPriorityGuard {
+    fn new() -> Self {
+        HIGH_PRIORITY_ACTIVE.fetch_add(1, Ordering::SeqCst);
+        Self
+    }
+}
+impl Drop for HighPriorityGuard {
+    fn drop(&mut self) {
+        HIGH_PRIORITY_ACTIVE.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 // ------------------------------------------------------------ DNG 格式探测
@@ -329,6 +364,7 @@ pub async fn get_thumbnail_path(
 /// 快速预览: RAW 提取内嵌最大 JPEG（秒开）; 非RAW 直接原路径
 #[tauri::command]
 pub async fn get_preview_image(file_path: String) -> Result<String, String> {
+    let _priority = HighPriorityGuard::new();
     crate::applog::logged("get_preview_image", async move {
     let src = std::path::Path::new(&file_path);
     if !src.exists() {
@@ -345,11 +381,7 @@ pub async fn get_preview_image(file_path: String) -> Result<String, String> {
     let cache_dir = cache_dir().ok_or("No cache dir")?.join("image-filter").join("preview_v4");
     std::fs::create_dir_all(&cache_dir).map_err(|e| format!("Mkdir: {}", e))?;
 
-    let mtime = std::fs::metadata(src)
-        .and_then(|m| m.modified())
-        .map(|t| t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs())
-        .unwrap_or(0);
-    let cache_path = cache_dir.join(format!("{:016x}_prev.jpg", cache_hash(&file_path, mtime)));
+    let cache_path = cache_dir.join(format!("{:016x}_prev.jpg", cache_fingerprint(src, &file_path)));
 
     if cache_path.exists() {
         // 不只看 exists: 半截 JPEG 也会 exists, 而它是**永久**坏图(命中判断只看存在性)。
@@ -360,17 +392,23 @@ pub async fn get_preview_image(file_path: String) -> Result<String, String> {
         let _ = std::fs::remove_file(&cache_path);
     }
 
-    // 提取内嵌 JPEG 是同步文件 IO(整文件读取 + 逐字节扫描 SOI/EOI), 必须离开
-    // tokio worker —— 50MB RAW 在这条路径上扫一遍是几十到几百毫秒的量级。
+    // 提取内嵌 JPEG 是同步文件 IO(TIFF/BMFF 定点读, 失败才流式扫描),
+    // 必须离开 tokio worker, 保 UI 线程与异步运行时零阻塞。
     let src_owned = src.to_path_buf();
     let cache_owned = cache_path.clone();
     let built = tokio::task::spawn_blocking(move || -> Result<(), String> {
-        if let Some(bytes) = extract_largest_preview_bytes(&src_owned) {
-            let orientation = crate::exif_common::orientation(&src_owned);
+        if let Some(preview) = extract_largest_preview_full(&src_owned)
+            .filter(|p| p.width.max(p.height) >= 600)
+        {
+            // 方向优先用提取时顺带解析的容器标签, 省一次文件头重读;
+            // 扫描兜底拿不到时才回退 EXIF 读取。
+            let orientation = preview
+                .orientation
+                .or_else(|| crate::exif_common::orientation(&src_owned));
             if orientation.is_none() || orientation == Some(1) {
-                return write_cache_atomic(&cache_owned, &bytes);
+                return write_cache_atomic(&cache_owned, &preview.bytes);
             }
-            let img = image::load_from_memory(&bytes).map_err(|e| format!("Decode: {}", e))?;
+            let img = image::load_from_memory(&preview.bytes).map_err(|e| format!("Decode: {}", e))?;
             let oriented = apply_exif_orientation(&src_owned, img);
             return save_jpeg_atomic(&oriented, &cache_owned, 92);
         }
@@ -423,6 +461,7 @@ fn time_dng_branch<T>(name: &str, f: impl FnOnce() -> Option<T>) -> Option<T> {
 /// RAW → WIC 系统codec → rawler 全解码, cached to disk as JPEG.
 #[tauri::command]
 pub async fn get_full_image(file_path: String) -> Result<String, String> {
+    let _priority = HighPriorityGuard::new();
     crate::applog::logged("get_full_image", async move {
     let my_id = FULL_TASK_ID.fetch_add(1, Ordering::SeqCst) + 1;
 
@@ -440,14 +479,10 @@ pub async fn get_full_image(file_path: String) -> Result<String, String> {
     let cache_dir = cache_dir().ok_or("No cache dir")?.join("image-filter").join("full_v3");
     std::fs::create_dir_all(&cache_dir).map_err(|e| format!("Mkdir: {}", e))?;
 
-    let mtime = std::fs::metadata(src)
-        .and_then(|m| m.modified())
-        .map(|t| t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs())
-        .unwrap_or(0);
     // `_full_v2`: v1 的全图缓存可能是"内嵌 JPEG 逐字节拷贝"(没有物理旋转、EXIF 也
     // 可能没有 Orientation), 桌面端 `<img>` 就会把竖图显示成横的。v2 起对
     // Orientation != 1 的源做**物理旋转后再编码**, 旧文件名自然失效。
-    let cache_name = format!("{:016x}_full_v2.jpg", cache_hash(&file_path, mtime));
+    let cache_name = format!("{:016x}_full_v2.jpg", cache_fingerprint(src, &file_path));
     let cache_path = cache_dir.join(&cache_name);
 
     if cache_path.exists() {
@@ -574,7 +609,8 @@ pub async fn get_full_image(file_path: String) -> Result<String, String> {
         let fp = src_path.clone();
         let cc = cache_path_clone.clone();
         tokio::task::spawn_blocking(move || -> Option<()> {
-            let (w, h, bytes) = extract_largest_preview_full(&fp)?;
+            let preview = extract_largest_preview_full(&fp)?;
+            let (w, h, bytes) = (preview.width, preview.height, &preview.bytes);
             if w.max(h) < 3000 {
                 return None;
             }
@@ -582,11 +618,13 @@ pub async fn get_full_image(file_path: String) -> Result<String, String> {
             // 写方向。直接逐字节拷贝会让桌面 `<img>` 的 `image-orientation: from-image`
             // 无从下手 —— 竖图横着显示。所以 Orientation != 1 时先解出来、烧进像素、
             // 再以 q95 写回缓存; 只有方向本来就是 1/缺失时才保留逐字节拷贝。
-            let orientation = crate::exif_common::orientation(&fp);
+            let orientation = preview
+                .orientation
+                .or_else(|| crate::exif_common::orientation(&fp));
             if orientation.is_none() || orientation == Some(1) {
-                write_cache_atomic(&cc, &bytes).ok()?;
+                write_cache_atomic(&cc, bytes).ok()?;
             } else {
-                let img = image::load_from_memory(&bytes).ok()?;
+                let img = image::load_from_memory(bytes).ok()?;
                 let img = apply_exif_orientation(&fp, img);
                 let img = resize_max_edge(img, 5000);
                 // 全图缓存是 1:1 验焦用的, 不能掉回默认 q75; q95 与源内嵌 JPEG 的
@@ -655,62 +693,25 @@ pub async fn get_full_image(file_path: String) -> Result<String, String> {
     }.await)
 }
 
-/// 提取RAW中分辨率最大的内嵌JPEG（返回尺寸+原始字节, 不解码）
-/// 内层 EOI 扫描有 16MB 上限, 无 EOI 时跳过该 SOI 签名, 避免坏文件 O(n²)
-const MAX_JPEG_LOOKAHEAD: usize = 16 * 1024 * 1024;
-fn extract_largest_preview_full(path: &std::path::Path) -> Option<(u32, u32, Vec<u8>)> {
-    // **不用 mmap**。原来这里是 `memmap2::Mmap::map` 整个 RAW 再逐字节遍历,
-    // 而本应用的主场景就是"插着卡读文件": 用户在扫描期间拔卡 / 读卡器松动 / 文件被
-    // 外部截断时, 访问已失效的映射页在 Windows 上是 access violation —— 进程直接终止,
-    // 不是 panic, 没有任何 Rust 层的 catch 能拦住。`fs::read` 失败只会返回 Err。
-    // 代价是一次 50MB 量级的读入(几十毫秒), 换来的是"拔卡不会让应用消失"。
-    let data = std::fs::read(path).ok()?;
-    let data = &data[..];
-
-    let mut best: Option<(u32, u32, usize, usize)> = None;
-    let mut i = 0;
-    while i + 3 < data.len() {
-        if data[i] == 0xFF && data[i + 1] == 0xD8 && data[i + 2] == 0xFF {
-            let limit = (i + MAX_JPEG_LOOKAHEAD).min(data.len());
-            let mut j = i + 2;
-            let mut eoi = None;
-            while j + 1 < limit {
-                if data[j] == 0xFF && data[j + 1] == 0xD9 { eoi = Some(j + 2); break; }
-                j += 1;
-            }
-            if let Some(end) = eoi {
-                if let Some((w, h)) = jpeg_dimensions(&data[i..end]) {
-                    if best.as_ref().map(|(bw, bh, _, _)| w * h > bw * bh).unwrap_or(true) {
-                        best = Some((w, h, i, end));
-                    }
-                }
-                i = end;
-                continue;
-            }
-            // 无 EOI（坏文件）→ 跳过该签名避免反复扫描
-            i += 3;
-            continue;
-        }
-        i += 1;
-    }
-
-    let (w, h, start, end) = best?;
-    Some((w, h, data[start..end].to_vec()))
-}
-
-/// 预览用: 任意内嵌JPEG都返回（>=600px即可, 宁可小图不空白）
-fn extract_largest_preview_bytes(path: &std::path::Path) -> Option<Vec<u8>> {
-    let (w, h, bytes) = extract_largest_preview_full(path)?;
-    if w.max(h) < 600 { return None; }
-    Some(bytes)
+/// 提取 RAW 中分辨率最大的内嵌 JPEG。
+///
+/// 实现在 `crate::raw_preview`: TIFF/BMFF/RAF 定点读取(只读目录与
+/// 预览区段) + 内存 LRU + 流式扫描兜底。旧版整文件读入逐字节扫
+/// (40MB 样本 193–304ms/张)已退役; 兜底扫描的语义是旧版超集,
+/// 失败时调用方继续走 WIC/rawler 全解码, 不比现状差。
+fn extract_largest_preview_full(
+    path: &std::path::Path,
+) -> Option<crate::raw_preview::EmbeddedPreview> {
+    crate::raw_preview::extract(path)
 }
 
 /// 分析用图片加载（analyzer.rs 复用）: RAW 走内嵌 JPEG 提取(秒级), 其他格式直接解码
 pub(crate) fn load_analysis_image(path: &std::path::Path) -> Option<image::DynamicImage> {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
     if RAW_EXTENSIONS.contains(&ext.as_str()) {
-        let bytes = extract_largest_preview_bytes(path)?;
-        return image::load_from_memory(&bytes).ok();
+        let preview = extract_largest_preview_full(path)
+            .filter(|p| p.width.max(p.height) >= 600)?;
+        return image::load_from_memory(&preview.bytes).ok();
     }
     image::open(path).ok()
 }
@@ -722,7 +723,7 @@ pub(crate) fn load_analysis_image(path: &std::path::Path) -> Option<image::Dynam
 /// 实测已经出现过一次: preview_v3 里有个以 `ff d8 ff 7d` 开头的损坏文件,
 /// 既导致查看器显示空白, 也让分析器直接静默跳过那张照片。
 /// 这里要求严格按段长度推进, 遇到非 0xFF 的段边界即判定数据已损坏。
-fn jpeg_dimensions(data: &[u8]) -> Option<(u32, u32)> {
+pub(crate) fn jpeg_dimensions(data: &[u8]) -> Option<(u32, u32)> {
     if data.len() < 4 || data[0] != 0xFF || data[1] != 0xD8 {
         return None; // 必须以 SOI 开头
     }
@@ -788,13 +789,26 @@ pub async fn batch_thumbnails(
     on_progress: tauri::ipc::Channel<(String, String)>,
 ) -> Result<(), String> {
     crate::applog::logged("batch_thumbnails", async move {
-    let semaphore = std::sync::Arc::new(Semaphore::new(4));
+    // 并发按核数走(2–6): 缩略图瓶颈是解码 CPU, 核多就多开;
+    // 上限 6 是给读卡 IO 留余地, 再高只会互相抢卡、总吞吐不升反降。
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .clamp(2, 6);
+    let semaphore = std::sync::Arc::new(Semaphore::new(workers));
     let mut tasks = tokio::task::JoinSet::new();
 
     for path in file_paths {
         let semaphore = semaphore.clone();
         tasks.spawn(async move {
             let _permit = semaphore.acquire().await.ok()?;
+            // 背压/优先级: 查看器正在提取主图时, 批量任务在开工前让路
+            // (已开工的不打断)。上限 2 秒防查看器长任务把网格饿死。
+            let mut waited = 0u32;
+            while HIGH_PRIORITY_ACTIVE.load(Ordering::SeqCst) > 0 && waited < 2000 {
+                tokio::time::sleep(std::time::Duration::from_millis(4)).await;
+                waited += 4;
+            }
             let path_for_task = path.clone();
             let result = tokio::task::spawn_blocking(move || thumb_single(&path_for_task, max_size))
                 .await
@@ -823,12 +837,7 @@ fn thumb_single(file_path: &str, max_size: u32) -> Result<String, String> {
     let cache_dir = cache_dir().ok_or("No cache dir")?.join("image-filter").join("thumbnails_v2");
     std::fs::create_dir_all(&cache_dir).map_err(|e| format!("Mkdir: {}", e))?;
 
-    let mtime = std::fs::metadata(src)
-        .and_then(|m| m.modified())
-        .map(|t| t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs())
-        .unwrap_or(0);
-
-    let cache_name = format!("{:016x}_{}.jpg", cache_hash(file_path, mtime), max_size);
+    let cache_name = format!("{:016x}_{}.jpg", cache_fingerprint(src, file_path), max_size);
     let cache_path = cache_dir.join(&cache_name);
 
     if cache_path.exists() {
@@ -889,16 +898,17 @@ fn decode_jpeg_fast(path: &std::path::Path) -> Result<image::DynamicImage, Strin
 /// 后者的候选里大半是照片数据里偶然出现的 `FF D8 FF`，一个坏 RAW 会因此解 64 次、
 /// 单张缩略图卡住几十秒，而它就在批量缩略图的热路径上。
 fn extract_raw_preview(path: &std::path::Path) -> Result<image::DynamicImage, String> {
-    if let Some((w, h, bytes)) = extract_largest_preview_full(path) {
+    if let Some(preview) = extract_largest_preview_full(path) {
+        let (w, h, bytes) = (preview.width, preview.height, &preview.bytes);
         // 内嵌 JPEG 够大就直接用; 只有 256px 小图时(JXL DNG 就是这样)
         // 继续往下试 JXL 预览子图, 网格里能清晰不少。
         if w.max(h) >= 600 {
-            if let Ok(img) = image::load_from_memory(&bytes) {
+            if let Ok(img) = image::load_from_memory(bytes) {
                 return Ok(img);
             }
         } else if let Some(img) = crate::jxl_dng::decode_jxl_dng_preview(path, 512) {
             return Ok(img);
-        } else if let Ok(img) = image::load_from_memory(&bytes) {
+        } else if let Ok(img) = image::load_from_memory(bytes) {
             return Ok(img);
         }
     } else if let Some(img) = crate::jxl_dng::decode_jxl_dng_preview(path, 512) {
@@ -1117,7 +1127,8 @@ mod tests {
             let size = std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
             let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
             let t0 = std::time::Instant::now();
-            let got = extract_largest_preview_full(p);
+            let got = extract_largest_preview_full(p)
+                .map(|pv| (pv.width, pv.height, (*pv.bytes).clone()));
             let ms = t0.elapsed().as_millis();
 
             let slot = by_ext.entry(ext).or_insert((0, 0, 0, 0));

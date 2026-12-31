@@ -286,11 +286,11 @@ class UndoTest {
         store.pullRemote(listOf(paths[0]))
         val vm = culler(store)
 
-        vm.swipe(SwipeDirection.Left)            // 写失败 ⇒ 不前进, 本地 0/未同步
+        vm.swipe(SwipeDirection.Left)            // 本地先行前进, 写失败 ⇒ 本地 0/未同步
 
-        assertEquals(0, vm.state.value.index)
+        assertEquals(1, vm.state.value.index)
         assertEquals(1, vm.state.value.unsyncedCount)
-        assertEquals("readOnly", vm.state.value.writeFailure?.code)
+        assertEquals("readOnly", store.get(paths[0]).lastError?.code)
         val requests = server.requestCount
 
         val result = vm.undo()

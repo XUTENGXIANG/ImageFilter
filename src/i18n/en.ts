@@ -153,6 +153,8 @@ export default {
     redo: "Redo",
     zoom: "Zoom in / out",
     closeViewer: "Close viewer",
+    peaking: "Toggle focus peaking",
+    clipping: "Toggle highlight/shadow warning",
     openSheet: "Open / close this sheet",
   },
 
@@ -384,6 +386,13 @@ export default {
     rate: "J keep / X reject / 1-5 rate",
     select: "Select (Space)",
     unselect: "Deselect (Space)",
+    peaking: "Focus peaking (F)",
+    peakingShort: "Peak",
+    clipping: "Highlight/shadow warning (H)",
+    clippingShort: "Clip",
+    peakingHint: "F peaking / H clipping",
+    embeddedPreview: "Embedded preview",
+    fullDecode: "Full decode",
   },
 
   // ── Collapsible bars ──

@@ -142,6 +142,8 @@ fun swipeViewModel(
     decisions = decisions,
     advanceOnWriteSuccess = true,
     prefetchAhead = SWIPE_PREFETCH_AHEAD,
+    // 本地先行 + 后台合并同步: 连续滑卡不等待网络, 失败进待重试队列不丢决定。
+    backgroundSync = true,
 )
 
 /**

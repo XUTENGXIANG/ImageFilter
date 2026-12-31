@@ -122,6 +122,8 @@ data class PendingState(
      * 一次读失败不许被当成"没有待重试的改动"(见 [PendingSnapshot.corrupted])。
      */
     val corrupted: Boolean = false,
+    /** true = 队列撞硬顶, 有决定没落盘 —— 面板必须显示 PENDING_OVERFLOW_MESSAGE。 */
+    val overflow: Boolean = false,
     /**
      * 「放弃本地改动」武装在哪一张上([AbandonConfirm])。武装 ≠ 丢弃: 第一次点只是把按钮变成
      * 「确认放弃」, 真正丢掉用户的决定要第二次点在同一张上。
@@ -397,7 +399,7 @@ class GridViewModel(
         val snap = pending.snapshot()
         _state.update {
             it.copy(
-                pending = it.pending.copy(items = snap.items.values.toList(), corrupted = snap.corrupted),
+                pending = it.pending.copy(items = snap.items.values.toList(), corrupted = snap.corrupted, overflow = snap.overflow),
             )
         }
         return snap
@@ -551,7 +553,7 @@ class GridViewModel(
             it.copy(
                 pending = it.pending.copy(
                     items = snap.items.values.toList(),
-                    corrupted = snap.corrupted,
+                    corrupted = snap.corrupted, overflow = snap.overflow,
                     busy = false,
                     // 如实转述电脑确认了什么(没确认的一个字都不说成"已同步")
                     note = retryNote(report),
@@ -582,7 +584,7 @@ class GridViewModel(
             it.copy(
                 pending = it.pending.copy(
                     items = snap.items.values.toList(),
-                    corrupted = snap.corrupted,
+                    corrupted = snap.corrupted, overflow = snap.overflow,
                     abandonArmed = null,
                     note = abandonNote(result),
                 ),

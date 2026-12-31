@@ -157,6 +157,8 @@ export default {
     redo: "重做",
     zoom: "放大 / 缩小",
     closeViewer: "关闭查看器",
+    peaking: "焦点峰值开关",
+    clipping: "高光/阴影警告开关",
     openSheet: "打开 / 关闭本速查",
   },
 
@@ -401,6 +403,13 @@ export default {
     rate: "J 保留 / X 废弃 / 1-5 星级",
     select: "勾选 (空格)",
     unselect: "取消勾选 (空格)",
+    peaking: "焦点峰值 (F)",
+    peakingShort: "峰值",
+    clipping: "高光/阴影警告 (H)",
+    clippingShort: "高光",
+    peakingHint: "F 峰值 / H 高光警告",
+    embeddedPreview: "内嵌预览",
+    fullDecode: "全解码",
   },
 
   // ── 折叠工具条 ──

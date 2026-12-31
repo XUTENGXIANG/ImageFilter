@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -200,10 +201,17 @@ private fun StarButton(
         animationSpec = tween(140),
         label = "star-tint",
     )
+    // 点亮时先过冲到 1.22 再落回 1: 星星是"点亮"时刻, 值得一点弹性。
+    var tapped by remember { androidx.compose.runtime.mutableStateOf(false) }
     val scale by animateFloatAsState(
-        targetValue = if (filled) 1f else 0.9f,
+        targetValue = when {
+            tapped && filled -> 1.22f
+            filled -> 1f
+            else -> 0.9f
+        },
         animationSpec = AppMotion.bouncy,
         label = "star-scale",
+        finishedListener = { tapped = false },
     )
     Box(
         modifier = Modifier
@@ -215,6 +223,7 @@ private fun StarButton(
                 role = Role.Button,
                 onClick = {
                     haptics.select()
+                    tapped = true
                     onClick()
                 },
             ),
@@ -266,9 +275,18 @@ private fun LabelDot(
             ),
         contentAlignment = Alignment.Center,
     ) {
+        val dotScale by animateFloatAsState(
+            targetValue = if (selected) 1.22f else 1f,
+            animationSpec = AppMotion.bouncy,
+            label = "label-dot-scale",
+        )
         Box(
             modifier = Modifier
                 .size(22.dp)
+                .graphicsLayer {
+                    scaleX = dotScale
+                    scaleY = dotScale
+                }
                 .clip(CircleShape)
                 .background(color)
                 .border(ringWidth, ringColor, CircleShape),

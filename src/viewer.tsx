@@ -24,6 +24,9 @@ import {
   sourceRect, wheelZoomFactor, type Rect,
 } from "./motion/geometry";
 import { popElement } from "./motion/dom";
+import { computeOverlayMasks, overlaySize } from "./viewer-overlay";
+import { useLocalStorageBoolean } from "./hooks/use-local-storage-setting";
+import { prefersReducedMotion } from "./motion/spring";
 
 export interface ViewerOriginRect { x: number; y: number; w: number; h: number; aspect?: number }
 
@@ -74,7 +77,7 @@ function preloadImage(src: string): Promise<string> {
 // 长按(键盘 auto-repeat)必须忽略的一次性按键。评分键在"自动前进"开启后尤其危险:
 // 长按 3 一秒会把后面几十张全部打上 3 星 —— 用户看不见的批量误写。
 // 不含 ←/→: 方向键长按连翻是既有手感, 不能改。
-const NON_REPEAT_KEYS = new Set(["j", "x", "1", "2", "3", "4", "5", "z"]);
+const NON_REPEAT_KEYS = new Set(["j", "x", "1", "2", "3", "4", "5", "z", "f", "h"]);
 
 /** 适应窗口比例 = 元素布局盒 / 自然尺寸。
  *  用 offsetWidth/offsetHeight(布局盒)而不是 getBoundingClientRect(): 后者含 transform,
@@ -101,6 +104,12 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
   const [dragging, setDragging] = useState(false);
   const lastSwitchRef = useRef(0);
   const [src, setSrc] = useState<string | null>(null);   // 高清图 (preview/full)
+  // 当前上屏的是哪一档: RAW 先内嵌预览秒开、后全解码替换, 工具栏
+  // 诚实标注(用户验焦时要知道自己看的是不是全解码像素)。
+  const [srcKind, setSrcKind] = useState<"embedded" | "full" | "original" | null>(null);
+  // 焦点峰值(F)/高光阴影警告(H): 持久化, 下次打开查看器保持
+  const [peaking, setPeaking] = useLocalStorageBoolean("imagefilter-peaking", false);
+  const [clipping, setClipping] = useLocalStorageBoolean("imagefilter-clipping", false);
   const [showSrc, setShowSrc] = useState(false);          // 高清图淡入
   const [fallbackThumbs, setFallbackThumbs] = useState<Record<string, string>>({});
   const [scale, setScale] = useState(1);
@@ -123,7 +132,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
   const lastResetPathRef = useRef<string | null>(null);    // 只有真换图才重置缩放/旋转/偏移
   const dragRef = useRef<{ startX: number; startY: number; ox: number; oy: number; dragging: boolean }>({ startX: 0, startY: 0, ox: 0, oy: 0, dragging: false });
   const trackerRef = useRef(new VelocityTracker());
-  const loadedSrcRef = useRef<Record<string, string>>({});
+  const loadedSrcRef = useRef<Record<string, { src: string; kind: "embedded" | "full" | "original" }>>({});
   const currentPathRef = useRef<string | null>(null);
   // 用户"正在看的那张"的路径 — 只由打开/切换写入(加载流程不写),
   // 列表被星级筛选收缩时据此重锚, 避免悄悄换成另一张
@@ -141,6 +150,11 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
   const starRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const labelRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const checkRef = useRef<HTMLButtonElement | null>(null);
+  const peakingBtnRef = useRef<HTMLButtonElement | null>(null);
+  const clippingBtnRef = useRef<HTMLButtonElement | null>(null);
+  const overlayBaseRef = useRef<HTMLCanvasElement | null>(null);  // 峰值+欠曝静态层
+  const overlayBlinkRef = useRef<HTMLCanvasElement | null>(null); // 过曝闪烁层
+  const overlayGenRef = useRef(0); // 切图/开关竞态令牌: 旧计算结果作废
 
   // 呈现值与逻辑目标
   const presentRef = useRef({ scale: 1, x: 0, y: 0, rot: 0, slideX: 0, slideScale: 1 });
@@ -294,13 +308,22 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
     });
   }, [writeSlide]);
 
-  const commitLoaded = useCallback((path: string, ready: string) => {
-    loadedSrcRef.current[path] = ready;
-    if (currentPathRef.current === path) {
-      setSrc(ready);
-      setShowSrc(true);
-    }
-  }, []);
+  const commitLoaded = useCallback(
+    (path: string, ready: string, kind: "embedded" | "full" | "original") => {
+      // 全解码不被后到的内嵌预览覆盖(预加载竞态)
+      const prev = loadedSrcRef.current[path];
+      if (!(prev?.kind === "full" && kind === "embedded")) {
+        loadedSrcRef.current[path] = { src: ready, kind };
+      }
+      if (currentPathRef.current === path) {
+        if (kind === "embedded" && prev?.kind === "full") return;
+        setSrc(ready);
+        setSrcKind(kind);
+        setShowSrc(true);
+      }
+    },
+    [],
+  );
 
   const prefetchNeighbors = useCallback((list: ScannedPhoto[], idx: number) => {
     const pending: string[] = [];
@@ -313,7 +336,11 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
     for (const path of pending) {
       invoke<string>("get_preview_image", { filePath: path })
         .then((p) => preloadImage(convertFileSrc(p)))
-        .then((ready) => { loadedSrcRef.current[path] = ready; })
+        .then((ready) => {
+          if (loadedSrcRef.current[path]?.kind !== "full") {
+            loadedSrcRef.current[path] = { src: ready, kind: "embedded" };
+          }
+        })
         .catch(() => {})
         .finally(() => { prefetchingRef.current.delete(path); });
     }
@@ -340,7 +367,8 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
     anchorPathRef.current = target.path;
     const cached = loadedSrcRef.current[target.path];
     if (cached) {
-      setSrc(cached);
+      setSrc(cached.src);
+      setSrcKind(cached.kind);
       setShowSrc(true);
     } else {
       // 不主动清空当前图: 新图就绪前保留旧图, 避免空 src 黑帧
@@ -525,6 +553,104 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
     return () => window.removeEventListener("resize", measureFit);
   }, [measureFit]);
 
+  // ── 焦点峰值 / 裁切警告叠加层 ────────────────────────────────
+  // 两张 canvas 与 <img> 同在 stage 内: 缩放/平移/旋转的弹簧
+  // transform 一起作用, 天然对齐, 不逐帧重算。掩码只在换图或
+  // 开关变化时算一次(分析长边封顶 1280, 见 viewer-overlay.ts),
+  // 过曝闪烁只切闪烁层 opacity。计算走独立 Image(crossOrigin),
+  // 拿不到像素(asset 协议 CORS 异常)就静默不显示, 不影响看图。
+  const syncOverlayBox = useCallback(() => {
+    const img = imgRef.current;
+    if (!img) return;
+    for (const canvas of [overlayBaseRef.current, overlayBlinkRef.current]) {
+      if (!canvas) continue;
+      canvas.style.left = `${img.offsetLeft}px`;
+      canvas.style.top = `${img.offsetTop}px`;
+      canvas.style.width = `${img.offsetWidth}px`;
+      canvas.style.height = `${img.offsetHeight}px`;
+    }
+  }, []);
+
+  useEffect(() => {
+    const gen = ++overlayGenRef.current;
+    const base = overlayBaseRef.current;
+    const blink = overlayBlinkRef.current;
+    if (!peaking && !clipping) {
+      for (const c of [base, blink]) {
+        c?.getContext("2d")?.clearRect(0, 0, c.width, c.height);
+        if (c) c.style.opacity = "0";
+      }
+      return;
+    }
+    if (!src || !showSrc) return;
+    // 延迟计算: 切图滑入动画先落定, 掩码计算不抢动画帧;
+    // 快速连翻时旧任务被 gen 令牌作废, 不堆积。
+    const timer = window.setTimeout(() => computeOverlay(gen), 160);
+    return () => window.clearTimeout(timer);
+  }, [peaking, clipping, src, showSrc, syncOverlayBox]);
+
+  const computeOverlay = useCallback((gen: number) => {
+    if (!src) return;
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.decoding = "async";
+    img.onload = () => {
+      if (overlayGenRef.current !== gen) return;
+      const { w, h } = overlaySize(img.naturalWidth, img.naturalHeight);
+      if (!w || !h) return;
+      // 让出当前帧再算: 切图动画优先, 掩码晚一帧无感
+      requestAnimationFrame(() => {
+        if (overlayGenRef.current !== gen) return;
+        try {
+          const work = document.createElement("canvas");
+          work.width = w;
+          work.height = h;
+          const wctx = work.getContext("2d", { willReadFrequently: true });
+          if (!wctx) return;
+          wctx.drawImage(img, 0, 0, w, h);
+          const pixels = wctx.getImageData(0, 0, w, h);
+          const masks = computeOverlayMasks(pixels.data, w, h, { peaking, clipping });
+          if (overlayGenRef.current !== gen) return;
+          const paint = (canvas: HTMLCanvasElement | null, data: Uint8ClampedArray) => {
+            if (!canvas) return;
+            canvas.width = w;
+            canvas.height = h;
+            canvas.getContext("2d")?.putImageData(new ImageData(data, w, h), 0, 0);
+          };
+          paint(overlayBaseRef.current, masks.base);
+          paint(overlayBlinkRef.current, masks.blink);
+          if (overlayBaseRef.current) overlayBaseRef.current.style.opacity = "1";
+          if (overlayBlinkRef.current) {
+            overlayBlinkRef.current.style.opacity =
+              masks.clipHighPixels > 0 ? "1" : "0";
+          }
+          syncOverlayBox();
+        } catch {
+          // canvas 被污染/解码失败: 叠加层不可用, 主图不受影响
+        }
+      });
+    };
+    img.src = src;
+  }, [peaking, clipping, src, syncOverlayBox]);
+
+  // 过曝周期闪烁: 只翻 opacity; reduced-motion 时静态常亮
+  useEffect(() => {
+    if (!clipping || prefersReducedMotion()) return;
+    let on = true;
+    const timer = window.setInterval(() => {
+      const blink = overlayBlinkRef.current;
+      if (!blink || blink.width === 0) return;
+      on = !on;
+      blink.style.opacity = on ? "1" : "0.12";
+    }, 550);
+    return () => window.clearInterval(timer);
+  }, [clipping, src]);
+
+  useEffect(() => {
+    window.addEventListener("resize", syncOverlayBox);
+    return () => window.removeEventListener("resize", syncOverlayBox);
+  }, [syncOverlayBox]);
+
   // ── 1:1 实际像素查看 (Z) ──────────────────────────────────
   // 锚点公式: 屏幕坐标 = scale × 布局坐标 + offset
   // (img 在图片区容器内 justify/items-center 居中, 故"容器中心" = "图片布局盒中心",
@@ -638,7 +764,8 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
       setPixelView(false);
     }
     if (cached) {
-      setSrc(cached);
+      setSrc(cached.src);
+      setSrcKind(cached.kind);
       setShowSrc(true);
     } else {
       // 不主动清空当前图: 新图就绪前保留旧图, 避免空 src 黑帧
@@ -659,10 +786,15 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
         .catch(() => {});
     }
 
-    const handleReady = (ready: string) => {
-      loadedSrcRef.current[path] = ready;
-      if (cancelled) return;
-      commitLoaded(path, ready);
+    const handleReady = (kind: "embedded" | "full" | "original") => (ready: string) => {
+      if (cancelled) {
+        // 已切走也记缓存(下次回来秒显), 但不抢当前画面
+        if (loadedSrcRef.current[path]?.kind !== "full") {
+          loadedSrcRef.current[path] = { src: ready, kind };
+        }
+        return;
+      }
+      commitLoaded(path, ready, kind);
       schedulePrefetch(photos, cur);
     };
 
@@ -670,7 +802,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
     if (!photo.isRaw) {
       const src = convertFileSrc(photo.path);
       if (!cached) {
-        preloadImage(src).then(handleReady);
+        preloadImage(src).then(handleReady("original"));
       } else {
         schedulePrefetch(photos, cur);
       }
@@ -696,7 +828,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
         .then((p) => {
           return preloadImage(convertFileSrc(p));
         })
-        .then(handleReady)
+        .then(handleReady("embedded"))
         .catch(() => {});
     };
     if (rapid) {
@@ -719,7 +851,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
         .then((p) => {
           return preloadImage(convertFileSrc(p));
         })
-        .then(handleReady)
+        .then(handleReady("full"))
         .catch(() => {});
     }, 600);
 
@@ -849,6 +981,14 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
       else if (e.key === "-") { zoomCommand(1 / 1.25); }
       else if (e.key === "0") { resetView(); }
       else if (e.key.toLowerCase() === "r") { rotateBy(e.shiftKey ? -90 : 90); }
+      // F 焦点峰值 / H 高光阴影警告: 不抢修饰键组合
+      else if (e.key.toLowerCase() === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        popElement(peakingBtnRef.current);
+        setPeaking(!peaking);
+      } else if (e.key.toLowerCase() === "h" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        popElement(clippingBtnRef.current);
+        setClipping(!clipping);
+      }
       // Z: 适应窗口 <-> 1:1 实际像素。不抢 Ctrl/Cmd/Alt, 免得与将来的 Ctrl+Z 撤销冲突
       else if (e.key.toLowerCase() === "z" && !e.ctrlKey && !e.metaKey && !e.altKey) { togglePixelView(); }
       else if (e.key.toLowerCase() === "j") { rateAndAdvance(photo.path, 3); }
@@ -862,7 +1002,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [photo, cur, photos, navigateTo, handleClose, reverseClose, onToggleSelect, togglePixelView, onUndo, onRedo, undoTargetPath, onUndoToast, onLabel, labelModifier, zoomCommand, resetView, rotateBy, rateAndAdvance]);
+  }, [photo, cur, photos, navigateTo, handleClose, reverseClose, onToggleSelect, togglePixelView, onUndo, onRedo, undoTargetPath, onUndoToast, onLabel, labelModifier, zoomCommand, resetView, rotateBy, rateAndAdvance, peaking, clipping, setPeaking, setClipping]);
 
   // Wheel zoom — 目标累加 + stiff 弹簧跟随, 离散格子变连续缩放。
   // 锚点选鼠标位置(iOS 照片同款: 指哪放大哪); 旋转时锚点公式不成立, 退回中心。
@@ -999,6 +1139,17 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
           <span className="text-[10px] text-zinc-600">
             {cur + 1} / {photos.length}
             <span className="ml-2 text-amber-500/80">{photo.fileName.split(".").pop()?.toUpperCase()}</span>
+            {photo.isRaw && srcKind && (
+              <span
+                className={`ml-2 px-1.5 py-px rounded-full text-[9px] font-medium ${
+                  srcKind === "embedded"
+                    ? "bg-amber-500/15 text-amber-400"
+                    : "bg-emerald-500/15 text-emerald-400"
+                }`}
+              >
+                {srcKind === "embedded" ? t("viewer.embeddedPreview") : t("viewer.fullDecode")}
+              </span>
+            )}
             {/* 当前缩放比例: 适应窗口时显示"适应 · 25%", 1:1 时 100% */}
             <span className="ml-2 text-zinc-500">
               {scale === 1 && !pixelView ? `${t("viewer.fitShort")}${percent !== null ? ` · ${percent}%` : ""}` : percent !== null ? `${percent}%` : ""}
@@ -1034,6 +1185,23 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
               pixelView ? "bg-zinc-700 text-white" : "hover:bg-zinc-800 text-zinc-400"
             }`}
           >1:1</button>
+          </Tip>
+          {/* 焦点峰值(F)/高光阴影警告(H): 点亮=开, 形变弹跳反馈 */}
+          <Tip label={t("viewer.peaking")}>
+          <button ref={peakingBtnRef} data-tauri-drag-region={false}
+            onClick={() => { popElement(peakingBtnRef.current); setPeaking(!peaking); }}
+            className={`h-8 px-2 flex items-center justify-center rounded text-[10px] font-medium transition-colors ${
+              peaking ? "bg-rose-500/20 text-rose-300" : "hover:bg-zinc-800 text-zinc-400"
+            }`}
+          >{t("viewer.peakingShort")}</button>
+          </Tip>
+          <Tip label={t("viewer.clipping")}>
+          <button ref={clippingBtnRef} data-tauri-drag-region={false}
+            onClick={() => { popElement(clippingBtnRef.current); setClipping(!clipping); }}
+            className={`h-8 px-2 flex items-center justify-center rounded text-[10px] font-medium transition-colors ${
+              clipping ? "bg-red-500/20 text-red-300" : "hover:bg-zinc-800 text-zinc-400"
+            }`}
+          >{t("viewer.clippingShort")}</button>
           </Tip>
           {/* Phase 4 · 颜色标签 — 点亮的那个再点一次 = 清除(与星条按钮同款 toggle;
               键盘走 Ctrl/Alt + 1-5 / 0, 键盘只赋值不 toggle) */}
@@ -1110,6 +1278,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
                 // 该由加载 effect 去重置缩放, 这里重锚会与它竞态(理论最坏 1 帧)
                 onLoad={() => {
                   measureFit();
+                  syncOverlayBox();
                   if (pixelView && lastResetPathRef.current === currentPathRef.current) reapplyPixelView();
                 }}
                 style={{
@@ -1118,6 +1287,18 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
                 }}
               />
             ) : null}
+            {/* 峰值/裁切叠加层: 与 img 同在 stage, transform 天然对齐;
+                盒子由 syncOverlayBox 按 img 布局盒同步 */}
+            <canvas
+              ref={overlayBaseRef}
+              className="absolute pointer-events-none"
+              style={{ opacity: 0 }}
+            />
+            <canvas
+              ref={overlayBlinkRef}
+              className="absolute pointer-events-none"
+              style={{ opacity: 0 }}
+            />
           </div>
         </div>
 
@@ -1145,6 +1326,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
         <span>{t("viewer.reset")}</span>
         <span>{t("viewer.rotate")}</span>
         <span>{t("viewer.rate")}</span>
+        <span>{t("viewer.peakingHint")}</span>
       </div>
 
       {/* 共享元素克隆图: fixed 定位, 盒子在卡片 rect 与 contain rect 间 morph。

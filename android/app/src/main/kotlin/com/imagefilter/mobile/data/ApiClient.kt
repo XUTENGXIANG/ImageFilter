@@ -75,10 +75,11 @@ class ApiClient(
     token: String,
     /**
      * ⚠️ 注入时**必须**用 [buildHttpClient] `(token)` —— 鉴权头装在那里面, 见它的 KDoc。
-     * 默认值走 [SharedHttpClient.forToken]: 与 Coil(缩略图网格)拿到的是**同一个实例**,
-     * 所以"JSON 通、图片 401"那种分裂在结构上就不成立。
+     * 默认值走 [SharedHttpClient.apiForToken]: 与 Coil(缩略图网格)共享连接池与
+     * 鉴权拦截器、只分开排队车道(评分不排在图片后面), 所以"JSON 通、图片 401"
+     * 那种分裂在结构上就不成立。
      */
-    private val client: OkHttpClient = SharedHttpClient.forToken(token),
+    private val client: OkHttpClient = SharedHttpClient.apiForToken(token),
 ) {
     private val root: HttpUrl =
         requireNotNull(baseUrl.trimEnd('/').toHttpUrlOrNull()) { "非法 baseUrl: $baseUrl" }

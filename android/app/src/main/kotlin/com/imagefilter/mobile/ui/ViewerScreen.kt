@@ -28,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -116,6 +117,11 @@ fun ViewerScreen(
     val density = LocalDensity.current
     val thresholdPx = with(density) { VIEWER_DRAG_THRESHOLD.toPx() }
     val scope = rememberCoroutineScope()
+    val prefetchGate = remember { PrefetchGate() }
+    DisposableEffect(prefetchGate) { onDispose { prefetchGate.cancelAll() } }
+    val screenWidthPx = with(density) {
+        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.toPx()
+    }
 
     // key 里有 items: 换目录(items 变了)必须换一份状态, 不许把上一个目录的照片留在屏幕上。
     // List 的 equals 是结构比较 → "刷新后内容没变"不会重建状态机。
@@ -128,9 +134,10 @@ fun ViewerScreen(
             // 预取走 Coil 的 enqueue(没有 target 的请求 = 只把图备进缓存)。
             // 它拿到的 URL 由状态机给, **一律是默认档**。
             prefetch = { urls ->
-                urls.forEach { url ->
-                    imageLoader.enqueue(ImageRequest.Builder(context).data(url).build())
-                }
+                prefetchGate.replace(
+                    imageLoader,
+                    prefetchRequests(context, urls, screenWidthPx.toInt()),
+                )
             },
             decisions = decisions,
         )

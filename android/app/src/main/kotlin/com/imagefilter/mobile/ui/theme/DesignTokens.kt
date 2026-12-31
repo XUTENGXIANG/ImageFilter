@@ -68,6 +68,16 @@ object AppMotion {
      */
     val dragSettle = spring<Float>(dampingRatio = 0.74f, stiffness = 700f)
 
+    /**
+     * 滑卡飞出: 临界阻尼(ζ=1, 不回头), 刚度比回弹软 —— 终点在屏外,
+     * 初速度由松手速度继承(Animatable.animateTo 的 initialVelocity),
+     * 所以快甩飞得快、慢拖过线飞得稳, 同一条弹簧两种手感。
+     */
+    val cardFlyOut = spring<Float>(dampingRatio = 1.0f, stiffness = 320f)
+
+    /** 新卡登场/撤销回位: 与飞出同刚度、轻微欠阻尼, 落位有一点呼吸感但不晃。 */
+    val cardEnter = spring<Float>(dampingRatio = 0.86f, stiffness = 380f)
+
     /** 页面转场: 快出、稍慢进。 */
     const val enterMs = 260
     const val exitMs = 180
