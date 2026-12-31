@@ -48,7 +48,7 @@ fun AppLargeHeader(
             .fillMaxWidth()
             .topBarInsets()
             .padding(
-                start = AppSpacing.lg,
+                start = AppSpacing.page,
                 end = AppSpacing.sm,
                 top = AppSpacing.xs,
                 bottom = AppSpacing.md,

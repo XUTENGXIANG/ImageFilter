@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -103,13 +104,14 @@ fun RatingBar(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // 0 = 废弃: 与桌面端 X 键、与服务端 xmp:Rating=0 同一件事。
                 AppTextButton(
+                    modifier = Modifier.offset(x = (-12).dp),
                     text = "✕ 废弃",
                     onClick = { onRating(0) },
                     enabled = enabled,
                     color = if (rating == 0) p.pending else p.textSecondary,
                 )
                 Spacer(Modifier.weight(1f))
-                StarRow(rating = rating, enabled = enabled, onRating = onRating)
+                StarRow(rating = rating, enabled = enabled, onRating = onRating, modifier = Modifier.offset(x = 9.dp))
             }
 
             Spacer(Modifier.size(4.dp))
@@ -173,8 +175,8 @@ fun RatingBar(
 
 /** 1–5 星。用自绘图标而不是图标库: 本项目**不新增依赖**(material-icons-extended 不小)。 */
 @Composable
-private fun StarRow(rating: Int?, enabled: Boolean, onRating: (Int) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun StarRow(rating: Int?, enabled: Boolean, onRating: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         for (stars in 1..5) {
             StarButton(
                 filled = rating != null && stars <= rating,

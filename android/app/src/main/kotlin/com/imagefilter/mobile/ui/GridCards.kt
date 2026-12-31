@@ -6,6 +6,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -297,7 +298,7 @@ internal fun ReadFailureCard(
         Spacer(Modifier.size(4.dp))
         Row(
             horizontalArrangement = Arrangement.End,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().offset(x = 12.dp),
         ) {
             // 只有"重试读取"需要一个额外的出口: 现在不方便重试的用户可以把这句话收起来。
             // **收起来不等于读到了** —— 张数照旧说"未统计"(与查看器的失败卡同一条)。

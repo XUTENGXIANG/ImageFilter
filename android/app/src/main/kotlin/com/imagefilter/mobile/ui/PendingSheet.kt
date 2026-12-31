@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package com.imagefilter.mobile.ui
 
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -199,7 +200,7 @@ fun PendingSheet(panel: PendingPanel) {
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().offset(x = 12.dp),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -253,7 +254,7 @@ private fun PendingRowCard(
         )
         Spacer(Modifier.size(2.dp))
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().offset(x = 12.dp),
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -275,6 +276,7 @@ private fun PendingRowCard(
                 color = p.error,
             )
             AppTextButton(
+                modifier = Modifier.offset(x = (-12).dp),
                 text = "取消",
                 onClick = onCancelAbandon,
                 color = p.textSecondary,

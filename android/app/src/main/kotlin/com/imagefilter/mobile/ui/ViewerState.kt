@@ -572,6 +572,14 @@ class ViewerViewModel(
         go(step)
     }
 
+    /**
+     * 滑卡页缩放的落点: 锚点/钳边数学在 CardZoom.kt 纯函数里算完,
+     * 这里只收结果 —— mode 仍是唯一真相(isViewing 判据不另开开关)。
+     */
+    fun setViewMode(mode: ViewerMode) {
+        _state.update { it.copy(mode = mode) }
+    }
+
     /** 双击: 1x ↔ 2x。 */
     fun toggleZoom() {
         _state.update { it.copy(mode = toggleDoubleTap(it.mode)) }

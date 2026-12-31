@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -380,6 +381,7 @@ fun AppErrorCard(
         if (onRetry != null) {
             Spacer(Modifier.height(AppSpacing.xs))
             AppTextButton(
+                modifier = Modifier.offset(x = (-12).dp),
                 text = actionLabel,
                 onClick = onRetry,
                 color = p.error,

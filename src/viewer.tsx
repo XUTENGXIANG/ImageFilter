@@ -1211,7 +1211,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
               ref={(el) => { labelRefs.current[i] = el; }}
               data-tauri-drag-region={false}
               onClick={() => { popElement(labelRefs.current[i]); onLabel(photo.path, labels[photo.path] === l ? null : l); }}
-              className={`w-4 h-4 rounded-full border transition-opacity ${
+              className={`w-4 h-4 rounded-full border transition-opacity ${i === 0 ? "ml-2" : ""} ${
                 labels[photo.path] === l
                   ? "ring-2 ring-white/80 border-white/80 opacity-100"
                   : "border-white/25 opacity-60 hover:opacity-100"
@@ -1222,7 +1222,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, labels, onLabel, l
           {/* 星级 */}
           {[1, 2, 3, 4, 5].map((s) => (
             <button key={s} ref={(el) => { starRefs.current[s - 1] = el; }} data-tauri-drag-region={false} onClick={() => rateAndAdvance(photo.path, rating === s ? 0 : s)}
-              className={`text-sm px-0.5 ${rating >= s ? "text-amber-400" : "text-zinc-600 hover:text-amber-500"}`}
+              className={`text-sm px-0.5 ${s === 1 ? "ml-2" : ""} ${rating >= s ? "text-amber-400" : "text-zinc-600 hover:text-amber-500"}`}
             >★</button>
           ))}
           <button data-tauri-drag-region={false} onClick={handleClose} className="ml-3 w-8 h-8 flex items-center justify-center rounded hover:bg-zinc-800 text-zinc-400">

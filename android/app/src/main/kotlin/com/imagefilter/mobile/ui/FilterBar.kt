@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -155,6 +156,7 @@ fun FilterBar(
                         text = "未同步",
                         style = MaterialTheme.typography.bodySmall,
                         color = p.textSecondary,
+                        modifier = Modifier.width(40.dp),
                     )
                     Spacer(Modifier.width(AppSpacing.sm))
                     AppFilterChip(
@@ -167,6 +169,7 @@ fun FilterBar(
                     // 「清除筛选」只在真的开了筛选时出现 —— 没有条件可清的时候给一个按钮只会让人乱按。
                     if (!f.isEmpty) {
                         AppTextButton(
+                            modifier = Modifier.offset(x = 12.dp),
                             text = "清除筛选",
                             onClick = { onChange(Filters()) },
                             color = p.accentText,
@@ -193,6 +196,7 @@ private fun ChipRow(label: String, content: @Composable () -> Unit) {
             text = label,
             style = MaterialTheme.typography.bodySmall,
             color = LocalPhotoPalette.current.textSecondary,
+            modifier = Modifier.width(40.dp),
         )
         Spacer(Modifier.width(AppSpacing.sm))
         Row(

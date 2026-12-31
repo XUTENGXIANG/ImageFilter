@@ -12,6 +12,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.horizontalScroll
@@ -49,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import com.imagefilter.mobile.ui.theme.ImageFilterTheme
 import com.imagefilter.mobile.ui.theme.LocalPhotoPalette
@@ -56,10 +58,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.compose.AsyncImage
@@ -81,6 +85,7 @@ import com.imagefilter.mobile.ui.theme.AppSpacing
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.hypot
 
 /**
  * **滑卡筛片**(M3′ 的主动作) —— 一次手势做完一张的取舍。
@@ -100,8 +105,10 @@ import kotlin.math.abs
  *
  * 手势规则(规格 §8.2 写死, 判据与查看器同一处 [isViewingMode]):
  *   · 默认态: **单指水平拖动** = 滑卡, 卡片跟手; 拖过**屏宽 25%**松手才决策, 没过**回弹**;
- *   · **双指捏合** → 进入查看态, 此时单指 = 平移, **滑卡禁用**;
- *   · 缩回原始比例(1x)→ 恢复滑卡;
+ *   · **双指捏合** → 以双指中心为锚缩放(橡皮筋过冲, 松手弹簧落定), 进入查看态后
+ *     单指 = 平移, **滑卡禁用**; 双指落下立即取消滑卡判定;
+ *   · **双击** → 以点击点为锚放大 2x / 还原 1x(弹簧过渡);
+ *   · 缩回原始比例(1x, 或松手低于 1.05x)→ 恢复滑卡;
  *   · 长按**不做**特别的事: 色标面板**一直**在底部([RatingBar]), 少一个会跟滑卡抢手势的检测器。
  *
  * ⚠️ **本文件的手势部分没有真机验证**(本轮没有设备, 也不为本任务引入 Compose UI 测试依赖):
@@ -193,6 +200,29 @@ fun SwipeScreen(
     val dragX = remember(currentPath) { mutableFloatStateOf(0f) }
     val dragY = remember(currentPath) { mutableFloatStateOf(0f) }
     val settleJob = remember { mutableStateOf<Job?>(null) }
+    /**
+     * 缩放的**显示层**变换: 真相在 vm.state.mode(isViewing 判据), 这里是
+     * 弹簧动画的载体 —— 双击/松手落定时 mode 先写目标值(手势含义立刻切换),
+     * 显示层用与滑卡同一套弹簧(dragSettle)追过去; 捏合时逐事件直写并同步 mode。
+     * 中途被新手指抓住: 取消弹簧, 以显示层当前值为基准继续(可打断、速度连续)。
+     */
+    val zoomScaleAnim = remember { Animatable(1f) }
+    val zoomXAnim = remember { Animatable(0f) }
+    val zoomYAnim = remember { Animatable(0f) }
+    val zoomJob = remember { mutableStateOf<Job?>(null) }
+    /** 手势区尺寸(px): 缩放锚点/钳边数学的参照系。 */
+    val cardBoxSize = remember { mutableStateOf(IntSize.Zero) }
+    /** 上一次轻点(双击判定): 时间 + 位置, 跨手势保留。 */
+    val lastTap = remember { mutableStateOf<Triple<Long, Float, Float>?>(null) }
+    // 换一张: 显示层对齐 mode(go() 已把 mode 归位 1x), 不把上一张的放大带过来。
+    LaunchedEffect(currentPath) {
+        zoomJob.value?.cancel()
+        val m = vm.state.value.mode
+        zoomScaleAnim.snapTo(m.scale)
+        zoomXAnim.snapTo(m.offsetX)
+        zoomYAnim.snapTo(m.offsetY)
+        lastTap.value = null
+    }
     /** 正在飞出的卡片(可多张: 连续快滑时前一张还没飞完, 下一张已经能拖了)。 */
     var flyingCards by remember { mutableStateOf<List<FlyingCard>>(emptyList()) }
     /** 上一张飞出时后卡的登场进度: 新卡从那个缩放接续, 不跳变。 */
@@ -264,7 +294,36 @@ fun SwipeScreen(
                         // 而两个检测器叠在一起必然互相抢事件(那正是 §8.2 点名要避免的事)。
                         // key 用 `vm`: 它换了(换了这一批)才重建手势; `dragX` 每帧都在变,
                         // 绝不能把它放进 key —— 那会在拖动中途把这一场手势掐掉。
+                        .clipToBounds()
+                        .onSizeChanged { cardBoxSize.value = it }
                         .pointerInput(vm, dragX, dragY) {
+                            // 显示层 → mode 的同步写: 捏合/平移逐事件直写(跟手),
+                            // 双击/落定先写目标(mode 立刻决定手势含义), 显示层弹簧追。
+                            fun writeMode(m: ViewerMode) {
+                                vm.setViewMode(m)
+                            }
+                            // 捏合逐事件直写显示层: 在手势协程里顺序 snapTo,
+                            // 不另开协程(并发 snap 会乱序, 画面抖)。
+                            suspend fun snapDisplay(m: ViewerMode) {
+                                zoomScaleAnim.snapTo(m.scale)
+                                zoomXAnim.snapTo(m.offsetX)
+                                zoomYAnim.snapTo(m.offsetY)
+                            }
+                            fun springDisplayTo(m: ViewerMode) {
+                                zoomJob.value?.cancel()
+                                zoomJob.value = scope.launch {
+                                    launch {
+                                        zoomXAnim.animateTo(m.offsetX, AppMotion.dragSettle)
+                                    }
+                                    launch {
+                                        zoomYAnim.animateTo(m.offsetY, AppMotion.dragSettle)
+                                    }
+                                    zoomScaleAnim.animateTo(m.scale, AppMotion.dragSettle)
+                                }
+                            }
+                            fun displayMode() = ViewerMode(
+                                zoomScaleAnim.value, zoomXAnim.value, zoomYAnim.value,
+                            )
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = true)
                                 // 抓住正在回弹的卡片: 停在当前位置, 从这里继续跟手(可打断)。
@@ -277,10 +336,19 @@ fun SwipeScreen(
                                 val tracker = PointerVelocityTracker()
                                 tracker.add(down.uptimeMillis, down.position.x, down.position.y)
                                 var lastUptime = down.uptimeMillis
+                                // 轻点追踪(双击判定): 起点/最大位移/是否多指。
+                                val downTime = down.uptimeMillis
+                                var maxMovePx = 0f
+                                var multiTouch = false
+                                var prevCentroidX: Float? = null
+                                var prevCentroidY: Float? = null
+                                val boxW = cardBoxSize.value.width.toFloat()
+                                val boxH = cardBoxSize.value.height.toFloat()
                                 while (!released) {
                                     val event = awaitPointerEvent()
                                     val zoom = event.calculateZoom()
                                     val pan = event.calculatePan()
+                                    val pressedCount = event.changes.count { it.pressed }
                                     val change = event.changes.firstOrNull()
                                     if (change != null) {
                                         lastUptime = change.uptimeMillis
@@ -289,20 +357,72 @@ fun SwipeScreen(
                                             change.position.x,
                                             change.position.y,
                                         )
+                                        val mv = hypot(
+                                            change.position.x - down.position.x,
+                                            change.position.y - down.position.y,
+                                        )
+                                        if (mv > maxMovePx) maxMovePx = mv
                                     }
                                     when {
-                                        // ① 双指(或它残留的比例变化)→ 缩放 / 进出查看态
-                                        zoom != 1f -> {
-                                            pinched = true
-                                            dragged = 0f
-                                            draggedY = 0f
-                                            dragX.floatValue = 0f
-                                            dragY.floatValue = 0f
-                                            vm.onTransform(zoom = zoom, panX = 0f, panY = 0f)
+                                        // ① 双指落下/捏合: 立即取消滑卡判定并接管缩放。
+                                        //    以双指中心为锚(centroid 相对手势区中心),
+                                        //    双指平行移动(zoom=1)也走这里 = 放大态平移。
+                                        pressedCount >= 2 -> {
+                                            if (!pinched) {
+                                                pinched = true
+                                                multiTouch = true
+                                                // 滑卡位移弹簧归位, 不瞬跳; 速度采样作废,
+                                                // 松手不许把捏合前的甩速算成决策。
+                                                tracker.reset()
+                                                if (dragged != 0f || draggedY != 0f) {
+                                                    val fromX = dragged
+                                                    val fromY = draggedY
+                                                    settleJob.value?.cancel()
+                                                    settleJob.value = scope.launch {
+                                                        val ax = Animatable(fromX)
+                                                        val ay = Animatable(fromY)
+                                                        launch {
+                                                            ay.animateTo(0f, AppMotion.dragSettle) {
+                                                                dragY.floatValue = value
+                                                            }
+                                                        }
+                                                        ax.animateTo(0f, AppMotion.dragSettle) {
+                                                            dragX.floatValue = value
+                                                        }
+                                                    }
+                                                    dragged = 0f
+                                                    draggedY = 0f
+                                                }
+                                                // 抓住正在弹簧的缩放: 以显示层当前值为基准。
+                                                zoomJob.value?.cancel()
+                                                writeMode(displayMode())
+                                            }
+                                            val centroid = event.calculateCentroid()
+                                            val cx = centroid.x - boxW / 2f
+                                            val cy = centroid.y - boxH / 2f
+                                            var m = anchoredZoom(
+                                                displayMode(), zoom, cx, cy, boxW, boxH,
+                                            )
+                                            val pcx = prevCentroidX
+                                            val pcy = prevCentroidY
+                                            if (pcx != null && pcy != null) {
+                                                m = panZoom(m, cx - pcx, cy - pcy, boxW, boxH)
+                                            }
+                                            prevCentroidX = cx
+                                            prevCentroidY = cy
+                                            writeMode(m)
+                                            snapDisplay(m)
                                         }
-                                        // ② 查看态: 单指**平移**, 绝不滑卡(缩回 1x 时 applyZoom 自动归位)
-                                        pinched || vm.state.value.isViewing ->
-                                            vm.onTransform(zoom = 1f, panX = pan.x, panY = pan.y)
+                                        // ② 查看态(含刚捏合完剩一指): 单指**平移**, 绝不滑卡。
+                                        pinched || vm.state.value.isViewing -> {
+                                            prevCentroidX = null
+                                            prevCentroidY = null
+                                            val m = panZoom(
+                                                displayMode(), pan.x, pan.y, boxW, boxH,
+                                            )
+                                            writeMode(m)
+                                            snapDisplay(m)
+                                        }
                                         // ③ 决策态: 卡片 1:1 跟手(直接写值, 不挂起、不重组)
                                         else -> {
                                             dragged += pan.x
@@ -322,14 +442,49 @@ fun SwipeScreen(
                                         event.changes.forEach { it.consume() }
                                     }
                                 }
+                                // ── 轻点/双击: 短时、小位移、单指才算点按。
+                                //    单击本身不做事(不与星级/色标抢), 只记账等第二下;
+                                //    双击以点击点为锚放大/还原, mode 先写目标、显示层弹簧追。
+                                val tapSlopPx = with(density) { 24.dp.toPx() }
+                                val isTap = !multiTouch && !pinched &&
+                                    lastUptime - downTime <= 250L && maxMovePx <= tapSlopPx
+                                if (isTap) {
+                                    val prev = lastTap.value
+                                    if (prev != null && isDoubleTap(
+                                            prev.first, prev.second, prev.third,
+                                            lastUptime, down.position.x, down.position.y,
+                                        )
+                                    ) {
+                                        lastTap.value = null
+                                        zoomJob.value?.cancel()
+                                        val target = doubleTapZoomTarget(
+                                            displayMode(),
+                                            down.position.x - boxW / 2f,
+                                            down.position.y - boxH / 2f,
+                                            boxW, boxH,
+                                        )
+                                        writeMode(target)
+                                        springDisplayTo(target)
+                                        return@awaitEachGesture
+                                    }
+                                    lastTap.value = Triple(
+                                        lastUptime, down.position.x, down.position.y,
+                                    )
+                                } else {
+                                    lastTap.value = null
+                                }
                                 // ── 松手: 动量投影判定(位移 + 速度), 不是只看位移 ──
                                 val velocityX = tracker.velocityX(lastUptime)
                                 val velocityY = tracker.velocityY(lastUptime)
-                                val release = if (pinched || vm.state.value.isViewing) {
-                                    SwipeRelease(null, dragged)
-                                } else {
-                                    decideSwipeRelease(dragged, velocityX, thresholdPx)
+                                if (pinched || vm.state.value.isViewing) {
+                                    // 缩放落定: 橡皮筋过冲弹簧拉回; 低于 1.05x 回 1x
+                                    // 恢复滑卡, 否则停留在放大态可继续平移看细节。
+                                    val target = zoomSettleTarget(displayMode(), boxW, boxH)
+                                    writeMode(target)
+                                    springDisplayTo(target)
+                                    return@awaitEachGesture
                                 }
+                                val release = decideSwipeRelease(dragged, velocityX, thresholdPx)
                                 val direction = release.direction
                                 // 被拦住(不知道电脑上是几星的保留)不许飞出: 飞出去
                                 // 等于假装记下了。先预演结论再决定飞还是弹。
@@ -414,11 +569,12 @@ fun SwipeScreen(
                             onLoaded = { vm.onDefaultLoaded() },
                             onFailed = { scope.launch { vm.onDefaultFailed(it) } },
                             modifier = Modifier.graphicsLayer {
-                                // 只读绘制层: 拖动/回弹的每一帧不触发整页重组。
-                                translationX = dragX.floatValue
-                                translationY = dragY.floatValue
-                                scaleX = enterScale.value
-                                scaleY = enterScale.value
+                                // 只读绘制层: 拖动/回弹/缩放的每一帧不触发整页重组。
+                                // 缩放以卡片中心为原点, 偏移已含锚点补偿(CardZoom)。
+                                translationX = dragX.floatValue + zoomXAnim.value
+                                translationY = dragY.floatValue + zoomYAnim.value
+                                scaleX = enterScale.value * zoomScaleAnim.value
+                                scaleY = enterScale.value * zoomScaleAnim.value
                                 rotationZ = swipeCardRotationDeg(dragX.floatValue)
                             },
                         )
@@ -794,7 +950,8 @@ private fun SwipeConfigRow(config: SwipeConfig, onConfig: (SwipeConfig) -> Unit)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = AppSpacing.page),
+            // end 只留 sm: 按钮文字右缘 = sm + 按钮内边距 12 = page, 与图例左缘同一条参考线
+            .padding(start = AppSpacing.page, end = AppSpacing.sm),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

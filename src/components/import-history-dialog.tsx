@@ -69,13 +69,13 @@ export function ImportHistoryDialog({ open, onOpenChange, history, onOpenFolder 
           {items.map((h) => (
             <div key={h.id} className="rounded-2xl border border-border px-2 py-1.5">
               <div className="flex items-baseline gap-2">
-                <span className="text-[9px] text-muted-foreground shrink-0">{t("import.historyColSource")}</span>
+                <span className="text-[9px] text-muted-foreground shrink-0 w-10">{t("import.historyColSource")}</span>
                 {/* min-w-0 是必需的: flex 子项默认 min-width:auto, 不加就不会收缩,
                     长路径会把右边的时间/大小挤出弹窗(而不是打省略号) */}
                 <span className="text-[11px] truncate flex-1 min-w-0" title={h.sourcePath}>{h.sourcePath}</span>
               </div>
               <div className="flex items-baseline gap-2 mt-0.5">
-                <span className="text-[9px] text-muted-foreground shrink-0">{t("import.historyColDest")}</span>
+                <span className="text-[9px] text-muted-foreground shrink-0 w-10">{t("import.historyColDest")}</span>
                 <button
                   type="button"
                   onClick={() => onOpenFolder(dirOfPath(h.destPath))}

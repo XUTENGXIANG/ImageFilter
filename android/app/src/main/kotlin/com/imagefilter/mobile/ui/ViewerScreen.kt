@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -384,7 +385,7 @@ internal fun WriteFailureCard(
         Spacer(Modifier.height(6.dp))
         Text(text.replace("**", ""), style = MaterialTheme.typography.bodySmall, color = p.textPrimary)
         Spacer(Modifier.height(4.dp))
-        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth().offset(x = 12.dp)) {
             // 只有"重试"需要一个额外的出口: 现在不方便重试的用户可以把这句话收起来,
             // **改动本身与"未同步"标记都留着**(dismiss 不会假装写成了)。
             if (action == WriteAction.RETRY) {

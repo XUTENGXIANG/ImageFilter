@@ -80,7 +80,7 @@ export function ExportPicksDialog({
         {!result ? (
           <div className="space-y-3 py-1 text-sm">
             <div className="flex items-center gap-2">
-              <span className="text-muted-foreground text-xs">{t("exportPicks.minStars")}</span>
+              <span className="text-muted-foreground text-xs w-[76px] shrink-0">{t("exportPicks.minStars")}</span>
               <Select
                 value={minStars}
                 onValueChange={(v) => setMinStars(v)}
@@ -93,7 +93,7 @@ export function ExportPicksDialog({
               />
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-muted-foreground text-xs">{t("exportPicks.labels")}</span>
+              <span className="text-muted-foreground text-xs w-[76px] shrink-0">{t("exportPicks.labels")}</span>
               {LABEL_ORDER.map((l) => (
                 <button
                   key={l}

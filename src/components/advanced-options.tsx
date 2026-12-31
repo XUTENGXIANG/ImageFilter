@@ -68,7 +68,7 @@ export function AdvancedOptions({
   };
 
   return (
-    <div className="px-3">
+    <div className="px-4">
       <button
         onClick={() => {
           // 方案列表惰性加载: 首次展开才拉(不在启动时白跑一次 IPC)
@@ -120,7 +120,7 @@ export function AdvancedOptions({
                 <button
                   disabled={!newName.trim()}
                   onClick={saveAs}
-                  className="text-[10px] leading-4 px-1.5 py-1 rounded bg-brand-solid hover:bg-brand-solid-hover disabled:bg-zinc-800 disabled:text-zinc-600 text-on-brand-solid shrink-0 focus-ring"
+                  className="text-[10px] leading-4 px-1.5 py-0.5 rounded bg-brand-solid hover:bg-brand-solid-hover disabled:bg-zinc-800 disabled:text-zinc-600 text-on-brand-solid shrink-0 focus-ring"
                 >
                   {t("import.schemeSave")}
                 </button>
@@ -156,7 +156,7 @@ export function AdvancedOptions({
             <span className="text-[9px] text-zinc-600">{t("import.seqRenameEx")}</span>
           </label>
           {/* 子选项: 只在"按序号重命名"勾上时可用(它描述的是序号命名的一种形态) */}
-          <label className={`flex items-center gap-1.5 ml-4 ${seqOn ? "cursor-pointer" : "opacity-40"}`}>
+          <label className={`flex items-center gap-1.5 ml-[18px] ${seqOn ? "cursor-pointer" : "opacity-40"}`}>
             <input type="checkbox" disabled={!seqOn} checked={keepWithSeq} onChange={toggleKeepOriginal}
               className="w-3 h-3 accent-emerald-500" />
             <span className="text-[10px] text-zinc-400">{t("import.seqKeepOriginal")}</span>

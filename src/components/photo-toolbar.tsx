@@ -132,7 +132,7 @@ export function PhotoToolbar({
           <button
             ref={filterBtnRef}
             onClick={() => { popElement(filterBtnRef.current, 0.7); setFilterOpen((v) => !v); }}
-            className={`relative hit-24 shrink-0 whitespace-nowrap text-[10px] px-2 py-0.5 rounded ${
+            className={`relative hit-24 shrink-0 whitespace-nowrap text-[10px] leading-4 px-2 py-0.5 rounded ${
               filtersActive || filterOpen ? "bg-zinc-700 text-zinc-200" : "bg-zinc-800 text-zinc-500 hover:text-zinc-300"
             }`}
           >
@@ -145,14 +145,14 @@ export function PhotoToolbar({
           <div className="ml-auto shrink-0 flex items-center gap-2">
           <button
             onClick={onExportPicks}
-            className="relative hit-24 shrink-0 whitespace-nowrap text-[10px] px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-400"
+            className="relative hit-24 shrink-0 whitespace-nowrap text-[10px] leading-4 px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-400"
           >
             {t("exportPicks.button")}
           </button>
           <button
             onClick={() => analyzing ? onStopAnalysis() : onAnalyzeAll()}
             title={!analyzing && analyzeCount > 0 ? t("toolbar.aiSelected", { n: analyzeCount }) : undefined}
-            className={`relative hit-24 shrink-0 whitespace-nowrap text-[10px] px-2 py-0.5 rounded text-zinc-400 ${
+            className={`relative hit-24 shrink-0 whitespace-nowrap text-[10px] leading-4 px-2 py-0.5 rounded text-zinc-400 ${
               analyzing
                 ? "bg-red-900/50 hover:bg-red-800/50 text-red-400"
                 : "bg-zinc-800 hover:bg-zinc-700"
@@ -182,7 +182,7 @@ export function PhotoToolbar({
             <span className="shrink-0 whitespace-nowrap text-zinc-500">{t("label.title")}</span>
             <button
               onClick={() => onLabelFilterChange([])}
-              className={`shrink-0 whitespace-nowrap px-1 rounded ${labelFilter.length === 0 ? "text-zinc-200 bg-zinc-700" : "text-zinc-600 hover:text-zinc-400"}`}
+              className={`shrink-0 whitespace-nowrap leading-4 px-2 py-0.5 rounded ${labelFilter.length === 0 ? "text-zinc-200 bg-zinc-700" : "text-zinc-600 hover:text-zinc-400"}`}
             >{t("toolbar.all")}</button>
             {/* 色卡用 title 而不是 Tip: 这一层有 overflow-hidden, Tip 的绝对定位气泡会被裁掉 */}
             {LABEL_ORDER.map((l, i) => (
@@ -215,7 +215,7 @@ export function PhotoToolbar({
             />
             <button
               onClick={onClearFilters}
-              className="ml-auto shrink-0 whitespace-nowrap px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
+              className="ml-auto shrink-0 whitespace-nowrap leading-4 px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
             >{t("toolbar.clearFilters")}</button>
           </div>
         </Collapse>

@@ -179,7 +179,7 @@ internal fun TreeItemRow(
             color = p.textMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 54.dp, top = 2.dp),
+            modifier = Modifier.padding(start = 70.dp, top = 2.dp),
         )
         if (errorText != null) {
             // 失败**就画在这一行下面**: 用户是在这一行上点的, 错误出现在别处会让人找不到。
@@ -187,13 +187,13 @@ internal fun TreeItemRow(
                 text = errorText,
                 style = MaterialTheme.typography.bodySmall,
                 color = p.error,
-                modifier = Modifier.padding(start = 54.dp, top = 4.dp),
+                modifier = Modifier.padding(start = 70.dp, top = 4.dp),
             )
             AppTextButton(
                 text = "重试",
                 onClick = onRetry,
                 color = p.error,
-                modifier = Modifier.padding(start = 46.dp),
+                modifier = Modifier.padding(start = 58.dp),
             )
         }
     }

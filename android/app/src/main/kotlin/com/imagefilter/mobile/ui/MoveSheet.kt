@@ -3,6 +3,7 @@
 package com.imagefilter.mobile.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -222,7 +223,7 @@ private fun ColumnScope.FolderPicker(panel: MovePanel) {
                 onClick = { panel.onPickRow(row.entry.path) },
                 onRetry = { panel.onPickRetry(row.entry.path) },
             )
-            AppDivider(modifier = Modifier.padding(start = 54.dp))
+            AppDivider(modifier = Modifier.padding(start = 78.dp))
         }
     }
 
@@ -296,7 +297,7 @@ private fun ColumnScope.MoveResult(panel: MovePanel) {
 
     // 只有真的还有待补边车时才画「重试全部」—— 一个永远摆着的按钮会让人以为还有事没做完
     if (state.retryableCount > 1) {
-        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth().offset(x = 12.dp)) {
             AppTextButton(
                 text = "重试全部仍然脱钩的（一次一项）",
                 onClick = panel.onRetryAll,
@@ -313,7 +314,7 @@ private fun ColumnScope.MoveResult(panel: MovePanel) {
     }
 
     Spacer(Modifier.height(AppSpacing.sm))
-    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth().offset(x = 12.dp)) {
         AppTextButton(text = "完成", onClick = panel.onClose)
     }
 }
@@ -368,7 +369,7 @@ private fun MoveResultRow(row: MoveRow, busy: Boolean, onRetry: () -> Unit) {
             )
         }
         if (row.canRetry) {
-            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth().offset(x = 12.dp)) {
                 AppTextButton(
                     text = "重试边车",
                     onClick = onRetry,

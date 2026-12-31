@@ -1169,7 +1169,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
           { label: t("devices.refresh"), action: () => selectedDrive && browseDrive(selectedDrive!) },
           //{ label: "刷新设备列表", action: detectDrives },
         ]}>
-        <div className="flex items-center justify-between px-2.5 pt-2 pb-1">
+        <div className="flex items-center justify-between px-3 pt-2 pb-1">
           <span className="text-[10px] font-medium tracking-[0.12em] text-zinc-600">
             {t("devices.disks")}
           </span>
@@ -1184,7 +1184,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
           </Tip>
         </div>
         {/* 设备列表 — 每个设备独立右键菜单, 可移动设备含"弹出设备" */}
-        <div className="px-2.5 pb-1.5 space-y-0.5 max-h-40 overflow-auto no-scrollbar">
+        <div className="px-2 pb-1.5 space-y-0.5 max-h-40 overflow-auto no-scrollbar">
             {drives.map((d) => (
             <PixelMenu key={d.mountPoint} items={[
               { label: t("devices.open"), action: () => browseDrive(d.mountPoint) },
@@ -1202,7 +1202,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
             <button
               onClick={() => browseDrive(d.mountPoint)}
               data-selected={selectedDrive === d.mountPoint}
-              className={`press-row relative w-full text-left pl-2 pr-1.5 py-1.5 rounded-2xl text-[12px] flex items-center gap-2 focus-ring ${
+              className={`press-row relative w-full text-left pl-2 pr-2 py-1.5 rounded-2xl text-[12px] flex items-center gap-1.5 focus-ring ${
                 selectedDrive === d.mountPoint
                   ? "bg-emerald-500/10 text-emerald-300"
                   : "hover:bg-zinc-800/60 text-zinc-400"
@@ -1233,7 +1233,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
               门内留空, 外面就永远看不到中间态。 */}
           {browsing ? (
             showScanning ? (
-              <p className="text-[11px] text-brand px-1 animate-pulse">
+              <p className="text-[11px] text-brand px-2 animate-pulse">
                 {t("devices.scanning")}
               </p>
             ) : null
@@ -1557,7 +1557,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
             <button
               type="button"
               onClick={() => resolveXmpAsk("on")}
-              className="px-3 py-1.5 rounded-2xl bg-brand-solid hover:bg-brand-solid-hover text-on-brand-solid text-sm font-medium focus-ring"
+              className="px-3 py-1.5 rounded-2xl border border-transparent bg-brand-solid hover:bg-brand-solid-hover text-on-brand-solid text-sm font-medium focus-ring"
             >
               {t("xmp.askYes")}
             </button>
@@ -1590,7 +1590,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
               type="button"
               disabled={lrcSending}
               onClick={forceCloseLightroomAndRetry}
-              className="px-3 py-1.5 rounded-2xl bg-danger-strong hover:bg-danger-strong/90 disabled:bg-zinc-700 text-white text-sm font-medium"
+              className="px-3 py-1.5 rounded-2xl border border-transparent bg-danger-strong hover:bg-danger-strong/90 disabled:bg-zinc-700 text-white text-sm font-medium"
             >
               {lrcSending ? t("lrc.sending") : t("lrc.runningForce")}
             </button>

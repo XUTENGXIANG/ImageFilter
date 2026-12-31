@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -388,6 +389,7 @@ fun ManualPairingScreen(onPaired: (Pairing) -> Unit, onBack: (() -> Unit)? = nul
                         modifier = Modifier.weight(1f),
                     )
                     AppTextButton(
+                        modifier = Modifier.offset(x = 12.dp),
                         text = if (checklistOpen) "收起" else "展开",
                         onClick = { checklistOpen = !checklistOpen },
                         color = p.textSecondary,

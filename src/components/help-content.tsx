@@ -20,6 +20,7 @@ export function HelpSteps() {
 export function ShortcutList({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation();
   const kbd = "px-1 bg-zinc-800 rounded text-zinc-400";
+  const kbdGrid = "inline-block min-w-[52px] text-center px-1 bg-zinc-800 rounded text-zinc-400";
   const items: { kbd: string; label: string }[] = [
     { kbd: "J", label: t("help.keep") },
     { kbd: "X", label: t("help.trash") },
@@ -64,7 +65,7 @@ export function ShortcutList({ compact = false }: { compact?: boolean }) {
     <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
       {items.map((it) => (
         <span key={it.kbd}>
-          <kbd className={kbd}>{it.kbd}</kbd> {it.label}
+          <kbd className={kbdGrid}>{it.kbd}</kbd> {it.label}
         </span>
       ))}
     </div>

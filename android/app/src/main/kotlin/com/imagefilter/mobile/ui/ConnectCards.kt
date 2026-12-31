@@ -3,6 +3,7 @@
 package com.imagefilter.mobile.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -207,6 +208,7 @@ internal fun ConnectErrorCard(
         AppErrorCard(head = head, text = message, onRetry = onRetry)
         Spacer(Modifier.height(AppSpacing.xs))
         AppTextButton(
+            modifier = Modifier.offset(x = (-12).dp),
             text = "高级模式",
             onClick = onAdvanced,
             color = LocalPhotoPalette.current.textSecondary,

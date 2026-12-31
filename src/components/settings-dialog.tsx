@@ -576,7 +576,7 @@ function ServerPanel({ open }: { open: boolean }) {
               {status ? (status.enabled ? t("server.on") : t("server.off")) : ""}
             </span>
           </div>
-          <p className="text-xs text-muted-foreground break-words">{stateText ?? t("server.switchDesc")}</p>
+          <p className="text-xs text-muted-foreground break-words pl-[14px]">{stateText ?? t("server.switchDesc")}</p>
         </div>
         <Toggle
           checked={status?.enabled ?? false}
@@ -854,7 +854,7 @@ function ServerPanel({ open }: { open: boolean }) {
                 return (
                   <li key={l.address} className="flex items-center gap-2 min-w-0">
                     <code
-                      className="flex-1 min-w-0 truncate rounded-2xl bg-muted/40 px-2 py-1 font-mono text-xs text-foreground select-all"
+                      className="flex-1 min-w-0 truncate rounded-2xl bg-muted/40 px-2 py-[5px] font-mono text-xs text-foreground select-all"
                       title={url}
                     >
                       {url}
@@ -996,7 +996,7 @@ function ServerPanel({ open }: { open: boolean }) {
                 void addShare();
               }
             }}
-            className="h-7 flex-1 min-w-0 text-xs"
+            className="h-[26px] flex-1 min-w-0 text-xs"
           />
           <DialogAction
             disabled={busy}

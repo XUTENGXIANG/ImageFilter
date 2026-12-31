@@ -201,7 +201,7 @@ export const PhotoCard = memo(function PhotoCard({
           ))}
         </div>
       )}
-      <div className="absolute bottom-0 inset-x-0 hover-overlay p-2 pt-6 opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="absolute bottom-0 inset-x-0 hover-overlay px-1.5 pb-1.5 pt-6 opacity-0 group-hover:opacity-100 transition-opacity">
         <p className="text-[10px] text-zinc-200 truncate leading-tight">{photo.fileName}</p>
         <p className="text-[9px] text-zinc-400">{formatBytes(photo.fileSize)}</p>
         {/* 星级是鼠标快捷方式; 键盘用 1-5(全局快捷键), 所以这排按钮不进 Tab 序,

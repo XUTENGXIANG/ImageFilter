@@ -119,7 +119,7 @@ export function ImportBar({
 
   return (
     <CollapsibleBar align="bottom" expanded={expanded} onToggle={onToggle}>
-      <div className="flex items-center gap-2 px-3 py-1.5">
+      <div className="flex items-center gap-2 px-4 py-1.5">
         <button
           onClick={onPickDestDir}
           className="text-[10px] leading-4 px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-400 truncate min-w-6 max-w-[180px]"
@@ -155,7 +155,7 @@ export function ImportBar({
         {/* 导入历史: 任务态入口, 贴着导入动作(不进设置对话框 —— 见 import-history-dialog.tsx 注释) */}
         <button
           onClick={() => setHistoryOpen(true)}
-          className="text-[10px] leading-4 px-1.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-500 shrink-0"
+          className="text-[10px] leading-4 px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-500 shrink-0"
         >
           {t("import.history")}
         </button>
@@ -184,7 +184,7 @@ export function ImportBar({
         </button>
       </div>
       {/* 导入进度细条(scaleX 弹簧, 分母冻结见上) */}
-      <div className={`mx-3 h-0.5 rounded-full bg-zinc-800 overflow-hidden transition-opacity duration-300 ${importing ? "opacity-100" : "opacity-0"}`} aria-hidden="true">
+      <div className={`mx-4 h-0.5 rounded-full bg-zinc-800 overflow-hidden transition-opacity duration-300 ${importing ? "opacity-100" : "opacity-0"}`} aria-hidden="true">
         <div
           ref={progressBarRef}
           className="h-full w-full origin-left rounded-full bg-brand"
@@ -192,14 +192,14 @@ export function ImportBar({
         />
       </div>
       {importError && (
-        <div className="px-3 pb-1 text-[10px] text-red-400">{t("import.error", { msg: importError })}</div>
+        <div className="px-4 pb-1 text-[10px] text-red-400">{t("import.error", { msg: importError })}</div>
       )}
       {/* Phase 7 · 导入后交给 LrC 的结果。
           说的其实是两件事: ①真的导入了几张(数字来自 Rust 的 ImportSummary);
           ②交给 LrC 的是哪个文件夹 —— 若目标文件夹非空, 那是一个新建的子文件夹,
           用户导完要去那里挪文件, 不说清楚等于活干了一半。 */}
       {lrcSent && (
-        <div className="px-3 pb-1 text-[10px] text-sky-400">
+        <div className="px-4 pb-1 text-[10px] text-sky-400">
           {t("lrc.sent", { n: lrcSent.count, dir: lrcSent.folder })}
           {lrcSent.staged && (
             <span className="text-amber-400">{t("lrc.sentStaged")}</span>
@@ -207,7 +207,7 @@ export function ImportBar({
         </div>
       )}
       {importResult && (
-        <div className="px-3 pb-1 text-[10px] space-y-0.5">
+        <div className="px-4 pb-1 text-[10px] space-y-0.5">
           {/* 四行明细(Phase 6 / 6.3): 成功 / 改名 ⊂ 成功 / 跳过 / 失败。
               数字全部来自 Rust 的 ImportSummary —— 前端不许再做 paths.length - count
               那种算术(它会把"跳过"算成"失败")。为 0 的行不显示, 老路径观感不变。 */}
@@ -241,7 +241,7 @@ export function ImportBar({
         scheme={scheme}
       />
       {importing && importProgress.length > 0 && (
-        <div className="px-3 pb-1.5 max-h-16 overflow-auto no-scrollbar">
+        <div className="px-4 pb-1.5 max-h-16 overflow-auto no-scrollbar">
           {importProgress.slice(-4).map((p) => (
             <div
               key={p.fileName}
