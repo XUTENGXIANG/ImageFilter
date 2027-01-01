@@ -409,7 +409,7 @@ fn copy_one(
     base_dir: &Path,
     dest_path: &Path,
 ) -> Result<ImportedFile, String> {
-    copy_one_reporting(src, base_dir, dest_path, &mut |_| {})
+    copy_one_reporting(src, base_dir, dest_path, false, &mut |_| {})
 }
 
 /// [`copy_one`] 的带步骤回调版本。
@@ -420,6 +420,7 @@ fn copy_one_reporting(
     src: &Path,
     base_dir: &Path,
     dest_path: &Path,
+    rename_skip: bool,
     on_step: &mut dyn FnMut(CopyStep),
 ) -> Result<ImportedFile, String> {
     let file_name = src
@@ -449,6 +450,14 @@ fn copy_one_reporting(
                 renamed: false,
                 sidecar: None,
                 sidecar_error: None,
+            });
+        }
+        if rename_skip {
+            // 重名策略=跳过: 同名不同内容也跳过, 绝不覆盖
+            return Ok(ImportedFile {
+                dest_path: dest_path.to_path_buf(), file_name, hash: src_hash,
+                size: std::fs::metadata(&full_dest).map(|m| m.len()).unwrap_or(0),
+                skipped: true, renamed: false, sidecar: None, sidecar_error: None,
             });
         }
         // 内容不同 → 生成唯一文件名, 不覆盖已有文件
@@ -523,6 +532,7 @@ pub async fn import_photos(
     folder_template: String,
     file_template: String,
     custom_folder: String,
+    rename_strategy: Option<String>,
     on_progress: tauri::ipc::Channel<ImportProgress>,
     state: tauri::State<'_, crate::db::DbState>,
 ) -> Result<ImportSummary, String> {
@@ -536,6 +546,7 @@ pub async fn import_photos(
     let mut tally = ImportTally::default();
     let started = std::time::Instant::now();
     let total = file_paths.len().max(1);
+    let rename_skip = rename_strategy.as_deref() == Some("skip");
 
     for (i, path_str) in file_paths.iter().enumerate() {
         let src = Path::new(path_str);
@@ -590,7 +601,7 @@ pub async fn import_photos(
                     })
                     .ok();
             };
-            let mut f = copy_one_reporting(&src_owned, &base_owned, &dest_path, &mut on_step)?;
+            let mut f = copy_one_reporting(&src_owned, &base_owned, &dest_path, rename_skip, &mut on_step)?;
             // Phase 5: 边车一并复制(docs §5.3)。**照片 skipped 时也要走这一步** ——
             // 目标照片已存在且相同, 但归档里可能还没有边车, 不补就把决策丢了。
             // copy_one 在 skipped 分支返回的是**相对**路径, 所以这里先归一成绝对路径。
@@ -1146,12 +1157,12 @@ mod tests {
         let rel = PathBuf::from("IMG_9.ARW");
 
         let mut steps = Vec::new();
-        copy_one_reporting(&src, &dest_dir, &rel, &mut |s| steps.push(s)).unwrap();
+        copy_one_reporting(&src, &dest_dir, &rel, false, &mut |s| steps.push(s)).unwrap();
         assert_eq!(steps, vec![CopyStep::Verifying], "首次复制不该报改名");
 
         std::fs::write(&src, b"two").unwrap();
         let mut steps2 = Vec::new();
-        copy_one_reporting(&src, &dest_dir, &rel, &mut |s| steps2.push(s)).unwrap();
+        copy_one_reporting(&src, &dest_dir, &rel, false, &mut |s| steps2.push(s)).unwrap();
         assert_eq!(
             steps2,
             vec![
@@ -1164,7 +1175,7 @@ mod tests {
 
         std::fs::write(&src, b"one").unwrap();
         let mut steps3 = Vec::new();
-        copy_one_reporting(&src, &dest_dir, &rel, &mut |s| steps3.push(s)).unwrap();
+        copy_one_reporting(&src, &dest_dir, &rel, false, &mut |s| steps3.push(s)).unwrap();
         assert!(steps3.is_empty(), "跳过时不该报步骤(否则会出现两行校验中)");
 
         let _ = std::fs::remove_dir_all(&root);

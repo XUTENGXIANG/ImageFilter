@@ -181,6 +181,7 @@ export const MOTION_TUNING = {
 
 let reducedMotionCache: boolean | null = null;
 export function prefersReducedMotion(): boolean {
+  try { if (localStorage.getItem("imagefilter-reduce-motion") === "1") return true; } catch {}
   if (typeof window === "undefined" || !window.matchMedia) return false;
   if (reducedMotionCache === null) {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");

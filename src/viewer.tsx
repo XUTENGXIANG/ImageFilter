@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
 import { perfProfile } from "./perf-settings";
+import { readKeymap } from "./app-settings";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useTranslation } from "react-i18next";
@@ -1273,8 +1274,8 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
       // 现在若落进下面的 plain `0`(重置)/1-5(打星), 按旧习惯按 Ctrl+2 就会误打 2 星。
       if ((e.ctrlKey || e.altKey || e.metaKey) && e.key >= "0" && e.key <= "5") return;
       if (e.key === "Escape") { handleClose(); }
-      else if (e.key === "ArrowLeft") { navigateTo((cur - 1 + photos.length) % photos.length, -1); }
-      else if (e.key === "ArrowRight") { navigateTo((cur + 1) % photos.length, 1); }
+      else if (e.key === readKeymap().prev || e.key === "ArrowLeft") { navigateTo((cur - 1 + photos.length) % photos.length, -1); }
+      else if (e.key === readKeymap().next || e.key === "ArrowRight") { navigateTo((cur + 1) % photos.length, 1); }
       else if (e.key === "=" || e.key === "+") { zoomCommand(1.25); }
       else if (e.key === "-") { zoomCommand(1 / 1.25); }
       else if (e.key === "0") { resetView(); }

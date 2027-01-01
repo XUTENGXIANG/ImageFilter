@@ -562,3 +562,12 @@ img {
   }
   .thumb-slider::-webkit-slider-thumb { transition: none; }
 }
+
+/* 无障碍(设置批): 高对比 + 手动减少动效 */
+html.high-contrast { filter: contrast(1.18); }
+html.high-contrast .badge-glass { outline: 1px solid currentColor; }
+html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}

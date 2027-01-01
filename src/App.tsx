@@ -1,6 +1,7 @@
 // Copyright (c) 2026 XUTENGXIANG
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useLayoutEffect, useState, useMemo, useRef, useCallback, memo } from "react";
+import { applyAccessibility, readOpenLrAfterImport } from "./app-settings";
 import { createPortal } from "react-dom";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
@@ -309,6 +310,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
   // ? / F1 打开使用说明: 说明已合并进设置(设置 → 使用说明, 含快捷键全表),
   // 这里只发事件让标题栏打开设置并定位分类。捕获阶段监听, 查看器打开时
   // 也能唤出说明且不误触查看器快捷键; 关闭走设置弹窗自己的 Esc。
+  useEffect(() => { applyAccessibility(); }, []);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
@@ -1488,7 +1490,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
           onSendToLightroom={importToLightroom}
           onPickDestDir={pickDestDir}
           onOpenFolder={(dir) => invoke("open_folder", { path: dir })}
-          onImport={() => startImport([...selectedPaths])}
+          onImport={() => readOpenLrAfterImport() ? void importToLightroom() : startImport([...selectedPaths])}
           expanded={importBarOpen}
           onToggle={() => setImportBarOpen((v) => !v)}
         />

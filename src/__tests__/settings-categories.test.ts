@@ -9,12 +9,12 @@ import en from "../i18n/en";
 // 新增设置项时先在这里登记全集, 再在 settings-categories.ts 归类,
 // 最后才在 settings-dialog.tsx 渲染 —— 顺序反了就会重演"重构丢一行"。
 const EXPECTED_BY_CATEGORY: Record<string, string[]> = {
-  general: ["language", "theme"],
+  general: ["language", "theme", "uiScale", "reduceMotion", "highContrast", "backup"],
   appearance: ["transparentBg", "transparentBgOpacity", "backgroundOpacity"],
   browse: ["preload", "autoAdvance", "showCounts", "gridFit", "perfTier", "cacheUsage", "cacheLimit"],
-  import: ["xmpMode", "lrcMode"],
+  import: ["xmpMode", "lrcMode", "importTemplate", "renameStrategy", "openLrAfterImport"],
   companion: ["serverPanel"],
-  help: ["helpGuide"],
+  help: ["helpGuide", "keymap"],
   about: ["version", "checkUpdate", "openLogs"],
 };
 const EXPECTED_ALL = Object.values(EXPECTED_BY_CATEGORY).flat();
@@ -39,8 +39,8 @@ describe("SETTINGS_CATEGORIES 设置分类", () => {
     }
   });
 
-  it("全集 19 项无遗漏: 与登记表集合相等", () => {
-    expect(ALL_SETTING_ITEMS).toHaveLength(19);
+  it("全集 27 项无遗漏: 与登记表集合相等", () => {
+    expect(ALL_SETTING_ITEMS).toHaveLength(27);
     expect([...ALL_SETTING_ITEMS].sort()).toEqual([...EXPECTED_ALL].sort());
   });
 

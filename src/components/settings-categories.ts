@@ -5,12 +5,12 @@
 // 里实际渲染的行一一对应 —— 测试钉住全集, 新增设置项必须先归类。
 
 export const SETTINGS_CATEGORIES = [
-  { id: "general", items: ["language", "theme"] },
+  { id: "general", items: ["language", "theme", "uiScale", "reduceMotion", "highContrast", "backup"] },
   { id: "appearance", items: ["transparentBg", "transparentBgOpacity", "backgroundOpacity"] },
   { id: "browse", items: ["preload", "autoAdvance", "showCounts", "gridFit", "perfTier", "cacheUsage", "cacheLimit"] },
-  { id: "import", items: ["xmpMode", "lrcMode"] },
+  { id: "import", items: ["xmpMode", "lrcMode", "importTemplate", "renameStrategy", "openLrAfterImport"] },
   { id: "companion", items: ["serverPanel"] },
-  { id: "help", items: ["helpGuide"] },
+  { id: "help", items: ["helpGuide", "keymap"] },
   { id: "about", items: ["version", "checkUpdate", "openLogs"] },
 ] as const;
 

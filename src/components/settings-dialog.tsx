@@ -40,6 +40,13 @@ import { xmpErrKey, type XmpMode, type XmpStatus } from "../xmp";
 import type { LrcSendMode } from "../lightroom";
 import { PRIVACY_POLICY_EN, PRIVACY_POLICY_ZH } from "../privacy-policy";
 import { readPerfTier, writePerfTier, type PerfTier } from "../perf-settings";
+import {
+  applyAccessibility, exportBackup, importBackup, keyConflict, readHighContrast,
+  readImportTemplate, readKeymap, readOpenLrAfterImport, readReduceMotion,
+  readRenameStrategy, readUiScale, writeHighContrast, writeImportTemplate,
+  writeKeymap, writeOpenLrAfterImport, writeReduceMotion, writeRenameStrategy,
+  writeUiScale, type KeyAction, type RenameStrategy,
+} from "../app-settings";
 import { checkForUpdate, type UpdateDetail, type UpdateState } from "../updater";
 import { checkAutoUpdate, installUpdate, type Update } from "../auto-update";
 import type { LightroomProbe } from "../types";
@@ -1232,6 +1239,14 @@ export function SettingsDialog({
   // ── 设置分类(2026-12-31 重构): 长方形左导航 + 右内容 ──
   const [cat, setCat] = useState<SettingsCategoryId>("general");
   const [perfTier, setPerfTier] = useState<PerfTier>(readPerfTier);
+  const [uiScale, setUiScale] = useState(readUiScale);
+  const [reduceMotion, setReduceMotion] = useState(readReduceMotion);
+  const [highContrast, setHighContrast] = useState(readHighContrast);
+  const [importTemplate, setImportTemplate] = useState(readImportTemplate);
+  const [renameStrategy, setRenameStrategy] = useState<RenameStrategy>(readRenameStrategy);
+  const [openLr, setOpenLr] = useState(readOpenLrAfterImport);
+  const [keymap, setKeymap] = useState(readKeymap);
+  const [keyConflictMsg, setKeyConflictMsg] = useState(false);
   const [cacheBytes, setCacheBytes] = useState<number | null>(null);
   const [cacheLimit, setCacheLimit] = useState<number>(() => {
     try { return Number(localStorage.getItem("imagefilter-cache-limit-mb") ?? 1024); } catch { return 1024; }
@@ -1445,6 +1460,42 @@ export function SettingsDialog({
               ] as const}
             />
           </SettingRow>
+          <SettingSeparator />
+          <SettingRow title={t("settings.uiScale")}>
+            <SegmentedControl value={String(uiScale)} onChange={(v: string) => {
+              const n = Number(v); setUiScale(n); writeUiScale(n); applyAccessibility();
+            }} options={["90","100","110","125"].map((v) => ({ value: v, label: `${v}%` }))} />
+          </SettingRow>
+          <SettingSeparator />
+          <SettingRow title={t("settings.reduceMotion")}>
+            <Toggle checked={reduceMotion} onChange={() => {
+              const v = !reduceMotion; setReduceMotion(v); writeReduceMotion(v); applyAccessibility();
+            }} />
+          </SettingRow>
+          <SettingSeparator />
+          <SettingRow title={t("settings.highContrast")}>
+            <Toggle checked={highContrast} onChange={() => {
+              const v = !highContrast; setHighContrast(v); writeHighContrast(v); applyAccessibility();
+            }} />
+          </SettingRow>
+          <SettingSeparator />
+          <SettingRow title={t("settings.backup")}>
+            <Button variant="outline" size="sm" onClick={() => {
+              const blob = new Blob([exportBackup()], { type: "application/json" });
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(blob); a.download = "imagefilter-backup.json"; a.click();
+              URL.revokeObjectURL(a.href);
+            }}>{t("settings.backupExport")}</Button>
+            <Button variant="outline" size="sm" onClick={() => {
+              const input = document.createElement("input");
+              input.type = "file"; input.accept = ".json";
+              input.onchange = async () => {
+                const f = input.files?.[0]; if (!f) return;
+                try { importBackup(await f.text()); applyAccessibility(); } catch {}
+              };
+              input.click();
+            }}>{t("settings.backupImport")}</Button>
+          </SettingRow>
 
           </>)}
           {cat === "browse" && (<>
@@ -1565,6 +1616,26 @@ export function SettingsDialog({
             />
           </SettingRow>
 
+          <SettingSeparator />
+          <SettingRow title={t("settings.importTemplate")}>
+            <Input value={importTemplate} placeholder="{date}" className="w-40"
+              onChange={(e) => { setImportTemplate(e.target.value); writeImportTemplate(e.target.value); }} />
+          </SettingRow>
+          <SettingSeparator />
+          <SettingRow title={t("settings.renameStrategy")}>
+            <SegmentedControl value={renameStrategy} onChange={(v: RenameStrategy) => {
+              setRenameStrategy(v); writeRenameStrategy(v);
+            }} options={[
+              { value: "rename" as const, label: t("settings.renameRename") },
+              { value: "skip" as const, label: t("settings.renameSkip") },
+            ]} />
+          </SettingRow>
+          <SettingSeparator />
+          <SettingRow title={t("settings.openLrAfterImport")}>
+            <Toggle checked={openLr} onChange={() => {
+              const v = !openLr; setOpenLr(v); writeOpenLrAfterImport(v);
+            }} />
+          </SettingRow>
           </>)}
           {cat === "appearance" && (<>
           {/* Win10 置灰: Mica 在 build < 22000 上不存在, 这个开关打开也没有效果。
@@ -1606,6 +1677,25 @@ export function SettingsDialog({
           </>)}
           {cat === "help" && (<>
           <HelpGuide />
+          <SettingSeparator />
+          <SettingRow title={t("settings.keymap")} status={keyConflictMsg ? t("settings.keyConflict") : undefined}>
+            <span />
+          </SettingRow>
+          {(["prev","next","zoom","close"] as KeyAction[]).map((action) => (
+            <SettingRow key={action} title={t(`settings.key${action[0].toUpperCase()}${action.slice(1)}`)}>
+              <Button variant="outline" size="sm" onClick={(e) => {
+                const btn = e.currentTarget; btn.textContent = t("settings.keyPress");
+                const handler = (ev: KeyboardEvent) => {
+                  ev.preventDefault(); window.removeEventListener("keydown", handler, true);
+                  if (keyConflict(keymap, action, ev.key)) { setKeyConflictMsg(true); btn.textContent = keymap[action]; return; }
+                  setKeyConflictMsg(false);
+                  const next = { ...keymap, [action]: ev.key };
+                  setKeymap(next); writeKeymap(next);
+                };
+                window.addEventListener("keydown", handler, true);
+              }}>{keymap[action]}</Button>
+            </SettingRow>
+          ))}
           </>)}
           {cat === "about" && (<>
           {/* 关于页中轴纵排(2027-01-01 用户定): 大图标 → 版本号 → 版权 →

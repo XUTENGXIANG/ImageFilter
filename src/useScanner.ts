@@ -31,6 +31,7 @@ import {
 import { logInfo, logWarn, logSettingChange, describeError } from "./frontend-log";
 import { planThumbnails, shouldMergeLoad, THUMB_FLUSH_MAX, THUMB_FLUSH_MS } from "./thumb-batch";
 import { perfProfile } from "./perf-settings";
+import { readImportTemplate, readRenameStrategy } from "./app-settings";
 
 /** AI 分析结束的一次性提示: seq 保证每次都重新触发 App 的 toast。 */
 export type AnalysisNotice =
@@ -873,7 +874,8 @@ export function useScanner() {
         const summary = await invoke<ImportSummary>("import_photos", {
           filePaths: paths,
           destDir: dest,
-          folderTemplate: folderOverride ?? scheme.folder,
+          folderTemplate: folderOverride ?? (readImportTemplate() || scheme.folder),
+          renameStrategy: readRenameStrategy(),
           fileTemplate: scheme.file,
           customFolder: "",
           onProgress,
