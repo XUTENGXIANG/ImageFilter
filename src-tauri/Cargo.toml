@@ -22,6 +22,9 @@ tauri-plugin-opener = "2"
 # 签名公钥在 tauri.conf.json plugins.updater.pubkey; 私钥绝不进仓库(见 docs/自动更新与发布.md)。
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+# 单实例(正式版禁止重复启动; 已有进程在跑时聚焦已有主窗口)。只在 release 构建注册,
+# 原因见 lib.rs 的 focus_main_window 注释。
+tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

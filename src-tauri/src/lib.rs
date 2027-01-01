@@ -501,9 +501,32 @@ mod tests {
     }
 }
 
+/// 单实例的"重复启动"处理: 第二个进程把参数交给已有实例后立刻退出,
+/// 已有实例把主窗口还原并聚焦到最前。
+///
+/// 只在 release 构建启用(`debug_assertions` 关闭): 插件按 tauri.conf.json 的
+/// identifier(`com.imagefilter.app`)建互斥量, dev 构建和已安装的正式版共用同一个 id;
+/// 若 dev 也启用, `npx tauri dev` 会被正在运行的正式版直接吞掉。dev 保持可多开。
+#[cfg(not(debug_assertions))]
+fn focus_main_window(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+    tracing::info!("检测到重复启动, 已聚焦正在运行的主窗口");
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // 单实例插件必须最先注册: 第二个实例要在其余插件/ setup 运行之前就被拦下。
+    #[cfg(not(debug_assertions))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        focus_main_window(app);
+    }));
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_notification::init())
