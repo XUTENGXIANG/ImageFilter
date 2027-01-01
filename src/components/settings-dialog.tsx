@@ -1045,10 +1045,11 @@ function ServerPanel({ open }: { open: boolean }) {
 /** 选项间分隔: 不连续小横条(2027-01-01 用户要求, 调研模仿)。
  *  同类做法: iOS/macOS 分组列表用 1px hairline 内缩对齐文字、Material 内缩
  *  divider 两端留白、Win11 设置卡片内分隔线不横贯; 共性是线比内容短一截、
- *  低透明度不抢眼。IF 行无前置图标, 故左端对齐标题参考线, 右端停在控件前
- *  64px 处断开, 1px、border 70% 透明度(深色 white/10%→7%, 浅色 zinc 浅灰)。 */
+ *  低透明度不抢眼。IF 行无前置图标, 故左端对齐标题参考线; 右端原停在
+ *  控件前 64px 断开, 方案 A 微调(2027-01-01 用户看预览选定)改为与控件
+ *  右缘对齐, 不再悬空。1px、border 70% 透明度(深色 white/10%→7%)。 */
 function SettingSeparator() {
-  return <div aria-hidden="true" className="mr-16 h-px bg-border/70" />;
+  return <div aria-hidden="true" className="h-px bg-border/70" />;
 }
 
 /** 设置项行: 标题 + 右侧控件。说明小字 2027-01-01 按用户要求全删;
@@ -1062,7 +1063,7 @@ function SettingRow({
   return (
     <div title={hint} className={`flex ${status ? "items-start" : "items-center"} justify-between gap-3 ${dimmed ? "opacity-50" : ""}`}>
       <div className="flex-1 min-w-0">
-        <p className="text-sm text-foreground">{title}</p>
+        <p className="text-[13px] text-foreground">{title}</p>
         {status && <p className="text-xs text-muted-foreground break-words">{status}</p>}
       </div>
       <div className="flex items-center gap-2 shrink-0">{children}</div>
@@ -1318,10 +1319,10 @@ export function SettingsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* max-h 从 80vh 抬到 88vh + 行距 4→3: 让设置行尽量一屏放下。
           no-scrollbar 兜底: 万一窗口太矮还是要滚, 滚轮/触控板照旧可用, 但不显示侧边滚动条。 */}
-      <DialogContent stagger className="flex w-[760px] sm:max-w-[760px] h-[560px] max-h-[88vh] flex-row gap-0 overflow-hidden p-0">
+      <DialogContent stagger className="flex w-[760px] sm:max-w-[760px] h-[480px] max-h-[88vh] flex-row gap-0 overflow-hidden p-0">
         {/* 左分类导航: 长方形设置页的骨架。选中指示是独立浮层,
             弹簧流动到目标项(见上方 effect), 不是每项自己亮背景硬切。 */}
-        <div data-dialog-stagger className="flex w-[180px] shrink-0 flex-col border-r border-border bg-muted/30 px-2 py-3">
+        <div data-dialog-stagger className="flex w-[152px] shrink-0 flex-col border-r border-border bg-muted/30 px-2 py-3">
           <DialogHeader className="px-2 pb-3">
             <DialogTitle>{t("settings.title")}</DialogTitle>
             <DialogDescription className="sr-only">{t("settings.subtitle")}</DialogDescription>
@@ -1400,12 +1401,12 @@ export function SettingsDialog({
             按钮直接跑到框外。给它一个 min-w-0, 轨道就老老实实按 420px 算, 里面的 truncate /
             break-words 才真的生效。 */}
         <div ref={paneRef} className="min-w-0 space-y-3 px-5 pb-5 pt-1">
-          {/* 页面标题在内容流第一行(方案 B): 18px 大标题, 长页随内容滚走;
+          {/* 页面标题在内容流第一行(方案 B 标题进内容流 + A 微调 16px): 16px 标题, 长页随内容滚走;
               副说明小字 2027-01-01 按用户要求删除。关于页已有大图标中轴纵排,
               不再加大标题。mb-1.5 + space-y-3 = 标题与首个设置项隔 18px。 */}
           {cat !== "about" && (
             <div ref={paneTitleRef} className="mb-1.5">
-              <h2 className="text-[18px] leading-snug font-semibold tracking-[-0.01em] text-foreground">
+              <h2 className="text-[16px] leading-snug font-semibold tracking-[-0.01em] text-foreground">
                 {t(`settings.cat.${cat}`)}
               </h2>
             </div>

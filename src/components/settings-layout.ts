@@ -26,3 +26,11 @@ export const SETTINGS_PANE_TOP_PAD_PX = 4;
 /** 首行控件距弹窗顶部的距离 */
 export const SETTINGS_FIRST_ROW_TOP_PX =
   SETTINGS_CLOSE_RESERVE_PX + SETTINGS_PANE_TOP_PAD_PX;
+
+/** 弹窗尺寸(方案 A 微调, 2027-01-01 用户看三方案预览选定):
+ *  宽 760 保留、高 560→480, 左导航 180→152。类名在
+ *  settings-dialog.tsx 里是字面量(Tailwind 任意值不能拼接),
+ *  改尺寸时两处同步, 单测钉住数值。 */
+export const SETTINGS_DIALOG_WIDTH_PX = 760;
+export const SETTINGS_DIALOG_HEIGHT_PX = 480;
+export const SETTINGS_NAV_WIDTH_PX = 152;
