@@ -75,9 +75,17 @@ export function materializeElement(
   el: HTMLElement | null | undefined,
   fromScale: number = MOTION_TUNING.materializeFromScale,
 ) {
-  if (!el || isMotionDegraded() || !takeBudget()) return;
+  if (!el) return;
   const prev = handles.get(el);
   if (prev && !prev.done) return;
+  // 跳过动画 ≠ 保持隐藏: 调用方可能已把元素设成 opacity:0 等淡入
+  // (缩略图 onload), 预算超限/低帧降级时直接 return 会让它永久透明
+  // —— 2027-01-01 实机 75 张约一半空白卡片就是这么来的(攒批 64 张
+  // 同帧 onload, 预算只有 24/120ms)。跳过时清掉内联样式静态显示。
+  if (isMotionDegraded() || !takeBudget()) {
+    clearInline(el);
+    return;
+  }
   const handle = animateSpring({
     from: [fromScale, 0],
     to: [1, 1],

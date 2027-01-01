@@ -1,6 +1,6 @@
 // Copyright (c) 2026 XUTENGXIANG
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { materializeElement, popElement, useOnChange } from "../motion/dom";
 import { useTranslation } from "react-i18next";
 import { Check, Movie, PictureOne, Star } from "@icon-park/react";
@@ -69,7 +69,7 @@ export const PhotoCard = memo(function PhotoCard({
   thumbnail?: string;
   /** 缩略图生成失败: 显示失败态可点重试, 不是永久黑块 */
   thumbnailFailed?: boolean;
-  onRetryThumb?: () => void;
+  onRetryThumb?: () => void | Promise<unknown>;
   isSelected: boolean;
   isChecked: boolean;
   /** 任意一张被勾选后进入"选择模式": 所有卡片的勾选框常显 */
@@ -88,6 +88,11 @@ export const PhotoCard = memo(function PhotoCard({
   onContextMenu?: () => void;
 }) {
   const { t } = useTranslation();
+  // 图片 URL 在手但加载失败(缓存坏图/asset 被拒): 进失败态可点重试,
+  // 不能留一张 opacity:0 的空白卡。记失败的 src, 换图自动恢复尝试。
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const imgFailed = !!thumbnail && failedSrc === thumbnail;
+  const showFailed = thumbnailFailed || imgFailed;
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -139,31 +144,38 @@ export const PhotoCard = memo(function PhotoCard({
           : "ring-1 ring-black/10 dark:ring-white/10"
       }`}
     >
-      {thumbnail ? (
+      {thumbnail && !imgFailed ? (
         <img
           src={thumbnail}
           alt={photo.fileName}
           className={`w-full h-full ${fit === "fill" ? "object-cover" : "object-contain"}`}
           loading="lazy"
+          onError={() => setFailedSrc(thumbnail)}
           ref={(el) => {
+            if (!el) return;
             // 已缓存秒显的不播; 真正等到加载的淡入微缩放。
             // 不常驻 will-change, 弹簧静止后内联样式被清掉。
-            if (el && !el.complete) {
-              el.style.opacity = "0";
-              el.onload = () => materializeElement(el, 0.985);
+            // dataset 标记防 ref 每次渲染重跑时把已显示的图再藏回去。
+            if (el.complete) {
+              if (el.naturalWidth === 0) setFailedSrc(thumbnail);
+              return;
             }
+            if (el.dataset.thumbEntering) return;
+            el.dataset.thumbEntering = "1";
+            el.style.opacity = "0";
+            el.onload = () => materializeElement(el, 0.985);
           }}
         />
       ) : (
         <div className="w-full h-full bg-zinc-800/50 flex flex-col items-center justify-center gap-1.5 px-2">
           {photo.isVideo
             ? <Movie theme="outline" size={20} strokeWidth={4} className="opacity-35" />
-            : <PictureOne theme="outline" size={20} strokeWidth={4} className={`opacity-35 ${thumbnailFailed ? "" : "animate-pulse"}`} />}
-          {thumbnailFailed && (
+            : <PictureOne theme="outline" size={20} strokeWidth={4} className={`opacity-35 ${showFailed ? "" : "animate-pulse"}`} />}
+          {showFailed && (
             <button
               type="button"
               tabIndex={-1}
-              onClick={(e) => { e.stopPropagation(); onRetryThumb?.(); }}
+              onClick={(e) => { e.stopPropagation(); void Promise.resolve(onRetryThumb?.()).then(() => setFailedSrc(null)); }}
               onDoubleClick={(e) => e.stopPropagation()}
               className="text-[10px] leading-tight text-zinc-400 hover:text-zinc-200 underline underline-offset-2 text-center"
             >{t("grid.thumbFailed")}</button>
