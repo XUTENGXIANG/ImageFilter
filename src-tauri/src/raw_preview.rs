@@ -180,7 +180,18 @@ pub(crate) fn extract(path: &Path) -> Option<EmbeddedPreview> {
     Some(found)
 }
 
+/// 缩略图专用: 取"够用里最小"的内嵌预览(>=min_edge 中面积最小者)。
+/// 旧版缩略图也解最大内嵌图(常 6000px)再缩到 300, 解码成本占大头;
+/// 多数 RAW 另有 1600px 级预览, 解它快一个数量级。无合适档位回退最大。
+pub(crate) fn extract_sized(path: &Path, min_edge: u32) -> Option<EmbeddedPreview> {
+    extract_uncached_sized(path, min_edge)
+}
+
 fn extract_uncached(path: &Path) -> Option<EmbeddedPreview> {
+    extract_uncached_sized(path, 0)
+}
+
+fn extract_uncached_sized(path: &Path, min_edge: u32) -> Option<EmbeddedPreview> {
     let mut file = File::open(path).ok()?;
     let file_len = file.metadata().ok()?.len();
     if file_len < 16 {
@@ -203,7 +214,7 @@ fn extract_uncached(path: &Path) -> Option<EmbeddedPreview> {
     }
     // TIFF 系(含 ORF/RW2 的魔数变体)
     if is_tiff_magic(&magic) {
-        if let Some(p) = extract_tiff(&mut file, file_len, &magic) {
+        if let Some(p) = extract_tiff(&mut file, file_len, &magic, min_edge) {
             return Some(p);
         }
     }
@@ -417,7 +428,7 @@ impl TiffReader<'_> {
     }
 }
 
-fn extract_tiff(file: &mut File, file_len: u64, magic: &[u8; 16]) -> Option<EmbeddedPreview> {
+fn extract_tiff(file: &mut File, file_len: u64, magic: &[u8; 16], min_edge: u32) -> Option<EmbeddedPreview> {
     let le = &magic[..2] == b"II";
     let mut reader = TiffReader { file, file_len, le };
     let first_ifd = {
@@ -476,7 +487,7 @@ fn extract_tiff(file: &mut File, file_len: u64, magic: &[u8; 16]) -> Option<Embe
         }
     }
 
-    pick_best_candidate(reader.file, file_len, &candidates, orientation, PreviewSource::TiffIfd)
+    pick_best_candidate(reader.file, file_len, &candidates, orientation, PreviewSource::TiffIfd, min_edge)
 }
 
 /// 候选逐个只读头部验 SOF, 取面积最大者整段读出并验完整性。
@@ -486,8 +497,9 @@ fn pick_best_candidate(
     candidates: &[(u64, u64)],
     orientation: Option<u16>,
     source: PreviewSource,
+    min_edge: u32,
 ) -> Option<EmbeddedPreview> {
-    let mut best: Option<(u64, u32, u32, u64, u64)> = None; // (面积,w,h,off,len)
+    let mut valid: Vec<(u64, u32, u32, u64, u64)> = Vec::new();
     for &(off, len) in candidates {
         if len < 4 || len > MAX_PREVIEW_BYTES || off.checked_add(len).map_or(true, |end| end > file_len) {
             continue;
@@ -501,12 +513,17 @@ fn pick_best_candidate(
         let Some((w, h)) = crate::scanner::images::jpeg_dimensions(&head) else {
             continue;
         };
-        let area = w as u64 * h as u64;
-        if best.map_or(true, |(a, ..)| area > a) {
-            best = Some((area, w, h, off, len));
-        }
+        valid.push((w as u64 * h as u64, w, h, off, len));
     }
-    let (_, w, h, off, len) = best?;
+    // min_edge>0: 够用里最小; 否则最大。无够用档位回退最大。
+    let chosen = if min_edge > 0 {
+        valid.iter().filter(|(_, w, h, ..)| (*w).max(*h) >= min_edge)
+            .min_by_key(|(a, ..)| *a)
+            .or_else(|| valid.iter().max_by_key(|(a, ..)| *a))
+    } else {
+        valid.iter().max_by_key(|(a, ..)| *a)
+    };
+    let &(_, w, h, off, len) = chosen?;
     let mut bytes = read_at(file, off, len)?;
     // 整段校验: 必须能走到 EOI; 尾部填充(对齐字节)裁掉
     let (vw, vh, extent) = jpeg_extent(&bytes)?;
@@ -529,7 +546,7 @@ fn extract_raf(file: &mut File, file_len: u64) -> Option<EmbeddedPreview> {
     let head = read_at(file, 84, 8)?;
     let off = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as u64;
     let len = u32::from_be_bytes([head[4], head[5], head[6], head[7]]) as u64;
-    pick_best_candidate(file, file_len, &[(off, len)], None, PreviewSource::RafHeader)
+    pick_best_candidate(file, file_len, &[(off, len)], None, PreviewSource::RafHeader, 0)
 }
 
 // ── CR3 (ISO-BMFF) ──────────────────────────────────────────────────
@@ -590,7 +607,7 @@ fn extract_cr3(file: &mut File, file_len: u64) -> Option<EmbeddedPreview> {
     if candidates.is_empty() {
         return None;
     }
-    pick_best_candidate(file, file_len, &candidates, None, PreviewSource::Cr3Box)
+    pick_best_candidate(file, file_len, &candidates, None, PreviewSource::Cr3Box, 0)
 }
 
 // ── 流式扫描兜底 ────────────────────────────────────────────────────

@@ -1637,13 +1637,13 @@ export function SettingsDialog({
     </Dialog>
     {/* 隐私协议: 正文与交付文件一致, 弹窗内滚动阅读 */}
     <Dialog open={privacyOpen} onOpenChange={setPrivacyOpen}>
-      <DialogContent stagger className="w-[640px] sm:max-w-[640px] max-h-[85vh]">
+      <DialogContent stagger className="flex max-h-[85vh] w-[640px] flex-col overflow-hidden sm:max-w-[640px]">
         <DialogHeader>
           <DialogTitle>{t("settings.privacyPolicy")}</DialogTitle>
           <DialogDescription>{t("settings.privacyPolicyNote")}</DialogDescription>
         </DialogHeader>
-        <div className="min-h-0 overflow-auto no-scrollbar pr-1">
-          <p className="whitespace-pre-line text-[13px] leading-relaxed text-muted-foreground">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain no-scrollbar pr-1">
+          <p className="whitespace-pre-line break-words text-[13px] leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
             {lang === "en" ? PRIVACY_POLICY_EN : PRIVACY_POLICY_ZH}
           </p>
         </div>

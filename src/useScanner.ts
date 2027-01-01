@@ -29,6 +29,7 @@ import {
   mergeDuplicateResults, summarizeAnalysis, type AnalysisSummary,
 } from "./analysis-summary";
 import { logInfo, logWarn, logSettingChange, describeError } from "./frontend-log";
+import { planThumbnails, shouldMergeLoad, THUMB_FLUSH_MAX, THUMB_FLUSH_MS } from "./thumb-batch";
 
 /** AI 分析结束的一次性提示: seq 保证每次都重新触发 App 的 toast。 */
 export type AnalysisNotice =
@@ -83,6 +84,11 @@ export function useScanner() {
   const [photos, setPhotos] = useState<ScannedPhoto[]>([]);
   const [selectedPhoto, setSelectedPhoto] = useState<ScannedPhoto | null>(null);
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
+  // 缩略图镜像 + 在途打开任务: 大文件夹去重/攒批用(见 thumb-batch.ts)。
+  // 镜像让 loadFolder 能算"哪些已有不用重发", 不把 thumbnails 放进回调依赖。
+  const thumbnailsRef = useRef<Record<string, string>>({});
+  const loadInFlightRef = useRef<{ path: string; promise: Promise<void> } | null>(null);
+  const thumbGenRef = useRef(0);
   const [browsing, setBrowsing] = useState(false);
   const [loadingFolder, setLoadingFolder] = useState(false);
 
@@ -966,7 +972,7 @@ export function useScanner() {
     }
   }, []);
 
-  const loadFolder = useCallback(async (folderPath: string) => {
+  const loadFolderInner = useCallback(async (folderPath: string, force = false) => {
     clearHistory(); // 切文件夹清空撤销栈(见 clearHistory 注释), 必须在第一个 await 之前
     // Phase 5: 作废在途的边车读取(旧结果一律丢弃), 并记住当前目录(探测/降级提示要用)
     xmpGenRef.current += 1;
@@ -975,7 +981,7 @@ export function useScanner() {
     setActiveFolder(folderPath);
     allowAssetDir(folderPath); // asset 协议按需放行该文件夹
     setPhotos([]);
-    setThumbnails({});
+    if (force) { thumbnailsRef.current = {}; setThumbnails({}); }
     setSelectedPhoto(null);
     selectPaths(new Set()); // 必须走 wrapper: 否则选择集镜像会留着上一个文件夹的勾选
     // Shift 锚点也作废: 旧路径不在新列表里, 留着只会让 Shift 点击变成"没反应"
@@ -1016,13 +1022,42 @@ export function useScanner() {
       }
 
       if (photosList.length > 0) {
-        const paths = photosList.map((p) => p.path);
-        const onProgress = new Channel<[string, string]>();
-        onProgress.onmessage = ([src, diskPath]: [string, string]) => {
-          setThumbnails((prev) => ({ ...prev, [src]: convertFileSrc(diskPath) }));
+        // 大文件夹调度: 已有缩略图不重发(重开秒开), 前 96 张可视优先,
+        // 其余后台补齐; 进度攒批 80ms/64 张一次 setState —— 旧实现逐张
+        // {...prev} 让 958 张触发 958 次整表复制+网格重渲染, 越出越卡。
+        // 卡片淡入(materialize)不变, 攒批只合并状态提交不砍动画。
+        const gen = ++thumbGenRef.current;
+        const plan = planThumbnails(photosList.map((p) => p.path), thumbnailsRef.current, force);
+        if (plan.skipped > 0) logInfo(`缩略图缓存命中跳过: ${plan.skipped}/${photosList.length}`);
+        const pending: Record<string, string> = {};
+        let flushTimer: number | undefined;
+        const flush = () => {
+          flushTimer = undefined;
+          if (gen !== thumbGenRef.current || Object.keys(pending).length === 0) return;
+          const batch = { ...pending };
+          for (const k of Object.keys(pending)) delete pending[k];
+          thumbnailsRef.current = { ...thumbnailsRef.current, ...batch };
+          setThumbnails(thumbnailsRef.current);
         };
-        invoke("batch_thumbnails", { filePaths: paths, maxSize: 300, onProgress })
-          .catch((err) => console.error("batch_thumbnails:", err));
+        const runBatch = (paths: string[]) => {
+          if (paths.length === 0) return Promise.resolve();
+          const onProgress = new Channel<[string, string]>();
+          onProgress.onmessage = ([src, diskPath]: [string, string]) => {
+            if (gen !== thumbGenRef.current) return; // 已切文件夹, 旧结果丢弃
+            pending[src] = convertFileSrc(diskPath);
+            if (Object.keys(pending).length >= THUMB_FLUSH_MAX) {
+              window.clearTimeout(flushTimer); flush();
+            } else if (flushTimer === undefined) {
+              flushTimer = window.setTimeout(flush, THUMB_FLUSH_MS);
+            }
+          };
+          return invoke("batch_thumbnails", { filePaths: paths, maxSize: 300, onProgress })
+            .then(() => flush())
+            .catch((err) => console.error("batch_thumbnails:", err));
+        };
+        void runBatch(plan.priority).then(() => {
+          if (gen === thumbGenRef.current) return runBatch(plan.rest);
+        });
       }
 
       if (subEntry) {
@@ -1043,6 +1078,22 @@ export function useScanner() {
     // 不放在 browseDrive(浏览设备树)里: 那时还没有照片, 无谓地碰卡。
     if (xmpModeRef.current === "on") void probeXmpTarget(folderPath);
   }, [applyMergedRatings, probeXmpTarget]);
+
+  // 同目录短时重复打开合并到在途任务(日志实测 1.5s 内两次 browse+两次
+  // batch_thumbnails 全量重跑); F5 强制刷新走 force 绕过。
+  const loadFolder = useCallback((folderPath: string, opts?: { force?: boolean }) => {
+    const force = opts?.force ?? false;
+    const inFlight = loadInFlightRef.current;
+    if (inFlight && shouldMergeLoad(inFlight.path, folderPath, force)) {
+      logInfo(`打开文件夹合并到在途任务: ${folderPath}`);
+      return inFlight.promise;
+    }
+    const promise = loadFolderInner(folderPath, force).finally(() => {
+      if (loadInFlightRef.current?.promise === promise) loadInFlightRef.current = null;
+    });
+    loadInFlightRef.current = { path: folderPath, promise };
+    return promise;
+  }, [loadFolderInner]);
 
   /**
    * 「这个**桌面键**还有没落盘的本地改动?」—— 事件合并的跳过判据。
@@ -1365,7 +1416,7 @@ export function useScanner() {
       try {
         const diskPath = await invoke<string>("get_thumbnail_path", { filePath, maxSize: size });
         const assetUrl = convertFileSrc(diskPath);
-        setThumbnails((prev) => (prev[filePath] ? prev : { ...prev, [filePath]: assetUrl }));
+        if (!thumbnailsRef.current[filePath]) { thumbnailsRef.current = { ...thumbnailsRef.current, [filePath]: assetUrl }; setThumbnails(thumbnailsRef.current); }
         return assetUrl;
       } catch {
         setThumbnails((prev) => (prev[filePath] ? prev : { ...prev, [filePath]: "__err__" }));

@@ -535,7 +535,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
 
   const prefetchNeighbors = useCallback((list: ScannedPhoto[], idx: number) => {
     const pending: string[] = [];
-    for (const ni of [idx - 1, idx + 1]) {
+    for (const ni of [idx - 1, idx + 1, idx - 2, idx + 2]) {
       const neighbor = list[ni];
       if (!neighbor || loadedSrcRef.current[neighbor.path] || prefetchingRef.current.has(neighbor.path)) continue;
       prefetchingRef.current.add(neighbor.path);
@@ -559,7 +559,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     prefetchTimerRef.current = window.setTimeout(() => {
       prefetchTimerRef.current = undefined;
       prefetchNeighbors(list, idx);
-    }, 250);
+    }, 0); // 预取不等: 切图首帧目标缓存命中 <100ms, 邻图预览+预解码提前备好
   }, [prefetchNeighbors]);
 
   // 立即清除峰值/裁切叠加层(像素+可见性一起): 切图瞬间调用,
@@ -595,7 +595,9 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
       setSrcKind(cached.kind);
       setShowSrc(true);
     } else {
-      // 不主动清空当前图: 新图就绪前保留旧图, 避免空 src 黑帧
+      // 无缓存: 立刻让新图缩略图层显形(300px 秒显+淡入过渡), 旧高清图
+      // 淡出 —— 旧实现保留旧图等内嵌预览, 958 张大文件夹里就是"切图延迟"。
+      setShowSrc(false);
     }
     setCur(next);
     // 任何方式切图(按钮/方向键/评分前进/撤销跳转)都唤醒控制层并
@@ -1133,7 +1135,9 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
         .catch(() => {});
     };
     if (rapid) {
-      const pt = window.setTimeout(doPreview, 120);
+      // 不再等 120ms: 后端条纹锁去重+LRU, 立即发; 连切时旧结果靠
+      // cancelled 丢弃不抢画面, 排队感消失。
+      const pt = window.setTimeout(doPreview, 0);
       return () => {
         cancelled = true;
         window.clearTimeout(pt);
@@ -1146,7 +1150,8 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     }
     doPreview();
 
-    // 第2步: 后台全解码（debounce 600ms — 快速切换时旧请求根本不发）
+    // 第2步: 后台全解码（debounce 900ms — 让内嵌预览与邻图预取先跑,
+    // 全解码是 CPU 大户, 不许抢切图首帧; 快速切换时旧请求根本不发）
     fullTimer = window.setTimeout(() => {
       invoke<string>("get_full_image", { filePath: photo.path })
         .then((p) => {
@@ -1154,7 +1159,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
         })
         .then(handleReady("full"))
         .catch(() => {});
-    }, 600);
+    }, 900);
 
     return () => {
       cancelled = true;

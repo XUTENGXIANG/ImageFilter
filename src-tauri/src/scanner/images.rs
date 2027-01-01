@@ -498,6 +498,50 @@ pub async fn get_full_image(file_path: String) -> Result<String, String> {
     let cache_path_clone = cache_path.clone();
     let is_dng = ext == "dng";
 
+    // 内嵌 JPEG 优先(DNG 同样适用: 增强降噪 DNG 内嵌预览常 >=3000, 旧版 DNG 分支
+    // 跳过这步直奔 rawler 全解码 12.4s; 内嵌够大就秒开, 不够才全解码)。同步 IO 移出 worker。
+    // 这里原来是**唯一**在 async 上下文里整文件映射再逐字节遍历的地方: 50MB RAW
+    // 会占住一个 worker, 且映射期间拔卡会在访问失效页时直接 access violation
+    // (那不是 panic, `catch_unwind` 抓不到, 整个进程会没)。
+    let preview_built = {
+        let fp = src_path.clone();
+        let cc = cache_path_clone.clone();
+        tokio::task::spawn_blocking(move || -> Option<()> {
+            let preview = extract_largest_preview_full(&fp)?;
+            let (w, h, bytes) = (preview.width, preview.height, &preview.bytes);
+            if w.max(h) < 3000 {
+                return None;
+            }
+            // 内嵌 JPEG **不一定**带 EXIF Orientation: 有的相机只在 RAW 容器的 TIFF 里
+            // 写方向。直接逐字节拷贝会让桌面 `<img>` 的 `image-orientation: from-image`
+            // 无从下手 —— 竖图横着显示。所以 Orientation != 1 时先解出来、烧进像素、
+            // 再以 q95 写回缓存; 只有方向本来就是 1/缺失时才保留逐字节拷贝。
+            let orientation = preview
+                .orientation
+                .or_else(|| crate::exif_common::orientation(&fp));
+            if orientation.is_none() || orientation == Some(1) {
+                write_cache_atomic(&cc, bytes).ok()?;
+            } else {
+                let img = image::load_from_memory(bytes).ok()?;
+                let img = apply_exif_orientation(&fp, img);
+                let img = resize_max_edge(img, 5000);
+                // 全图缓存是 1:1 验焦用的, 不能掉回默认 q75; q95 与源内嵌 JPEG 的
+                // 画质差距在屏幕上不可见, 却能把方向一次校正干净。
+                if !is_full_res_image(&img) {
+                    return None;
+                }
+                save_jpeg_atomic(&img, &cc, 95).ok()?;
+            }
+            Some(())
+        })
+        .await
+        .ok()
+        .flatten()
+    };
+    if preview_built.is_some() {
+        return Ok(cache_path_clone.to_string_lossy().to_string());
+    }
+
     if is_dng {
         if my_id != FULL_TASK_ID.load(Ordering::SeqCst) {
             return Err("superseded".into());
@@ -565,83 +609,38 @@ pub async fn get_full_image(file_path: String) -> Result<String, String> {
                 return Ok(cache_path_clone.to_string_lossy().to_string());
             }
         }
+        // rawler/tinydng/jxl/wic 全失败: 不再把 decode_raw_slow 原样重试一遍
+        // (旧版等于同一条失败链跑两次, 白等十几秒)。降级用内嵌预览(>=600)
+        // 先让用户看到图, 并记录机型信息供排查 No decoder 类错误。
+        let make = crate::exif_common::first_text_field(&src_path, &[exif::Tag::Make]);
+        let model = crate::exif_common::first_text_field(&src_path, &[exif::Tag::Model]);
+        tracing::warn!(make = ?make, model = ?model, path = %file_path, "DNG 全解码失败, 降级内嵌预览");
         let fp = src_path.clone();
         let cc = cache_path_clone.clone();
-        let fallback: Result<(), String> = tokio::task::spawn_blocking(move || {
-            let img = decode_raw_slow(std::path::Path::new(&fp))?;
-            if !is_full_res_image(&img) {
-                return Err("DNG full decode returned low resolution".into());
-            }
-            // 全图缓存是给桌面 `<img>` 直接读的: 必须在**这里**把 RAW 的方向烧进像素,
-            // 否则 CSS 没有 EXIF Orientation 可依赖, 竖图会开成横的。
-            let img = apply_exif_orientation(std::path::Path::new(&fp), img);
-            let img = resize_max_edge(img, 5000);
-            save_jpeg_atomic(&img, &cc, 75)
-        })
-        .await
-        .map_err(|e| format!("Join: {}", e))?;
-
-        return match fallback {
-            Ok(()) => Ok(cache_path.to_string_lossy().to_string()),
-            Err(e) => {
-                // 所有链全空时, 如果这张 DNG 是 JPEG XL 压缩的, 说清楚原因。
-                // 现在已有 jxl_dng 分支解这类文件, 走到这里说明解码也失败了
-                // (如行/列交织存法、超大像素)。与其抛一个
-                // "RAW: Failed to decode image, possibly corrupt image" 让用户怀疑
-                // 文件坏了, 不如直说格式不支持。
-                if is_jxl_dng(&src_path) {
-                    Err(
-                        "该 DNG 使用 JPEG XL 压缩（Lightroom 的 HDR / 全景合成），当前版本还不支持预览"
-                            .into(),
-                    )
-                } else {
-                    Err(e)
-                }
-            }
-        };
-    }
-
-    // 内嵌 JPEG 提取是同步文件 IO(整文件读取 + 逐字节扫 SOI/EOI), 移出 tokio worker。
-    // 这里原来是**唯一**在 async 上下文里整文件映射再逐字节遍历的地方: 50MB RAW
-    // 会占住一个 worker, 且映射期间拔卡会在访问失效页时直接 access violation
-    // (那不是 panic, `catch_unwind` 抓不到, 整个进程会没)。
-    let preview_built = {
-        let fp = src_path.clone();
-        let cc = cache_path_clone.clone();
-        tokio::task::spawn_blocking(move || -> Option<()> {
-            let preview = extract_largest_preview_full(&fp)?;
-            let (w, h, bytes) = (preview.width, preview.height, &preview.bytes);
-            if w.max(h) < 3000 {
-                return None;
-            }
-            // 内嵌 JPEG **不一定**带 EXIF Orientation: 有的相机只在 RAW 容器的 TIFF 里
-            // 写方向。直接逐字节拷贝会让桌面 `<img>` 的 `image-orientation: from-image`
-            // 无从下手 —— 竖图横着显示。所以 Orientation != 1 时先解出来、烧进像素、
-            // 再以 q95 写回缓存; 只有方向本来就是 1/缺失时才保留逐字节拷贝。
-            let orientation = preview
-                .orientation
-                .or_else(|| crate::exif_common::orientation(&fp));
+        let degraded = tokio::task::spawn_blocking(move || -> bool {
+            let Some(preview) = extract_largest_preview_full(&fp)
+                .filter(|p| p.width.max(p.height) >= 600) else { return false };
+            let orientation = preview.orientation.or_else(|| crate::exif_common::orientation(&fp));
             if orientation.is_none() || orientation == Some(1) {
-                write_cache_atomic(&cc, bytes).ok()?;
+                write_cache_atomic(&cc, &preview.bytes).is_ok()
             } else {
-                let img = image::load_from_memory(bytes).ok()?;
-                let img = apply_exif_orientation(&fp, img);
-                let img = resize_max_edge(img, 5000);
-                // 全图缓存是 1:1 验焦用的, 不能掉回默认 q75; q95 与源内嵌 JPEG 的
-                // 画质差距在屏幕上不可见, 却能把方向一次校正干净。
-                if !is_full_res_image(&img) {
-                    return None;
-                }
-                save_jpeg_atomic(&img, &cc, 95).ok()?;
+                decode_jpeg_bytes_fast(&preview.bytes)
+                    .map(|img| apply_exif_orientation(&fp, img))
+                    .and_then(|img| save_jpeg_atomic(&img, &cc, 92).ok())
+                    .is_some()
             }
-            Some(())
-        })
-        .await
-        .ok()
-        .flatten()
-    };
-    if preview_built.is_some() {
-        return Ok(cache_path_clone.to_string_lossy().to_string());
+        }).await.unwrap_or(false);
+        if degraded {
+            return Ok(cache_path_clone.to_string_lossy().to_string());
+        }
+        if is_jxl_dng(&src_path) {
+            return Err("该 DNG 使用 JPEG XL 压缩（Lightroom 的 HDR / 全景合成），当前版本还不支持预览".into());
+        }
+        return Err(format!(
+            "RAW: No decoder found (make={} model={})",
+            make.as_deref().unwrap_or(""),
+            model.as_deref().unwrap_or("")
+        ));
     }
 
     if my_id != FULL_TASK_ID.load(Ordering::SeqCst) {
@@ -886,6 +885,16 @@ fn thumb_single(file_path: &str, max_size: u32) -> Result<String, String> {
     Ok(cache_path.to_string_lossy().to_string())
 }
 
+/// 内嵌预览 JPEG 字节快速解码(zune SIMD)。缩略图热路径: 旧 image::load_from_memory
+/// 走 jpeg-decoder 解 24MP 内嵌图是 958 张 33s 的主要 CPU 成本之一。
+fn decode_jpeg_bytes_fast(data: &[u8]) -> Option<image::DynamicImage> {
+    let mut decoder = zune_jpeg::JpegDecoder::new(data);
+    let pixels = decoder.decode().ok()?;
+    let info = decoder.info()?;
+    image::RgbImage::from_raw(info.width as u32, info.height as u32, pixels)
+        .map(image::DynamicImage::ImageRgb8)
+}
+
 /// Fast JPEG decode using zune-jpeg (2x faster than image-rs default)
 fn decode_jpeg_fast(path: &std::path::Path) -> Result<image::DynamicImage, String> {
     let data = std::fs::read(path).map_err(|e| format!("Read: {}", e))?;
@@ -904,17 +913,18 @@ fn decode_jpeg_fast(path: &std::path::Path) -> Result<image::DynamicImage, Strin
 /// 后者的候选里大半是照片数据里偶然出现的 `FF D8 FF`，一个坏 RAW 会因此解 64 次、
 /// 单张缩略图卡住几十秒，而它就在批量缩略图的热路径上。
 fn extract_raw_preview(path: &std::path::Path) -> Result<image::DynamicImage, String> {
-    if let Some(preview) = extract_largest_preview_full(path) {
+    // 缩略图只要 300px: 取够用里最小的内嵌档位(>=600), 不解 6000px 最大图
+    if let Some(preview) = crate::raw_preview::extract_sized(path, 600) {
         let (w, h, bytes) = (preview.width, preview.height, &preview.bytes);
         // 内嵌 JPEG 够大就直接用; 只有 256px 小图时(JXL DNG 就是这样)
         // 继续往下试 JXL 预览子图, 网格里能清晰不少。
         if w.max(h) >= 600 {
-            if let Ok(img) = image::load_from_memory(bytes) {
+            if let Some(img) = decode_jpeg_bytes_fast(bytes) {
                 return Ok(img);
             }
         } else if let Some(img) = crate::jxl_dng::decode_jxl_dng_preview(path, 512) {
             return Ok(img);
-        } else if let Ok(img) = image::load_from_memory(bytes) {
+        } else if let Some(img) = decode_jpeg_bytes_fast(bytes) {
             return Ok(img);
         }
     } else if let Some(img) = crate::jxl_dng::decode_jxl_dng_preview(path, 512) {
@@ -1042,6 +1052,27 @@ mod tests {
         assert!(!is_jxl_dng(&junk));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 基准探针(忽略运行): 内嵌预览 JPEG 解码 zune vs image-rs。
+    /// cargo test --lib bench_decode_embedded -- --ignored --nocapture
+    #[test]
+    #[ignore = "bench probe"]
+    fn bench_decode_embedded() {
+        let img = image::RgbImage::from_fn(6000, 4000, |x, y| {
+            image::Rgb([((x ^ y) % 251) as u8, ((x * 3 + y) % 241) as u8, ((x + y * 7) % 239) as u8])
+        });
+        let mut buf: Vec<u8> = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, 90)
+            .encode_image(&img).unwrap();
+        for (name, f) in [
+            ("image-rs", (|b: &[u8]| image::load_from_memory(b).ok()) as fn(&[u8]) -> Option<image::DynamicImage>),
+            ("zune", decode_jpeg_bytes_fast as fn(&[u8]) -> Option<image::DynamicImage>),
+        ] {
+            let t = std::time::Instant::now();
+            for _ in 0..5 { std::hint::black_box(f(&buf).unwrap().thumbnail(300, 300)); }
+            println!("bench_decode {name}: {:.1}ms/张 (6000x4000 解码+缩300)", t.elapsed().as_millis() as f64 / 5.0);
+        }
     }
 
     #[test]

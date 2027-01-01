@@ -620,7 +620,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
         }
       } else if (e.key === "F5" || (mod && key === "r")) {
         e.preventDefault();
-        if (activeFolder) void loadFolder(activeFolder);
+        if (activeFolder) void loadFolder(activeFolder, { force: true });
       }
     };
     window.addEventListener("keydown", handler);
