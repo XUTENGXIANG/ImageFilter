@@ -14,6 +14,11 @@ import { panelMotionFrame, panelProgress } from "../motion/panel-motion";
  * Tab 顺序与无障碍树 —— 这与文件夹树子树是同一个坑。
  * 展开落定后高度切回 auto, 内容自己长高(列表变长)不被旧高度锁住。
  */
+/** 外层实际高度 = 内容高度 + 上下出血区(见 bleed) */
+export function collapseOuterHeight(contentH: number, bleed: number): number {
+  return Math.max(0, contentH) + bleed * 2;
+}
+
 export function Collapse({
   open,
   /** 内层容器的类。给 padding / 间距这类"展开态才想要"的东西用。 */
@@ -22,12 +27,20 @@ export function Collapse({
   durationMs = 200,
   /** 生长锚点: top=从上边缘展开(上工具栏), bottom=从下边缘(下导入栏) */
   origin = "top",
+  /**
+   * 阴影出血区(px): 外层 overflow-hidden 会把子元素 shadow 齐边裁掉,
+   * 圆角处露出直角缺口(上下栏实测)。给外层 padding=bleed +
+   * margin=-bleed, 布局占位不变, 阴影有地方落; 收起态内容 opacity 0,
+   * 出血区不会漏出半截栏体。
+   */
+  bleed = 0,
   children,
 }: {
   open: boolean;
   className?: string;
   durationMs?: number;
   origin?: "top" | "bottom";
+  bleed?: number;
   children: ReactNode;
 }) {
   const outerRef = useRef<HTMLDivElement>(null);
@@ -62,8 +75,10 @@ export function Collapse({
     const full = inner.scrollHeight;
     const target = open ? full : 0;
     const prev = handleRef.current;
-    // 无在跑弹簧时以当前实测高度为起点(展开态 height:auto, 内容可能已长高)
-    const from = prev && !prev.done ? (heightRef.current ?? outer.clientHeight) : outer.clientHeight;
+    // 无在跑弹簧时以当前实测高度为起点(展开态 height:auto, 内容可能已长高);
+    // clientHeight 含出血区 padding, 减掉才是内容高度
+    const measured = Math.max(0, outer.clientHeight - bleed * 2);
+    const from = prev && !prev.done ? (heightRef.current ?? measured) : measured;
     const velocity = prev && !prev.done ? prev.velocity : [0];
     prev?.stop();
     handleRef.current = animateSpring({
@@ -74,7 +89,7 @@ export function Collapse({
       restEps: 0.05,
       onUpdate: ([h]) => {
         heightRef.current = h;
-        outer.style.height = `${Math.max(0, h)}px`;
+        outer.style.height = `${collapseOuterHeight(h, bleed)}px`;
         writeFrame(h, full);
       },
       onRest: () => {
@@ -90,7 +105,14 @@ export function Collapse({
   useEffect(() => () => handleRef.current?.stop(), []);
 
   return (
-    <div ref={outerRef} className="overflow-hidden" style={{ height: initialOpen ? "auto" : 0 }}>
+    <div
+      ref={outerRef}
+      className="overflow-hidden"
+      style={{
+        height: initialOpen ? "auto" : 0,
+        ...(bleed ? { padding: bleed, margin: -bleed } : null),
+      }}
+    >
       <div
         ref={innerRef}
         inert={!open}

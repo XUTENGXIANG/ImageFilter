@@ -24,7 +24,7 @@ interface Props {
  * 新方式 —— 把手长在栏自己的外边缘上:
  *  · 展开态: 把手是嵌在栏外边缘线正中的细胶囊抓握条(半嵌进边框),
  *    像抽屉拉手, 一眼知道「拉这里收起」;
- *  · 收起态: 栏缩成贴边细条, 把手仍在同一条边缘的正中原位,
+ *  · 收起态: 栏缩没, 只剩把手仍在同一条边缘的正中原位(不画横贯细线),
  *    点它原地把栏长回来 —— 收/展是同一个把手、同一位置, 不用找;
  *  · 悬停/键盘聚焦把手时胶囊横向生长、箭头提亮(形变说 affordance);
  *  · 双击栏内空白处也可收展(控件上双击不触发, 见 isBarBlankTarget);
@@ -91,22 +91,16 @@ export function CollapsibleBar({ align, expanded, onToggle, children }: Props) {
         className="relative flex-1"
         style={expanded ? undefined : { minHeight: MOTION_TUNING.barHandleH }}
       >
-        <Collapse open={expanded} durationMs={300} origin={align}>
+        {/* bleed 给栏的 shadow 留出血区: 不留的话 Collapse 的
+            overflow-hidden 把阴影齐边裁掉, 圆角处露直角缺口 */}
+        <Collapse open={expanded} durationMs={300} origin={align} bleed={16}>
           <div className="rounded-2xl border border-hairline overflow-hidden transition-colors duration-200 bg-zinc-900 shadow-lg shadow-black/40">
             {children}
           </div>
         </Collapse>
 
-        {/* 收起态贴边细条: 栏缩没了也要留一条边缘线, 把手才有「家」 */}
-        {!expanded && (
-          <div
-            aria-hidden="true"
-            className="absolute inset-x-3 top-1/2 h-px bg-hairline"
-          />
-        )}
-
         {/* 边缘把手: 嵌在栏外边缘线正中。展开态半嵌进栏边框,
-            收起态落在贴边细条上 —— 同一位置, 眼睛不用找。 */}
+            收起态单独留在原位 —— 同一位置, 眼睛不用找。 */}
         <Tip
           label={t(barHandleLabelKey(align, expanded))}
           // 居中写在 Tip 包裹层上(-translate-x-1/2), 不是按钮上:
