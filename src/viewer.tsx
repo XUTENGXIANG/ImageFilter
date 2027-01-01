@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useTranslation } from "react-i18next";
 // ═══════════════════════════════════════════════════════
 // 🎨 图标约定: 本项目所有图标一律使用 bytedance/IconPark (@icon-park/react)
@@ -15,6 +16,7 @@ import {
   rotatedFitScale, rotationViewTarget, zoomPercent,
 } from "./viewer-zoom";
 import { Tip } from "./components/tip";
+import { CHROME_MATERIAL } from "./components/chrome-material";
 import {
   animateInertia, animateSpring, rubberBandClamp, VelocityTracker,
   MOTION_TUNING, type InertiaHandle, type SpringHandle, type SpringPreset,
@@ -29,6 +31,7 @@ import {
   type ChromeHideEvent, type ChromeHideState,
 } from "./motion/viewer-state";
 import { computeOverlayMasks, overlayKey, overlaySize, OverlayGate } from "./viewer-overlay";
+import { isWindowDragControl, windowDragAction } from "./viewer-window-drag";
 import { useLocalStorageBoolean } from "./hooks/use-local-storage-setting";
 import { prefersReducedMotion } from "./motion/spring";
 
@@ -1322,6 +1325,23 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clampPan, syncLogical, startZoomPan, autoFitScaleNow]);
 
+  // 控制胶囊空白区拖窗口(顶/底胶囊共用): 控件区放行, 双击最大化。
+  // stopPropagation 防根节点把这次按下当照片平移拖拽。
+  const onChromeWindowDrag = (e: React.MouseEvent) => {
+    const action = windowDragAction({
+      button: e.button,
+      detail: e.detail,
+      onControl: isWindowDragControl(e.target),
+    });
+    if (!action) return;
+    e.stopPropagation();
+    try {
+      const win = getCurrentWindow();
+      if (action === "toggle-maximize") win.toggleMaximize().catch(() => {});
+      else win.startDragging().catch(() => {});
+    } catch { /* 非 Tauri 环境(浏览器预览)无窗口可拖 */ }
+  };
+
   // Drag pan — 放大时可拖; 1:1 的小图 scale 可能 <1 也允许进拖拽,
   // 边界计算会把图比容器小的轴夹回 0, 拖不偏、也拖不丢。
   // 拖拽 1:1 跟手 + 越界橡皮筋; 松手带速度惯性滑行, 撞边弹簧回弹;
@@ -1365,6 +1385,8 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     }
     if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest("button")) return;
+    // 控制胶囊空白区是拖窗口区, 不是照片平移区(放大态点胶囊不许拖图)
+    if ((e.target as HTMLElement).closest("[data-viewer-chrome]")) return;
     // 旋转态适应 scale<1: 超过适应倍率即可拖(未旋转时与旧 scale>1 等价)
     if (scale <= autoFitScaleNow() && !pixelView) return;
     manualViewRef.current = true;
@@ -1468,13 +1490,13 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
       <div
         ref={toolbarRef}
         data-viewer-chrome
-        data-tauri-drag-region
+        onMouseDown={onChromeWindowDrag}
         {...chromePinProps}
-        className={`absolute top-3 left-3 right-3 z-30 rounded-2xl border border-white/10 bg-zinc-900/80 backdrop-blur-sm shadow-lg shadow-black/40 px-3 py-1.5 will-change-transform select-none ${showChrome && !leaving ? "pointer-events-auto" : "pointer-events-none"}`}
+        className={`absolute top-3 left-3 right-3 z-30 rounded-2xl ${CHROME_MATERIAL} px-3 py-1.5 will-change-transform select-none ${showChrome && !leaving ? "pointer-events-auto" : "pointer-events-none"}`}
         style={{ opacity: 0, transformOrigin: "50% 0" }}
       >
        <div ref={toolbarContentRef} className="flex items-center justify-between">
-        <div className="flex items-center gap-2" data-tauri-drag-region>
+        <div className="flex items-center gap-2">
           <span className="text-xs text-zinc-400">{photo.fileName}</span>
           <span className="text-[10px] text-zinc-600">
             {cur + 1} / {photos.length}
@@ -1499,7 +1521,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
         <div className="flex items-center gap-1">
           {/* 勾选框 — 与缩略图多选联动, 空格键切换 */}
           <Tip label={selectedPaths.has(photo.path) ? t("viewer.unselect") : t("viewer.select")}>
-          <button ref={checkRef} data-tauri-drag-region={false} onClick={() => { popElement(checkRef.current); onToggleSelect(photo.path); }}
+          <button ref={checkRef} onClick={() => { popElement(checkRef.current); onToggleSelect(photo.path); }}
             className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-colors ${
               selectedPaths.has(photo.path) ? "bg-emerald-500 border-emerald-500" : "border-zinc-500 hover:border-zinc-300"
             }`}
@@ -1509,18 +1531,18 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
           </Tip>
           {/* 旋转按钮 — 逆时针/顺时针 */}
           <Tip label={t("viewer.rotateCCW")}>
-          <button data-tauri-drag-region={false} onClick={() => rotateBy(-90)}
+          <button onClick={() => rotateBy(-90)}
             className="w-8 h-8 flex items-center justify-center rounded hover:bg-zinc-800 text-zinc-400"
           ><Rotate theme="outline" size="16" strokeWidth={4} style={{ transform: "scaleX(-1)" }} /></button>
           </Tip>
           <Tip label={t("viewer.rotateCW")}>
-          <button data-tauri-drag-region={false} onClick={() => rotateBy(90)}
+          <button onClick={() => rotateBy(90)}
             className="w-8 h-8 flex items-center justify-center rounded hover:bg-zinc-800 text-zinc-400"
           ><RotateOne theme="outline" size="16" strokeWidth={4} /></button>
           </Tip>
           {/* 1:1 验焦切换 — 与 Z 键同义; 点亮 = 正在 1:1, 再点回适应窗口 */}
           <Tip label={pixelView ? t("viewer.fit") : t("viewer.actual")}>
-          <button data-tauri-drag-region={false} onClick={togglePixelView}
+          <button onClick={togglePixelView}
             className={`h-8 px-2 flex items-center justify-center rounded text-xs font-medium transition-colors ${
               pixelView ? "bg-zinc-700 text-white" : "hover:bg-zinc-800 text-zinc-400"
             }`}
@@ -1528,7 +1550,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
           </Tip>
           {/* 焦点峰值(F)/高光阴影警告(H): 点亮=开, 形变弹跳反馈 */}
           <Tip label={t("viewer.peaking")}>
-          <button ref={peakingBtnRef} data-tauri-drag-region={false}
+          <button ref={peakingBtnRef}
             onClick={() => { popElement(peakingBtnRef.current); setPeaking(!peaking); }}
             className={`h-8 px-2 flex items-center justify-center rounded text-[10px] font-medium transition-colors ${
               peaking ? "bg-rose-500/20 text-rose-300" : "hover:bg-zinc-800 text-zinc-400"
@@ -1536,7 +1558,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
           >{t("viewer.peakingShort")}</button>
           </Tip>
           <Tip label={t("viewer.clipping")}>
-          <button ref={clippingBtnRef} data-tauri-drag-region={false}
+          <button ref={clippingBtnRef}
             onClick={() => { popElement(clippingBtnRef.current); setClipping(!clipping); }}
             className={`h-8 px-2 flex items-center justify-center rounded text-[10px] font-medium transition-colors ${
               clipping ? "bg-red-500/20 text-red-300" : "hover:bg-zinc-800 text-zinc-400"
@@ -1545,11 +1567,11 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
           </Tip>
           {/* 星级 */}
           {[1, 2, 3, 4, 5].map((s) => (
-            <button key={s} ref={(el) => { starRefs.current[s - 1] = el; }} data-tauri-drag-region={false} onClick={() => rateAndAdvance(photo.path, rating === s ? 0 : s)}
+            <button key={s} ref={(el) => { starRefs.current[s - 1] = el; }} onClick={() => rateAndAdvance(photo.path, rating === s ? 0 : s)}
               className={`text-sm px-0.5 ${s === 1 ? "ml-2" : ""} ${rating >= s ? "text-amber-400" : "text-zinc-600 hover:text-amber-500"}`}
             >★</button>
           ))}
-          <button data-tauri-drag-region={false} onClick={handleClose} className="ml-3 w-8 h-8 flex items-center justify-center rounded hover:bg-zinc-800 text-zinc-400">
+          <button onClick={handleClose} className="ml-3 w-8 h-8 flex items-center justify-center rounded hover:bg-zinc-800 text-zinc-400">
             <Close theme="outline" size="16" strokeWidth={4} />
           </button>
         </div>
@@ -1665,8 +1687,9 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
         <div
           ref={footerRef}
           data-viewer-chrome
+          onMouseDown={onChromeWindowDrag}
           {...chromePinProps}
-          className={`rounded-full border border-white/10 bg-zinc-900/80 backdrop-blur-sm shadow-lg shadow-black/40 px-4 py-1.5 will-change-transform text-[10px] text-zinc-400 select-none ${showChrome && !leaving ? "pointer-events-auto" : "pointer-events-none"}`}
+          className={`rounded-full ${CHROME_MATERIAL} px-4 py-1.5 will-change-transform text-[10px] text-zinc-400 select-none ${showChrome && !leaving ? "pointer-events-auto" : "pointer-events-none"}`}
           style={{ opacity: 0, transformOrigin: "50% 100%" }}
         >
           <div ref={footerContentRef} className="flex items-center justify-center gap-3">

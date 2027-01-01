@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Down } from "@icon-park/react";
 import { Tip } from "./tip";
+import { CHROME_MATERIAL, CHROME_MATERIAL_HANDLE } from "./chrome-material";
 import { Collapse } from "./collapse";
 import { barChevronRotation, barHandleLabelKey, isBarBlankTarget } from "./bar-handle";
 import { animateSpring, MOTION_TUNING, type SpringHandle } from "../motion/spring";
@@ -97,7 +98,7 @@ export function CollapsibleBar({ align, expanded, onToggle, children }: Props) {
             在出血区边缘被裁成一条横贯的明暗断层(2027-01-01 用户截图);
             阴影与把手同一套柔和参数, 衔接处融为一体。 */}
         <Collapse open={expanded} durationMs={300} origin={align} bleed={28}>
-          <div className="rounded-2xl border border-hairline overflow-hidden transition-colors duration-200 bg-zinc-900 shadow-[0_10px_28px_-12px_rgb(0_0_0/0.35),0_2px_8px_-2px_rgb(0_0_0/0.22)]">
+          <div className={`rounded-2xl overflow-hidden transition-colors duration-200 ${CHROME_MATERIAL}`}>
             {children}
           </div>
         </Collapse>
@@ -122,7 +123,7 @@ export function CollapsibleBar({ align, expanded, onToggle, children }: Props) {
             onBlur={() => setHandleGrow(false)}
             aria-expanded={expanded}
             aria-label={t(barHandleLabelKey(align, expanded))}
-            className="flex items-center justify-center rounded-full border border-hairline bg-zinc-900 text-zinc-500 shadow-[0_6px_16px_-6px_rgb(0_0_0/0.32),0_1px_4px_-1px_rgb(0_0_0/0.2)] transition-colors duration-150 hover:text-zinc-200 hover:bg-zinc-800 focus-ring"
+            className={`flex items-center justify-center rounded-full text-zinc-500 ${CHROME_MATERIAL_HANDLE} transition-colors duration-150 hover:text-zinc-200 hover:bg-zinc-800/80 focus-ring`}
             style={{
               width: MOTION_TUNING.barHandleW,
               height: MOTION_TUNING.barHandleH,
