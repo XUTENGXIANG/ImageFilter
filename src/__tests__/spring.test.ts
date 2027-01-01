@@ -4,6 +4,8 @@
 // 另补 Apple 区间校准与 animateSpring handle 语义两组。
 import { describe, expect, it } from "vitest";
 import {
+  FrameRateMonitor,
+  MOTION_TUNING,
   SPRING_PRESETS,
   Spring,
   VelocityTracker,
@@ -230,5 +232,70 @@ describe("animateSpring handle 语义(无 rAF 环境)", () => {
     h.stop();
     expect(h.done).toBe(true);
     expect(h.value).toEqual([0]);
+  });
+});
+
+describe("FrameRateMonitor 低帧降级防锁死", () => {
+  /** 以 dtMs 间隔喂 n 帧, 返回最后一帧时刻 */
+  function feed(m: FrameRateMonitor, dtMs: number, n: number, startMs = 0): number {
+    let now = startMs;
+    for (let i = 0; i < n; i++) {
+      now += dtMs;
+      m.note(dtMs, now);
+    }
+    return now;
+  }
+
+  it("持续慢帧触发降级, 正常帧不触发", () => {
+    const slow = new FrameRateMonitor();
+    const t = feed(slow, 40, 60);
+    expect(slow.isDegraded(t)).toBe(true);
+
+    const fast = new FrameRateMonitor();
+    const t2 = feed(fast, 16.7, 120);
+    expect(fast.isDegraded(t2)).toBe(false);
+  });
+
+  it("墙钟过期: 降级后停跑超过 expiry 自动解除(不锁死)", () => {
+    const m = new FrameRateMonitor();
+    const t = feed(m, 40, 60);
+    expect(m.isDegraded(t)).toBe(true);
+    // decorative 全被跳过 → 调度器停转 → 没有新帧喂入。
+    // 旧实现 EMA 冻住永远降级; 现在过期后探针动画可以真跑。
+    expect(m.isDegraded(t + MOTION_TUNING.degradedExpiryMs + 1)).toBe(false);
+  });
+
+  it("频繁查询不推迟过期(查询不刷新帧时钟)", () => {
+    const m = new FrameRateMonitor();
+    const t = feed(m, 40, 60);
+    for (let i = 1; i <= 10; i++) m.isDegraded(t + i * 100);
+    expect(m.isDegraded(t + MOTION_TUNING.degradedExpiryMs + 1)).toBe(false);
+  });
+
+  it("EMA 时间衰减: 空闲未到过期也逐步恢复", () => {
+    const m = new FrameRateMonitor();
+    const t = feed(m, 40, 60);
+    expect(m.isDegraded(t)).toBe(true);
+    // 空闲 ~700ms(< expiry 1200): EMA 向 16.7 衰减跌破阈值
+    expect(m.isDegraded(t + 700)).toBe(false);
+  });
+
+  it("过期后探针帧还慢会重新降级, 变快则保持恢复", () => {
+    const m = new FrameRateMonitor();
+    let t = feed(m, 40, 60);
+    t += MOTION_TUNING.degradedExpiryMs + 100;
+    expect(m.isDegraded(t)).toBe(false);
+    t = feed(m, 40, 60, t); // 机器还是慢: 重新攒慢帧
+    expect(m.isDegraded(t)).toBe(true);
+    t = feed(m, 16.7, 60, t); // 恢复流畅: EMA 回落解除
+    expect(m.isDegraded(t)).toBe(false);
+  });
+
+  it("切后台大间隔不算慢帧", () => {
+    const m = new FrameRateMonitor();
+    let t = feed(m, 16.7, 30);
+    t += 5000;
+    m.note(5000, t);
+    expect(m.isDegraded(t)).toBe(false);
   });
 });

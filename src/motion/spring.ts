@@ -48,7 +48,9 @@
 // 子步(≤1/480s)保证 stiff 档在低帧下稳定; 调用方只写
 // transform/opacity, 不触发 React 重渲染(见各组件 ref 直写)。
 // prefers-reduced-motion: 动画直接到位。低帧降级: 帧时 EMA 持续
-// >26ms 时 decorative 动画直接到位, 保跟手类动画帧率。
+// >26ms 时 decorative 动画直接到位, 保跟手类动画帧率。降级带墙钟
+// 过期 + EMA 时间衰减: 否则 decorative 全被跳过 → 调度器不再跑 →
+// EMA 永远冻在慢帧值, 降级锁死再也恢复不了(见 FrameRateMonitor)。
 // ═══════════════════════════════════════════════════════════════════
 
 export interface SpringConfig {
@@ -175,6 +177,19 @@ export const MOTION_TUNING = {
   settingsNavSpring: SPRING_PRESETS.snappy,
   /** 设置分类内容切换上浮距离(px) */
   settingsPaneRisePx: 8,
+  /** tooltip materialize 起始缩放/上浮距离: 小弹簧长出来, 不抢戏 */
+  tooltipFromScale: 0.94,
+  tooltipRisePx: 3,
+  // ── 低帧降级(FrameRateMonitor) ──
+  /** 帧时 EMA 超过此值(ms)算慢帧 */
+  degradedFrameMs: 26,
+  /** 连续慢帧超过此数才降级(防一两次毛刺误伤) */
+  degradedSlowFrames: 30,
+  /** 降级墙钟过期(ms): 无新帧喂入超过此时长, 降级自动解除,
+   *  下一个 decorative 动画当探针真跑, 还慢会重新降级 */
+  degradedExpiryMs: 1200,
+  /** EMA 向常态帧时(16.7ms)衰减的时间常数(ms) */
+  degradedDecayTauMs: 600,
 } as const;
 
 // ── 减少动效 / 低帧降级 ─────────────────────────────────────────────
@@ -193,16 +208,94 @@ export function prefersReducedMotion(): boolean {
   return reducedMotionCache;
 }
 
-/** 帧时 EMA(ms); 调度器每帧喂入, 装饰动画据此降级 */
-let frameEmaMs = 16.7;
-let slowFrames = 0;
-export function isMotionDegraded(): boolean {
-  return frameEmaMs > 26 && slowFrames > 30;
+const FRAME_BASELINE_MS = 16.7;
+
+/**
+ * 帧率监视器: 调度器每帧喂帧时, decorative 动画据此降级。
+ *
+ * 防锁死是本类的存在理由: 旧实现 EMA 只在调度器跑时更新, 一旦
+ * 降级, decorative 动画全部直接到位、调度器停转, EMA 冻在慢帧
+ * 值上永远 >26 —— 机器恢复了也再没机会证明。修法两层:
+ *  1. EMA 按墙钟向常态帧时指数衰减(τ=degradedDecayTauMs),
+ *     慢帧计数同步衰减 —— 停跑本身就是"现在不卡"的弱证据;
+ *  2. 超过 degradedExpiryMs 没有新帧, 直接清零降级状态, 下一个
+ *     decorative 动画当探针真跑; 还慢就重新攒慢帧再降级。
+ * 时间由调用方注入(nowMs), 纯状态机可单测。
+ */
+export class FrameRateMonitor {
+  private emaMs = FRAME_BASELINE_MS;
+  private slowFrames = 0;
+  /** 最后一帧的墙钟时刻; 查询不刷新它, 否则频繁查询会把过期永远推后 */
+  private lastFrameMs: number | null = null;
+  /** 衰减已推进到的时刻(增量衰减, 重复查询不重复扣) */
+  private lastDecayMs: number | null = null;
+
+  private clear() {
+    this.emaMs = FRAME_BASELINE_MS;
+    this.slowFrames = 0;
+  }
+
+  private decayBy(ms: number) {
+    if (ms <= 0) return;
+    if (ms >= MOTION_TUNING.degradedExpiryMs) {
+      this.clear();
+      return;
+    }
+    const keep = Math.exp(-ms / MOTION_TUNING.degradedDecayTauMs);
+    this.emaMs = FRAME_BASELINE_MS + (this.emaMs - FRAME_BASELINE_MS) * keep;
+    this.slowFrames = Math.floor(this.slowFrames * keep);
+  }
+
+  /**
+   * 把状态衰减到 nowMs: 只衰减"空闲"部分 —— 最后一帧后 50ms 内
+   * 算动画还在跑, 不衰减(否则慢帧计数逐帧被衰减吃掉, 永不降级);
+   * 超过 degradedExpiryMs 没新帧直接清零(墙钟过期)。
+   */
+  private decayTo(nowMs: number) {
+    if (this.lastFrameMs === null) return;
+    if (nowMs - this.lastFrameMs >= MOTION_TUNING.degradedExpiryMs) {
+      this.clear();
+      this.lastDecayMs = nowMs;
+      return;
+    }
+    const from = Math.max(this.lastDecayMs ?? 0, this.lastFrameMs + 50);
+    if (nowMs > from) {
+      this.decayBy(nowMs - from);
+      this.lastDecayMs = nowMs;
+    }
+  }
+
+  /** 喂一帧: dtMs 为帧间隔, nowMs 为墙钟时刻 */
+  note(dtMs: number, nowMs: number) {
+    this.decayTo(nowMs);
+    this.lastFrameMs = nowMs;
+    this.lastDecayMs = nowMs;
+    if (dtMs <= 0 || dtMs > 250) return; // 切后台的大间隔不算卡
+    // α 按帧时换算(τ≈200ms): 16.7ms 帧 α≈0.08 与旧固定权重一致,
+    // 慢帧权重自动变大, 持续卡顿更快被确认
+    const alpha = 1 - Math.exp(-dtMs / 200);
+    this.emaMs = this.emaMs * (1 - alpha) + dtMs * alpha;
+    this.slowFrames = this.emaMs > MOTION_TUNING.degradedFrameMs ? this.slowFrames + 1 : 0;
+  }
+
+  isDegraded(nowMs: number): boolean {
+    this.decayTo(nowMs);
+    return (
+      this.emaMs > MOTION_TUNING.degradedFrameMs &&
+      this.slowFrames > MOTION_TUNING.degradedSlowFrames
+    );
+  }
 }
-function noteFrame(dtMs: number) {
-  if (dtMs <= 0 || dtMs > 250) return; // 切后台的大间隔不算卡
-  frameEmaMs = frameEmaMs * 0.92 + dtMs * 0.08;
-  slowFrames = frameEmaMs > 26 ? slowFrames + 1 : 0;
+
+const frameMonitor = new FrameRateMonitor();
+
+export function isMotionDegraded(): boolean {
+  return frameMonitor.isDegraded(
+    typeof performance !== "undefined" ? performance.now() : 0,
+  );
+}
+function noteFrame(dtMs: number, nowMs: number) {
+  frameMonitor.note(dtMs, nowMs);
 }
 
 // ── 单维弹簧(纯状态机, 可单测) ─────────────────────────────────────
@@ -278,7 +371,7 @@ function schedulerLoop(ts: number) {
   rafId = 0;
   const dtMs = lastTs ? ts - lastTs : 16.7;
   lastTs = ts;
-  noteFrame(dtMs);
+  noteFrame(dtMs, ts);
   const dt = Math.min(0.05, Math.max(0.0001, dtMs / 1000));
   for (const t of [...tickables]) {
     if (t.tick(dt)) tickables.delete(t);

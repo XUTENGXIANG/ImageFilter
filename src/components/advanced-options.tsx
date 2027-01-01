@@ -87,7 +87,7 @@ export function AdvancedOptions({
             CSS 过渡无从插值(与文件夹树的箭头同一个理由)。 */}
         <i
           aria-hidden="true"
-          className="not-italic inline-flex transition-transform duration-[160ms]"
+          className="chevron-rotate not-italic inline-flex"
           style={{ transform: open ? "rotate(90deg)" : "none" }}
         >
           <Right theme="outline" size={12} strokeWidth={4} />

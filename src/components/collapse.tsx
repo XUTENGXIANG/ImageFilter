@@ -34,6 +34,7 @@ export function Collapse({
    * 出血区不会漏出半截栏体。
    */
   bleed = 0,
+  onAnimatingChange,
   children,
 }: {
   open: boolean;
@@ -41,6 +42,8 @@ export function Collapse({
   durationMs?: number;
   origin?: "top" | "bottom";
   bleed?: number;
+  /** 收展动画起止通知: 上下栏据此在动画期关 backdrop-blur 切实底 */
+  onAnimatingChange?: (animating: boolean) => void;
   children: ReactNode;
 }) {
   const outerRef = useRef<HTMLDivElement>(null);
@@ -81,6 +84,7 @@ export function Collapse({
     const from = prev && !prev.done ? (heightRef.current ?? measured) : measured;
     const velocity = prev && !prev.done ? prev.velocity : [0];
     prev?.stop();
+    onAnimatingChange?.(true);
     handleRef.current = animateSpring({
       from: [from],
       to: [target],
@@ -93,6 +97,7 @@ export function Collapse({
         writeFrame(h, full);
       },
       onRest: () => {
+        onAnimatingChange?.(false);
         heightRef.current = target;
         outer.style.height = open ? "auto" : "0px";
         inner.style.opacity = open ? "1" : "0";

@@ -1,7 +1,8 @@
 // Copyright (c) 2026 XUTENGXIANG
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import React, { useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { animateSpring, MOTION_TUNING, type SpringHandle } from "../motion/spring";
 
 /** 子节点里是否存在"有意义的可见文本"。
  *  纯符号(◀ ▶ ▸)不算 —— 读出来没有语义，仍需要补可访问名称。 */
@@ -46,21 +47,70 @@ export function Tip({ label, children, className = "", style }: { label: string;
 
   const anchorRef = useRef<HTMLSpanElement>(null);
   const tipRef = useRef<HTMLSpanElement>(null);
+  const springRef = useRef<SpringHandle | null>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const posRef = useRef<{ top: number; left: number } | null>(null);
 
   const show = () => {
     const rect = anchorRef.current?.getBoundingClientRect();
     if (!rect) return;
-    setPos({ top: rect.bottom + 8, left: rect.left + rect.width / 2 });
+    const next = { top: rect.bottom + 8, left: rect.left + rect.width / 2 };
+    // 已在显示且锚点没动(hover+focus 双触发): 不重播 materialize
+    const cur = posRef.current;
+    if (cur && Math.abs(cur.top - next.top) < 1 && Math.abs(cur.left - next.left) < 1) return;
+    posRef.current = next;
+    setPos(next);
   };
-  const hide = () => setPos(null);
+  const hide = () => {
+    springRef.current?.stop();
+    springRef.current = null;
+    posRef.current = null;
+    setPos(null);
+  };
 
-  // 渲染后用实际宽度把中心点夹在视口内，避免贴边时只露出一半。
+  // 滚动/缩放即隐藏: tooltip 是 fixed 定位, 锚点一滚它就悬在
+  // 原地与控件脱节。capture 捕获嵌套滚动容器(网格/面板内滚)。
+  useEffect(() => {
+    if (!pos) return;
+    const onScroll = () => hide();
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      window.removeEventListener("resize", onScroll);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pos]);
+
+  useEffect(() => () => springRef.current?.stop(), []);
+
+  // 渲染后用实际宽度把中心点夹在视口内，避免贴边时只露出一半;
+  // 同时 materialize 小弹簧: 从锚点侧微缩放+上浮长出来
+  // (decorative: 低帧/reduced-motion 直接到位)。
   useLayoutEffect(() => {
     if (!pos || !tipRef.current) return;
-    const half = tipRef.current.offsetWidth / 2;
+    const el = tipRef.current;
+    const half = el.offsetWidth / 2;
     const left = Math.min(Math.max(pos.left, half + 8), window.innerWidth - half - 8);
-    if (left !== pos.left) tipRef.current.style.left = `${left}px`;
+    if (left !== pos.left) el.style.left = `${left}px`;
+    springRef.current?.stop();
+    springRef.current = animateSpring({
+      from: [MOTION_TUNING.tooltipFromScale, 0],
+      to: [1, 1],
+      config: ["snappy", "gentle"],
+      restEps: 0.001,
+      decorative: true,
+      onUpdate: ([scale, opacity]) => {
+        // translateX(-50%) 是居中定位, 必须与缩放一起写, 不能被覆盖掉
+        el.style.transform =
+          `translateX(-50%) translateY(${MOTION_TUNING.tooltipRisePx * (1 - opacity)}px) scale(${scale})`;
+        el.style.opacity = String(Math.min(1, Math.max(0, opacity)));
+      },
+      onRest: () => {
+        el.style.transform = "translateX(-50%)";
+        el.style.opacity = "1";
+      },
+    });
   }, [pos]);
 
   return (
@@ -85,7 +135,13 @@ export function Tip({ label, children, className = "", style }: { label: string;
               ref={tipRef}
               aria-hidden="true"
               className="tooltip"
-              style={{ top: pos.top, left: pos.left }}
+              style={{
+                top: pos.top,
+                left: pos.left,
+                // 首帧即 materialize 起点, 免得弹簧首帧前闪一下全尺寸
+                opacity: 0,
+                transform: `translateX(-50%) translateY(${MOTION_TUNING.tooltipRisePx}px) scale(${MOTION_TUNING.tooltipFromScale})`,
+              }}
             >
               {label}
             </span>,

@@ -23,6 +23,10 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  /* chevron 旋转统一时长/曲线(栏把手/高级选项/设置折叠/树箭头共用,
+     此前四处 150/160/200/300ms 各写各的, 同一手势四种速度) */
+  --chevron-ms: 200ms;
+  --chevron-ease: cubic-bezier(0.34, 1.4, 0.64, 1);
   --glass-opacity: 70%;
   --glass-bg: color-mix(in oklab, var(--color-zinc-900) var(--glass-opacity), transparent);
   --background-opacity: 0%;
@@ -172,7 +176,22 @@ img {
 .tree-caret i {
   display: inline-block;
   font-style: normal;
-  transition: transform 200ms cubic-bezier(0.32, 0.72, 0, 1);
+  transition: transform var(--chevron-ms) var(--chevron-ease);
+}
+
+/* chevron 旋转统一入口: 组件只写 rotate 角度, 时长/曲线走变量 */
+.chevron-rotate {
+  transition: transform var(--chevron-ms) var(--chevron-ease);
+}
+
+/* 面板/上下栏收展动画期间关 backdrop-blur(止血): 尺寸弹簧逐帧
+   改布局时, 毛玻璃要对变化中的区域逐帧重采样, WebView2 上是
+   掉帧大头。动画期切实底(见 chrome-material 的 SOLID 变体),
+   落定恢复。作用域限动画容器子树, 不误伤查看器胶囊。 */
+.motion-no-blur,
+.motion-no-blur * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 .tree-row[aria-expanded="true"] .tree-caret i {
   transform: rotate(90deg);
@@ -372,6 +391,8 @@ img {
 .tooltip {
   position: fixed;
   transform: translateX(-50%);
+  /* materialize 从锚点侧长出来(tip.tsx 小弹簧写 transform) */
+  transform-origin: 50% 0;
   background: rgba(0, 0, 0, 0.85);
   color: #e4e4e7;
   border-radius: 8px;

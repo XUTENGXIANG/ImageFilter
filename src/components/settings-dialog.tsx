@@ -831,7 +831,7 @@ function ServerPanel({ open }: { open: boolean }) {
           onClick={() => setShowAdvanced((v) => !v)}
           className="-mx-1 flex w-full items-center gap-1 rounded-lg px-1 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-ring"
         >
-          <span aria-hidden="true" className="inline-flex transition-transform duration-150" style={{ transform: showAdvanced ? "rotate(90deg)" : "none" }}><Right theme="outline" size={12} strokeWidth={4} /></span>
+          <span aria-hidden="true" className="chevron-rotate inline-flex" style={{ transform: showAdvanced ? "rotate(90deg)" : "none" }}><Right theme="outline" size={12} strokeWidth={4} /></span>
           {t("pairing.advanced")}
         </button>
         <Collapse open={showAdvanced}>
@@ -1036,7 +1036,7 @@ function ServerPanel({ open }: { open: boolean }) {
           onClick={() => setShowTips((v) => !v)}
           className="-mx-1 flex w-full items-center gap-1 rounded-lg px-1 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-ring"
         >
-          <span aria-hidden="true" className="inline-flex transition-transform duration-150" style={{ transform: showTips ? "rotate(90deg)" : "none" }}><Right theme="outline" size={12} strokeWidth={4} /></span>
+          <span aria-hidden="true" className="chevron-rotate inline-flex" style={{ transform: showTips ? "rotate(90deg)" : "none" }}><Right theme="outline" size={12} strokeWidth={4} /></span>
           {t("server.tipsTitle")}
         </button>
         <Collapse open={showTips} className="pt-1">
@@ -1287,6 +1287,9 @@ export function SettingsDialog({
     const btn = nav.querySelector<HTMLElement>(`[data-cat="${cat}"]`);
     if (!btn) return;
     const target = btn.offsetTop;
+    // 高度只在起步量一次并写好: onUpdate 每帧读 offsetHeight 是
+    // 强制同步布局(layout thrash), 且高度动画中途本就不变
+    ind.style.height = `${btn.offsetHeight}px`;
     const prev = indicatorHandleRef.current;
     const velocity = prev && !prev.done ? prev.velocity : [0];
     prev?.stop();
@@ -1299,7 +1302,6 @@ export function SettingsDialog({
       onUpdate: ([y]) => {
         indicatorYRef.current = y;
         ind.style.transform = `translateY(${y}px)`;
-        ind.style.height = `${btn.offsetHeight}px`;
       },
     });
     // 内容切换: 新分类内容弹簧上浮浮现(与弹窗交错同一语言)

@@ -53,6 +53,10 @@ export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, ex
   const shadowRef = useRef<HTMLDivElement>(null);
   const handleBtnRef = useRef<HTMLButtonElement>(null);
   const springRef = useRef<SpringHandle | null>(null);
+  // 收展动画期关子树 backdrop-blur(止血): 面板卡本身已是实底
+  // bg-zinc-900, 但内容里若有毛玻璃徽标等, 宽度弹簧逐帧改布局
+  // 时同样逐帧重采样; 落定恢复。
+  const [animating, setAnimating] = useState(false);
   const widthRef = useRef(open ? PANEL_W : HANDLE_W);
   const firstRef = useRef(true);
   const initialOpen = useRef(open).current;
@@ -116,6 +120,7 @@ export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, ex
     const prev = springRef.current;
     const velocity = prev && !prev.done ? prev.velocity : [0];
     prev?.stop();
+    setAnimating(true);
     springRef.current = animateSpring({
       from: [widthRef.current],
       to: [target],
@@ -128,6 +133,7 @@ export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, ex
         writeFrame(w);
       },
       onRest: () => {
+        setAnimating(false);
         widthRef.current = target;
         root.style.width = `${target}px`;
         writeFrame(target);
@@ -139,7 +145,7 @@ export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, ex
   useEffect(() => () => springRef.current?.stop(), []);
 
   return (
-    <div ref={rootRef} className="relative z-40 flex-shrink-0 self-stretch flex flex-col" style={{ width: initialOpen ? PANEL_W : HANDLE_W }}>
+    <div ref={rootRef} className={`relative z-40 flex-shrink-0 self-stretch flex flex-col ${animating ? "motion-no-blur" : ""}`} style={{ width: initialOpen ? PANEL_W : HANDLE_W }}>
       <div className={`flex flex-1 min-h-0 overflow-hidden ${isLeft ? "justify-start" : "justify-end"}`}>
         <div
           ref={contentRef}

@@ -127,7 +127,14 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
   // 取模会让 270 → 0 绕一大圈而不是逆时针 90°(旧 CSS 过渡同理)。
   const [pixelView, setPixelView] = useState(false);       // 1:1 实际像素模式标记
   const [fit, setFit] = useState(0);                       // 适应窗口比例(显示当前缩放 % 用; 0=图未就绪)
-  const [displayScale, setDisplayScale] = useState(1);     // 呈现缩放(百分比显示跟手走, 按整数 % 节流同步)
+  // 缩放百分比走 ref 直写 textContent(见 writePercent): 弹簧逐帧
+  // 更新百分比若走 setState, 整个查看器每跨 1% 重渲染一次。
+  const percentRef = useRef<HTMLSpanElement | null>(null);
+  const scaleRef = useRef(1);                              // scale 的镜像(setState 值不变守卫用)
+  const pixelViewRef = useRef(false);                      // pixelView 的镜像(同上, 滚轮高频调用)
+  // 缩略图模糊层淡出落定后卸载的路径: opacity 0 的 blur 层常驻
+  // 仍占合成层逐帧采样; 卸载后高清图 opacity 不变, 淡入不重启。
+  const [thumbSettledPath, setThumbSettledPath] = useState<string | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);    // 高清图(读 naturalWidth / 布局盒)
   const areaRef = useRef<HTMLDivElement | null>(null);     // 图片区容器(算鼠标相对中心坐标)
   const backdropRef = useRef<HTMLDivElement | null>(null);
@@ -160,7 +167,9 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const fitRef = useRef(0);
-  const lastPercentRef = useRef<number | null>(null);
+  const lastPercentTextRef = useRef<string | null>(null);
+  const tRef = useRef(t);
+  tRef.current = t;
   const popTimersRef = useRef<number[]>([]);
   const starRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const checkRef = useRef<HTMLButtonElement | null>(null);
@@ -372,20 +381,53 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     writeSlide();
   }, [writeSlide, writeChrome]);
 
+  // 百分比文案: 适应窗口带"适应 ·"前缀, 其余只显示 %; fit 未量出为空
+  const percentText = useCallback((display: number, fitVal: number = fitRef.current) => {
+    const pct = zoomPercent(display, fitVal);
+    if (scaleRef.current === 1 && !pixelViewRef.current) {
+      return `${tRef.current("viewer.fitShort")}${pct !== null ? ` · ${pct}%` : ""}`;
+    }
+    return pct !== null ? `${pct}%` : "";
+  }, []);
+
+  // 百分比 ref 直写: 文案没变不碰 DOM, 变了只写 textContent,
+  // 不触发 React 重渲染(缩放弹簧逐帧调用)
+  const writePercent = useCallback((display: number) => {
+    const text = percentText(display);
+    if (text === lastPercentTextRef.current) return;
+    lastPercentTextRef.current = text;
+    if (percentRef.current) percentRef.current.textContent = text;
+  }, [percentText]);
+
   const syncLogical = useCallback((s: number, x: number, y: number) => {
     targetRef.current.scale = s;
     targetRef.current.x = x;
     targetRef.current.y = y;
-    setScale(s);
-  }, []);
-
-  const noteDisplayScale = useCallback((s: number) => {
-    const pct = zoomPercent(s, fitRef.current);
-    if (pct !== lastPercentRef.current) {
-      lastPercentRef.current = pct;
-      setDisplayScale(s);
+    // 值不变守卫: 滚轮/惯性落定高频调用, 同值 setState 也会让
+    // React 白渲染一轮查看器
+    if (scaleRef.current !== s) {
+      scaleRef.current = s;
+      setScale(s);
     }
-  }, []);
+    writePercent(presentRef.current.scale);
+  }, [writePercent]);
+
+  const setPixelViewGuarded = useCallback((v: boolean) => {
+    if (pixelViewRef.current === v) return;
+    pixelViewRef.current = v;
+    setPixelView(v);
+    writePercent(presentRef.current.scale);
+  }, [writePercent]);
+
+  const setFitGuarded = useCallback((f: number) => {
+    if (fitRef.current !== f) {
+      fitRef.current = f;
+      setFit(f);
+    }
+    writePercent(presentRef.current.scale);
+  }, [writePercent]);
+
+  const noteDisplayScale = writePercent;
 
   // ── 缩放/平移弹簧(log 空间缩放: 等比感恒定, 过冲是比例过冲不是像素过冲) ──
   const startZoomPan = useCallback((config: SpringPreset, toScale: number, toX: number, toY: number) => {
@@ -413,11 +455,10 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
         p.x = toX;
         p.y = toY;
         writeStage();
-        setDisplayScale(toScale);
-        lastPercentRef.current = zoomPercent(toScale, fitRef.current);
+        writePercent(toScale);
       },
     });
-  }, [writeStage, noteDisplayScale]);
+  }, [writeStage, noteDisplayScale, writePercent]);
 
   const startRotation = useCallback((toRot: number, config: SpringPreset = "snappy") => {
     const prev = rotHandleRef.current;
@@ -501,14 +542,20 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
   }, [syncLogical, startZoomPan]);
 
   // 切图滑入: 新图从方向侧滑入+微缩放落定。只动外层, 与内层缩放旋转互不打架;
-  // 连按时从当前呈现值重开并继承速度, 不排队、不阻塞 navigateTo/评分。
+  // 连按时在当前呈现值上叠加冲量并继承速度, 不重置位置 —— 旧写法
+  // 把 slideX 硬写回 ±photoSlidePx, 连按/反向时呈现值跳变(撞墙感)。
+  // 叠加封顶两倍冲量/缩放下限平方, 防连按把图甩出画面。
   const startSlide = useCallback((dir: -1 | 1) => {
     const prev = slideHandleRef.current;
     const velocity = prev && !prev.done ? prev.velocity : [0, 0];
     prev?.stop();
     const p = presentRef.current;
-    p.slideX = dir * MOTION_TUNING.photoSlidePx;
-    p.slideScale = MOTION_TUNING.photoSlideScale;
+    const cap = MOTION_TUNING.photoSlidePx * 2;
+    p.slideX = Math.min(cap, Math.max(-cap, p.slideX + dir * MOTION_TUNING.photoSlidePx));
+    p.slideScale = Math.max(
+      MOTION_TUNING.photoSlideScale * MOTION_TUNING.photoSlideScale,
+      p.slideScale * MOTION_TUNING.photoSlideScale,
+    );
     writeSlide();
     slideHandleRef.current = animateSpring({
       from: [p.slideX, Math.log(p.slideScale)],
@@ -599,7 +646,11 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
       setSrc(cached.src);
       setSrcKind(cached.kind);
       setShowSrc(true);
+      // 高清已就绪: 缩略图模糊层不必挂载再卸载
+      setThumbSettledPath(target.path);
     } else {
+      // 无缓存要靠缩略图秒显: 清掉上一张的"已卸载"标记
+      setThumbSettledPath(null);
       // 无缓存: 立刻让新图缩略图层显形(300px 秒显+淡入过渡), 旧高清图
       // 淡出 —— 旧实现保留旧图等内嵌预览, 958 张大文件夹里就是"切图延迟"。
       setShowSrc(false);
@@ -817,11 +868,9 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
   const measureFit = useCallback(() => {
     const el = imgRef.current;
     if (el) {
-      const f = fitScaleOf(el);
-      fitRef.current = f;
-      setFit(f);
+      setFitGuarded(fitScaleOf(el));
     }
-  }, []);
+  }, [setFitGuarded]);
   useEffect(() => {
     const onResize = () => {
       measureFit();
@@ -957,16 +1006,15 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     const k = pixelScale(fitNow);                     // 夹到既有 0.2–8 缩放上下限
     anchorRef.current = anchor;
     natRef.current = { w: el.naturalWidth, h: el.naturalHeight };
-    fitRef.current = fitNow;
-    setFit(fitNow);
+    setFitGuarded(fitNow);
     const target = targetRef.current;
     const off = clampPan(anchoredOffset(anchor, { x: target.x, y: target.y }, target.scale, k), k);
     syncLogical(k, off.x, off.y);
     manualViewRef.current = true; // 1:1 是手动视图, 旋转不抢倍率/锚点
-    setPixelView(true);
+    setPixelViewGuarded(true);
     startZoomPan("gentle", k, off.x, off.y);
     return true;
-  }, [clampPan, syncLogical, startZoomPan]);
+  }, [clampPan, syncLogical, startZoomPan, setFitGuarded, setPixelViewGuarded]);
 
   // 用独立标记判定是否处于 1:1, 而不是 scale > 1: 小图(小于窗口)的 1:1 比例 < 1,
   // 用 scale > 1 判定会陷入"再按 Z 又进 1:1"的死循环。
@@ -976,13 +1024,13 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
       const fitNow = autoFitScaleNow();
       manualViewRef.current = false;
       syncLogical(fitNow, 0, 0);
-      setPixelView(false);
+      setPixelViewGuarded(false);
       startZoomPan("gentle", fitNow, 0, 0);
       return;
     }
     // 旋转 90/270 时图面点与鼠标位置不再满足"平移 + 等比缩放", 退回以视图中心为锚
     applyPixelView(targetRef.current.rot % 360 === 0 ? hoverRef.current : { x: 0, y: 0 });
-  }, [pixelView, applyPixelView, syncLogical, startZoomPan, autoFitScaleNow]);
+  }, [pixelView, applyPixelView, syncLogical, startZoomPan, autoFitScaleNow, setPixelViewGuarded]);
 
   // 内嵌预览图换成全解码图后 naturalWidth 变了(例如 1616 → 6000), 若仍在 1:1 需按新尺寸
   // 重算, 并把锚点上的图面内容钉回原位: offset' = anchor − (naturalNew / naturalOld)·(anchor − offset)
@@ -999,8 +1047,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
       y: el.naturalHeight / natRef.current.h,
     };
     const k = pixelScale(fitNow);
-    fitRef.current = fitNow;
-    setFit(fitNow);
+    setFitGuarded(fitNow);
     const target = targetRef.current;
     const off = clampPan(reanchoredOffset(a, { x: target.x, y: target.y }, ratio), k);
     natRef.current = { w: el.naturalWidth, h: el.naturalHeight };
@@ -1009,9 +1056,9 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     presentRef.current.x = off.x;
     presentRef.current.y = off.y;
     syncLogical(k, off.x, off.y);
-    setDisplayScale(k);
+    writePercent(k);
     writeStage();
-  }, [clampPan, syncLogical, writeStage]);
+  }, [clampPan, syncLogical, writeStage, setFitGuarded, writePercent]);
 
   // 星级/勾选点按弹跳(小庆祝元素, 允许过冲)。逐颗错峰 35ms,
   // 动画不阻塞评分与自动前进 —— 星在工具栏上, 切图后照样看得见。
@@ -1029,6 +1076,16 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     onRate(path, stars);
     autoNext();
   }, [popStars, onRate, autoNext]);
+
+  // 缩略图模糊层淡出(300ms)落定后卸载: opacity 0 的 blur 层常驻
+  // 仍占合成层; 卸载不动高清图 opacity, 其淡入不重启。内嵌→全解码
+  // 替换时 showSrc 保持 true, 本 effect 重跑也只是同值 setState。
+  useEffect(() => {
+    if (!photo || !src || !showSrc) return;
+    const path = photo.path;
+    const timer = window.setTimeout(() => setThumbSettledPath(path), 340);
+    return () => window.clearTimeout(timer);
+  }, [photo, src, showSrc]);
 
   // 渐进加载: 先内嵌JPEG秒开, 后台全解码后无感替换
   useEffect(() => {
@@ -1051,15 +1108,14 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
       targetRef.current = { scale: 1, x: 0, y: 0, rot: 0 };
       manualViewRef.current = false; // 新图从适应窗口开始, 旋转自动 fit
       writeStage();
-      setScale(1);
-      setDisplayScale(1);
-      lastPercentRef.current = null;
-      setPixelView(false);
+      setPixelViewGuarded(false);
+      syncLogical(1, 0, 0);
     }
     if (cached) {
       setSrc(cached.src);
       setSrcKind(cached.kind);
       setShowSrc(true);
+      setThumbSettledPath(path);
     } else {
       // 不主动清空当前图: 新图就绪前保留旧图, 避免空 src 黑帧
     }
@@ -1159,7 +1215,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
         prefetchTimerRef.current = undefined;
       }
     };
-  }, [photo, photos, cur, commitLoaded, schedulePrefetch, writeStage]);
+  }, [photo, photos, cur, commitLoaded, schedulePrefetch, writeStage, setPixelViewGuarded, syncLogical]);
 
   // 列表被星级筛选/评分变更收缩后重锚: 始终显示"原来看的那张"。
   // 若它已不在列表中(典型场景: 开着 ≥N 星筛选, 在查看器里给它打了更低的星),
@@ -1195,7 +1251,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
   // 旋转态下适应 scale<1 是缩放下限: 缩到它即回到"适应窗口"
   // (manual 清除, 之后旋转自动 fit); 未旋转时行为与旧版一致。
   const zoomCommand = useCallback((factor: number) => {
-    setPixelView(false);
+    setPixelViewGuarded(false);
     const target = targetRef.current;
     const floor = autoFitScaleNow();
     let next = clampScale(target.scale * factor);
@@ -1204,10 +1260,10 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     manualViewRef.current = Math.abs(next - floor) > 1e-3 || off.x !== 0 || off.y !== 0;
     syncLogical(next, off.x, off.y);
     startZoomPan("snappy", next, off.x, off.y);
-  }, [clampPan, syncLogical, startZoomPan, autoFitScaleNow]);
+  }, [clampPan, syncLogical, startZoomPan, autoFitScaleNow, setPixelViewGuarded]);
 
   const resetView = useCallback(() => {
-    setPixelView(false);
+    setPixelViewGuarded(false);
     manualViewRef.current = false;
     syncLogical(1, 0, 0);
     startZoomPan("gentle", 1, 0, 0);
@@ -1215,7 +1271,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     const toRot = Math.round(targetRef.current.rot / 360) * 360;
     targetRef.current.rot = toRot;
     startRotation(toRot, "gentle");
-  }, [syncLogical, startZoomPan, startRotation]);
+  }, [syncLogical, startZoomPan, startRotation, setPixelViewGuarded]);
 
   // Keyboard: ←/→ navigate, Esc close, +/- zoom, J/X/1-5 rate
   useEffect(() => {
@@ -1297,7 +1353,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     e.preventDefault();
     if (leavingRef.current) return;
     dispatchChrome("key"); // 滚轮缩放唤醒控制层, 百分比看得见
-    setPixelView(false);
+    setPixelViewGuarded(false);
     const target = targetRef.current;
     const floor = autoFitScaleNow();
     let next = clampScale(target.scale * wheelZoomFactor(e.deltaY, e.deltaMode));
@@ -1318,7 +1374,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     startZoomPan("stiff", next, off.x, off.y);
     // dispatchChrome 只碰 ref/setState, 捕获旧实例安全, 不进依赖
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clampPan, syncLogical, startZoomPan, autoFitScaleNow]);
+  }, [clampPan, syncLogical, startZoomPan, autoFitScaleNow, setPixelViewGuarded]);
 
   // 控制胶囊空白区拖窗口(顶/底胶囊共用): 控件区放行, 双击最大化。
   // stopPropagation 防根节点把这次按下当照片平移拖拽。
@@ -1392,7 +1448,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
       // 抓住正在缩放的图: 冻结在呈现值, 逻辑目标同步过来
       zoomHandleRef.current.stop();
       syncLogical(presentRef.current.scale, presentRef.current.x, presentRef.current.y);
-      setDisplayScale(presentRef.current.scale);
+      writePercent(presentRef.current.scale);
     }
     dragRef.current = {
       startX: e.clientX, startY: e.clientY,
@@ -1466,7 +1522,6 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
 
   if (!photo) return null;
   const rating = ratings[photo.path] || 0;
-  const percent = zoomPercent(displayScale, fit); // null = 图还没量出适应比例
 
   return (
     <div
@@ -1507,9 +1562,10 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
                 {srcKind === "embedded" ? t("viewer.embeddedPreview") : t("viewer.fullDecode")}
               </span>
             )}
-            {/* 当前缩放比例: 适应窗口时显示"适应 · 25%", 1:1 时 100% */}
-            <span className="ml-2 text-zinc-500">
-              {scale === 1 && !pixelView ? `${t("viewer.fitShort")}${percent !== null ? ` · ${percent}%` : ""}` : percent !== null ? `${percent}%` : ""}
+            {/* 当前缩放比例: 适应窗口时显示"适应 · 25%", 1:1 时 100%。
+                文案由 writePercent ref 直写, 这里只给重渲染时的当前值 */}
+            <span ref={percentRef} className="ml-2 text-zinc-500">
+              {percentText(presentRef.current.scale, fit)}
             </span>
           </span>
         </div>
@@ -1603,7 +1659,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
               const thumb = thumbnails[photo.path] && thumbnails[photo.path] !== "__err__"
                 ? thumbnails[photo.path]
                 : fallbackThumbs[photo.path];
-              return thumb && thumb !== "__err__" ? (
+              return thumb && thumb !== "__err__" && thumbSettledPath !== photo.path ? (
                 <img
                   src={thumb}
                   alt=""

@@ -1,10 +1,10 @@
 // Copyright (c) 2026 XUTENGXIANG
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Down } from "@icon-park/react";
 import { Tip } from "./tip";
-import { CHROME_MATERIAL, CHROME_MATERIAL_HANDLE } from "./chrome-material";
+import { CHROME_MATERIAL, CHROME_MATERIAL_HANDLE, CHROME_MATERIAL_HANDLE_SOLID, CHROME_MATERIAL_SOLID } from "./chrome-material";
 import { Collapse } from "./collapse";
 import { barChevronRotation, barHandleLabelKey, isBarBlankTarget } from "./bar-handle";
 import { animateSpring, MOTION_TUNING, type SpringHandle } from "../motion/spring";
@@ -37,6 +37,8 @@ export function CollapsibleBar({ align, expanded, onToggle, children }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<HTMLButtonElement>(null);
   const growRef = useRef<SpringHandle | null>(null);
+  // 收展动画期关 backdrop-blur 切实底(止血), 落定恢复毛玻璃
+  const [animating, setAnimating] = useState(false);
   const growValRef = useRef(1);
 
   // 把自身高度写成 CSS 变量供网格内边距用(浮栏盖住网格, 首末行要能滚出来)。
@@ -83,7 +85,7 @@ export function CollapsibleBar({ align, expanded, onToggle, children }: Props) {
   return (
     <div
       ref={rootRef}
-      className={`relative z-40 flex flex-shrink-0 px-3 ${isTop ? "pt-2" : "pb-2"}`}
+      className={`relative z-40 flex flex-shrink-0 px-3 ${isTop ? "pt-2" : "pb-2"} ${animating ? "motion-no-blur" : ""}`}
       onDoubleClick={(e) => {
         if (isBarBlankTarget(e.target)) onToggle();
       }}
@@ -97,8 +99,8 @@ export function CollapsibleBar({ align, expanded, onToggle, children }: Props) {
             bleed 必须盖住阴影的完整扩散(偏移+模糊-收缩), 否则阴影
             在出血区边缘被裁成一条横贯的明暗断层(2027-01-01 用户截图);
             阴影与把手同一套柔和参数, 衔接处融为一体。 */}
-        <Collapse open={expanded} durationMs={300} origin={align} bleed={28}>
-          <div className={`rounded-2xl overflow-hidden transition-colors duration-200 ${CHROME_MATERIAL}`}>
+        <Collapse open={expanded} durationMs={300} origin={align} bleed={28} onAnimatingChange={setAnimating}>
+          <div className={`rounded-2xl overflow-hidden transition-colors duration-200 ${animating ? CHROME_MATERIAL_SOLID : CHROME_MATERIAL}`}>
             {children}
           </div>
         </Collapse>
@@ -123,7 +125,7 @@ export function CollapsibleBar({ align, expanded, onToggle, children }: Props) {
             onBlur={() => setHandleGrow(false)}
             aria-expanded={expanded}
             aria-label={t(barHandleLabelKey(align, expanded))}
-            className={`flex items-center justify-center rounded-full text-muted-foreground ${CHROME_MATERIAL_HANDLE} transition-colors duration-150 hover:text-zinc-200 hover:bg-zinc-800/80 focus-ring`}
+            className={`flex items-center justify-center rounded-full text-muted-foreground ${animating ? CHROME_MATERIAL_HANDLE_SOLID : CHROME_MATERIAL_HANDLE} transition-colors duration-150 hover:text-zinc-200 hover:bg-zinc-800/80 focus-ring`}
             style={{
               width: MOTION_TUNING.barHandleW,
               height: MOTION_TUNING.barHandleH,
@@ -132,10 +134,9 @@ export function CollapsibleBar({ align, expanded, onToggle, children }: Props) {
           >
             <span
               aria-hidden="true"
-              className="flex items-center justify-center transition-transform duration-300"
+              className="chevron-rotate flex items-center justify-center"
               style={{
                 transform: `rotate(${barChevronRotation(align, expanded)}deg)`,
-                transitionTimingFunction: "cubic-bezier(0.34, 1.4, 0.64, 1)",
               }}
             >
               <Down theme="outline" size={12} strokeWidth={4} />

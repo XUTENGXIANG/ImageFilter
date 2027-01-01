@@ -53,6 +53,7 @@ import { xmpErrKey, type XmpNotice } from "./xmp";
 import { lrcErrKey, type LrcNotice } from "./lightroom";
 import { animateSpring, prefersReducedMotion, MOTION_TUNING, type SpringHandle } from "./motion/spring";
 import { edgeSpringConfigs, flipDelta, rectChanged, shouldSnapMorph, toastTransform, type Rect } from "./motion/geometry";
+import { clampGridCols, gridNavIndex } from "./grid-keyboard";
 
 /**
  * 撤销/重做的 toast 文案。
@@ -699,28 +700,25 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
     const index = cards.indexOf(card);
     if (index < 0) return;
 
-    let next: HTMLElement | undefined;
-    if (e.key === "ArrowLeft") next = cards[Math.max(0, index - 1)];
-    else if (e.key === "ArrowRight") next = cards[Math.min(cards.length - 1, index + 1)];
-    else if (e.key === "Home") next = cards[0];
-    else if (e.key === "End") next = cards[cards.length - 1];
-    else {
-      // 上下按视觉行移动: 找上一/下一行里水平距离最近的那张, 不是简单 ±1
-      const cur = card.getBoundingClientRect();
-      const down = e.key === "ArrowDown";
-      let best: HTMLElement | undefined;
-      let bestDx = Infinity;
-      for (const candidate of cards) {
-        if (candidate === card) continue;
-        const r = candidate.getBoundingClientRect();
-        const rowDelta = down ? r.top - cur.top : cur.top - r.top;
-        if (rowDelta < cur.height * 0.5) continue;
-        const dx = Math.abs(r.left - cur.left);
-        if (dx < bestDx) { bestDx = dx; best = candidate; }
-      }
-      next = best;
+    // 上下按列数算术(±cols): 网格是 repeat(cols, 1fr) 固定列,
+    // 旧写法对全量卡片 getBoundingClientRect 找视觉行最近者,
+    // 大文件夹按键瞬间逐张读布局是主线程尖峰。列数与滑杆同源
+    // (localStorage imagefilter-cols, 见 thumb-size-slider)。
+    let cols = 4;
+    try { cols = clampGridCols(Number(localStorage.getItem("imagefilter-cols") ?? 4)); } catch { /* 读不到用默认 4 列 */ }
+    const nextIndex = gridNavIndex(
+      index,
+      cards.length,
+      cols,
+      e.key as "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "Home" | "End",
+    );
+    const next = nextIndex !== index ? cards[nextIndex] : undefined;
+    if (!next) {
+      // 与旧行为一致: 左右/Home/End 到界也吞掉按键(不滚页面),
+      // 上下到界放行(允许继续滚动网格)
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") e.preventDefault();
+      return;
     }
-    if (!next) return;
     e.preventDefault();
     next.focus();
   }, [viewerIndex, sortedPhotos, handlePhotoClick, openViewer]);
@@ -980,6 +978,10 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
             to: from.map(() => 0),
             config: "gentle",
             restEps: 0.05,
+            // FLIP 是装饰动画: 低帧/减少动效时直接到位, 不与跟手
+            // 动画抢帧(与下方 materialize 同档; 漏标会让低帧机
+            // 筛选时几十张卡逐帧写 transform 把帧率压得更低)
+            decorative: true,
             onUpdate: (values) => {
               flipItems.forEach(({ el }, i) => {
                 el.style.transform = `translate(${values[i * 2]}px, ${values[i * 2 + 1]}px)`;

@@ -12,3 +12,10 @@ export const CHROME_MATERIAL =
 /** 把手小胶囊: 同材质, 阴影按小尺寸收一档。 */
 export const CHROME_MATERIAL_HANDLE =
   "border border-hairline bg-zinc-900/80 backdrop-blur-sm shadow-[0_6px_16px_-6px_rgb(0_0_0/0.32),0_1px_4px_-1px_rgb(0_0_0/0.2)]";
+
+/** 动画期实底变体: 收展弹簧逐帧改尺寸时关 backdrop-blur 切实底
+ *  (bg-zinc-900 不带 /80), 落定恢复毛玻璃。见 index.css .motion-no-blur。 */
+export const CHROME_MATERIAL_SOLID =
+  "border border-hairline bg-zinc-900 shadow-lg shadow-black/40";
+export const CHROME_MATERIAL_HANDLE_SOLID =
+  "border border-hairline bg-zinc-900 shadow-[0_6px_16px_-6px_rgb(0_0_0/0.32),0_1px_4px_-1px_rgb(0_0_0/0.2)]";
