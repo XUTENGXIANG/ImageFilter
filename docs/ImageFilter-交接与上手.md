@@ -2,14 +2,14 @@
 
 > **给接手的新会话/协作者**：读完这一份即可开始改代码。深度证据（每条问题的代码行号、标定过程、社区调研来源）在 [ImageFilter-架构与机制走查.md](archive/ImageFilter-架构与机制走查.md)（已归档，写于 v1.0.1，结论以本文为准）。
 >
-> 最后更新：2026-12-26 · HEAD `185614a` · 版本 `1.3.1` · 分支 `master`
+> 最后更新：2026-12-27 · 版本 `1.4.0` · 分支 `master`（HEAD 见 `git log`，含审查批 4 提交与 1.4.0 版本/依赖/签名声明）
 >
 > **开发范围（2026-12-26 起）**：**Windows 单线开发**。macOS / Android 不再
 > 测试、不再新增内容；文中涉及它们的历史记录保留备查，不作为待办。
 >
-> **版本边界**：本文主体写于 v1.0.1，头部、代码地图与 §6 已于 2026-12-26
-> 对齐 v1.3.1（行数与命令数为当日实测）；1.1–1.3 的增量细节仍见
-> [项目日志](ImageFilter-项目日志.md) §七 / §十一–§十八。§6 每项已逐项
+> **版本边界**：本文主体写于 v1.0.1，头部、代码地图与 §6 已于 2026-12-27
+> 对齐 v1.4.0（行数与命令数为当日实测）；1.1–1.4 的增量细节仍见
+> [项目日志](ImageFilter-项目日志.md) §七 / §十一–§十九。§6 每项已逐项
 > 对照当前代码复核并标注结论。
 
 ---
@@ -21,8 +21,8 @@
 | 是什么 | SD 卡/相机照片的**初筛导入工具**：插卡 → 秒级预览 → 星级/AI 废片筛选 → 按模板归档。全程本地处理 |
 | 形态 | Tauri 2 桌面应用 + 内嵌 axum 图库服务 + Android Compose 客户端；单窗口 1200×800、**无边框 + transparent**，标题栏 React 自绘 |
 | 技术栈 | 前端 React 19 + TS 5.7 + Tailwind 4 + `@base-ui/react` + IconPark + i18next（无状态库/路由/动画库）；后端 Rust + rawler/WIC/tinydng(DNG) + zune-jpeg + **image_hasher** + kamadak-exif + tokio + sqlx(SQLite) + rayon + axum/mDNS；手机 Kotlin + Compose + Coil 3 + OkHttp |
-| 规模 | 后端约 22.8k 行 Rust（含测试）+ 前端约 10.7k 行 TS/TSX + Android 约 29k 行 Kotlin（含测试，历史存量）+ 一个 C++ DNG 桥接（2026-12-26 实测） |
-| 测试 | Rust `cargo test --lib` **202 通过 + 4 忽略** + `server_contract` **61**（2026-12-26 Linux 实测；契约测试中 1 条只读边车用例依赖 Windows 语义，Linux 上不成立，见 §6 复核说明）；前端 `tsc` / `vite build` 通过，仍无自动化测试 |
+| 规模 | 后端约 21.6k 行 Rust（`src-tauri/src`，含测试）+ 前端约 18.8k 行 TS/TSX + Android 约 29k 行 Kotlin（含测试，历史存量）+ 一个 C++ DNG 桥接（2026-12-27 实测） |
+| 测试 | Rust `cargo test --lib` **202 通过 + 4 忽略** + `server_contract` **61**（2026-12-26 Linux 实测；契约测试中 1 条只读边车用例依赖 Windows 语义，Linux 上不成立，见 §6 复核说明）；前端 `tsc` / `vite build` 通过 + vitest 5（`src/__tests__/` 26 个文件，纯函数级） |
 | 已知缺口 | **Lightroom HDR/全景合成的 JPEG XL DNG 无法预览**（见 §4.1）；§6 仍开项见该节复核结论；macOS / Android 已移出开发范围，不再验证 |
 
 **1.1–1.2 增量**：Lightroom 衔接、XMP 边车、mDNS 配对 + 浅色主题、高清预览提速、
@@ -75,21 +75,21 @@ cargo test --lib       # 在 src-tauri/ 下执行；202 通过 + 4 忽略（2026
 
 | 文件 | 行数 | 职责 |
 |---|---|---|
-| `src/lib.rs` | 571 | 命令注册（48 个）、asset scope 启动放行缓存目录、Mica 玻璃、SQLite 初始化、图库服务命令接线 |
-| `src/server/` | 10178 | 内嵌 axum 图库服务（mod 3971 / routes 1988 / media 1394 / network 930 / pairing 773 等；历史存量，Windows 单线下只维护不扩展） |
-| `src/xmp.rs` | 1451 | XMP 边车手写解析：评分/色标逐字节不变式写入 |
-| `src/scanner/images.rs` | 1209 | 三级解码（缩略图/预览/全图）+ 磁盘缓存 + JPEG 严格段解析 |
-| `src/lightroom.rs` | 1020 | Lightroom 探测与启动（仅 Windows） |
-| `src/importer.rs` | 999 | 导入引擎：模板、MD5 双向校验、绝不覆盖、写历史 |
-| `src/analyzer.rs` | 805 | **清晰度/曝光/重复**三大指标 + 标定助手测试；`metrics_of` 单次归一化+luma |
+| `src/lib.rs` | 672 | 命令注册（48 个）、asset scope 启动放行缓存目录、Mica 玻璃、SQLite 初始化、图库服务命令接线 |
+| `src/server/` | 10214 | 内嵌 axum 图库服务（mod 3991 / routes 2004 / media 1394 / network 930 / pairing 773 等；历史存量，Windows 单线下只维护不扩展） |
+| `src/xmp.rs` | 1460 | XMP 边车手写解析：评分/色标逐字节不变式写入 |
+| `src/scanner/images.rs` | 1392 | 三级解码（缩略图/预览/全图）+ 磁盘缓存 + JPEG 严格段解析 |
+| `src/lightroom.rs` | 1007 | Lightroom 探测与启动（仅 Windows） |
+| `src/importer.rs` | 1274 | 导入引擎：模板、MD5 双向校验、绝不覆盖、写历史 |
+| `src/analyzer.rs` | 1231 | **清晰度/曝光/重复**三大指标 + 标定助手测试；`metrics_of` 单次归一化+luma |
 | `src/mover.rs` | 698 | 手机端移动分类（半成功逐项返回；历史存量） |
-| `src/scanner/browse.rs` | 359 | 浏览/扫描/计数（含环检测、**计数代次取消**、固定盘跳过） |
-| `src/db.rs` | 332 | SQLite：`import_history` / `import_rules` |
-| `src/scanner/drives.rs` | 226 | 盘符枚举、卷标、IOCTL 弹出 |
-| `src/win_wic.rs` | 172 | Windows WIC RAW 解码 + Shell 缩略图（1GB 尺寸上限） |
+| `src/scanner/browse.rs` | 423 | 浏览/扫描/计数（含环检测、**计数代次取消**、固定盘跳过；browse/scan 阻塞 I/O 走 `spawn_blocking`） |
+| `src/db.rs` | 347 | SQLite：`import_history` / `import_rules` |
+| `src/scanner/drives.rs` | 419 | 盘符枚举、卷标、IOCTL 弹出、`drives-changed` 事件驱动 |
+| `src/win_wic.rs` | 173 | Windows WIC RAW 解码 + Shell 缩略图（1GB 尺寸上限） |
 | `src/scanner/mod.rs` | 70 | 支持扩展名表与扫描类型 |
 | `src/tinydng.rs` + `third_party/tinydng/bridge.cpp` | 65 + 137 | DNG 解码 FFI（**双侧**尺寸/位深/长度校验） |
-| `src/scanner/exif.rs` `exif_common.rs` | 68 + 31 | EXIF 字段读取与 Orientation 收敛 |
+| `src/scanner/exif.rs` `exif_common.rs` | 68 + 146 | EXIF 字段读取与 Orientation 收敛（`exif_common.rs` 在 `src/` 下，非 `scanner/`） |
 
 **命令面**（`lib.rs` 的 `generate_handler!`，共 **48 个**）：窗口/系统 `allow_asset_dir` `set_glass_bg` `get_os_capabilities` `open_macos_privacy_settings`；数据库 `get_import_history` `count_import_history` `get_rules` `save_rule`；扫描 `detect_drives` `open_folder` `eject_drive` `browse_directory` `count_folders` `scan_directory` `get_exif` `get_thumbnail_path` `get_full_image` `get_preview_image` `batch_thumbnails`；导入/分析 `import_photos` `analyze_photos` `find_duplicates` `stop_analysis`；XMP `read_decisions` `write_decisions` `probe_xmp_target`；Lightroom `probe_lightroom` `send_to_lightroom` `force_close_lightroom` `is_dir_empty`；图库服务（历史存量）`get_server_status` `set_server_enabled` `get_server_network_hints` `rotate_server_token` `add_share` `remove_share` `get_server_pairing_qr` `set_server_read_only` `get_server_clients` `open_pairing_window` `close_pairing_window` `pairing_status` `approve_pairing` `deny_pairing` `forget_paired_device` `sync_status` `approve_sync` `deny_sync`
 
@@ -97,13 +97,14 @@ cargo test --lib       # 在 src-tauri/ 下执行；202 通过 + 4 忽略（2026
 
 | 文件 | 行数 | 职责 |
 |---|---|---|
-| `useScanner.ts` | 1401 | **唯一业务状态源**：设备/树/照片/勾选/星级/导入/分析/预加载开关 |
-| `App.tsx` | 1262 | 三栏布局、右键菜单接线、快捷键、可见区预加载、Toast |
-| `viewer.tsx` | 612 | 查看器：渐进加载状态机、clip-path 动画、缩放旋转拖拽、评分 |
-| `components/` | 4496 | title-bar / photo-toolbar / import-bar / photo-card / exif-panel / folder-tree-item / settings-dialog（1373）/ help-* / pairing-dialog / sync-dialog / import-history-dialog / collapsible-bar / scroll-fade-zone / tip / ui/* 等 |
-| `index.css` | 510 | Tailwind 4 + OKLCh token；浅色主题靠**反转 `--color-zinc-*` 变量**实现 |
-| `i18n/` | 1101 | zh（537）/ en（527）/ index（37）；插值改为单括号 `{n}` |
-| `contextmenu.tsx` `panel.tsx` | 72 + 68 | 自绘右键菜单（**全项目唯一用 Radix 处**）、左右浮窗 |
+| `useScanner.ts` | 1495 | **唯一业务状态源**：设备/树/照片/勾选/星级/导入/分析/预加载开关；星级落盘统一走 `ratings-persist.ts` |
+| `App.tsx` | 1675 | 三栏布局、右键菜单接线、快捷键、可见区预加载、Toast、`openFolder` 统一入口 |
+| `viewer.tsx` | 1776 | 查看器：渐进加载状态机、clip-path 动画、缩放旋转拖拽、评分；百分比 ref 直写 |
+| `components/` | 6058 | title-bar / photo-toolbar / import-bar / photo-card / exif-panel / folder-tree-item / settings-dialog（1803）/ help-* / pairing-dialog / sync-dialog / import-history-dialog / collapsible-bar / scroll-fade-zone / tip / ui/* 等 |
+| `index.css` | 699 | Tailwind 4 + OKLCh token；浅色主题靠**反转 `--color-zinc-*` 变量**实现 |
+| `i18n/` | 1310 | zh（643）/ en（630）/ index（37）；插值改为单括号 `{n}` |
+| `contextmenu.tsx` `panel.tsx` | 73 + 200 | 自绘右键菜单（**全项目唯一用 Radix 处**）、左右浮窗（收展动画期关子树 blur） |
+| `motion/spring.ts` `grid-keyboard.ts` `ratings-persist.ts` | 691 + 48 + 58 | 弹簧状态机（FrameRateMonitor 低帧降级防锁死）/ 网格键盘算术导航 / 星级防抖落盘 |
 
 ---
 
@@ -168,10 +169,10 @@ AI 分析 → analyze_photos(串行+可中止) → find_duplicates(4 线程哈�
 - 连拍组内"最佳" = `(曝光是否正常, 清晰度)` 字典序最大。
 
 ### 4.6 安全模型
-asset 协议 scope **收紧为空**（`tauri.conf.json`），启动只放行缓存目录，用户浏览到的路径由前端调 `allow_asset_dir` **按需放行**；CSP 必须含 `img-src ... asset: http://asset.localhost`；capabilities 无 shell 权限；FFI 边界（tinydng Rust+C++ 双侧、WIC 1GB）不可删。
+asset 协议 scope **收紧为空**（`tauri.conf.json`），启动只放行缓存目录，用户浏览到的路径由前端调 `allow_asset_dir` **按需放行**；CSP 必须含 `img-src ... asset: http://asset.localhost`；capabilities 无 shell 权限；FFI 边界（tinydng Rust+C++ 双侧、WIC 1GB）不可删。图库服务批量端点（`decisions` 读写、`move`）单次数组上限 `MAX_BATCH_ITEMS = 5000`，超限整批 `badRequest`（防无界长任务，见 `server/routes.rs`）。
 
 ### 4.7 前端持久化 key
-`imagefilter-theme`（深/浅，index.html 有防闪脚本）、`-lang`、`-glass`、`-glass-opacity`、`-background-opacity`、`-preload-full`、`-ratings`（星级，JSON）、`-cols`（网格列数）。
+`imagefilter-theme`（深/浅，index.html 有防闪脚本）、`-lang`、`-glass`、`-glass-opacity`、`-background-opacity`、`-preload-full`、`-ratings`（星级，JSON）、`-cols`（网格列数）。星级写盘统一走 `src/ratings-persist.ts`（防抖 300ms + 关窗 `flush` + 失败 toast），key 常量 `RATINGS_STORAGE_KEY`；调用点别直接 `localStorage.setItem`，否则又回到「配额满静默丢星级」。
 
 ### 4.8 图库服务与 Android（1.2 新增）
 
@@ -212,13 +213,14 @@ asset 协议 scope **收紧为空**（`tauri.conf.json`），启动只放行缓�
 
 > **时点说明**：本清单原写于 v1.0.1；2026-12-26 对照 v1.3.1（`185614a`）
 > 代码逐项复核，结论分**已修 / 部分已修 / 仍开 / 范围外**四类，证据写在
-> 每行内。Windows 单线范围下，macOS / Android 相关项不再追踪。
+> 每行内；2026-12-27 又按审查批（`91f35a2`）复核了 P1-2（前端测试基建）
+> 与 P2-10（死代码清理）。Windows 单线范围下，macOS / Android 相关项不再追踪。
 
 ### P1 — 影响体验或有数据风险
 | # | 问题 | 结论（2026-12-26 复核） | 证据 / 建议 |
 |---|---|---|---|
 | 1 | **EXIF 读取对大文件是"全量进内存"** | **仍开** | `exif_common::open_exif` 仍是 `BufReader` + `read_from_container`，无文件头截断、无按路径缓存；`importer.rs:180/191` 模板变量仍两次 `first_text_field` 各读一遍。建议不变：只读文件头，或按路径缓存一次结果、导入时复用 |
-| 2 | **前端零测试** | **仍开** | `package.json` 无 test 脚本、无 vitest/jest 依赖，`src/` 下无 `*.test.*` / `*.spec.*`。建议不变：先测纯函数（`mergeChildren/applyCounts/updateHasSubdirs`），再考虑给 viewer 加 vitest |
+| 2 | **前端测试基建** | **已修** | 已有 vitest 5（`package.json` 的 `"test": "vitest run"` + `vitest.config.ts`）与 `src/__tests__/` 26 个测试文件（截至 `91f35a2`）；2026-12-27 审查批又补 `grid-keyboard` / `ratings-persist` / `spring` 纯函数测试。仍缺 viewer 状态机等组件级交互测试（纯函数已覆盖，组件级未覆盖） |
 | 3 | **`IOCTL_STORAGE_MEDIA_REMOVAL` 未真正生效** | **已修（待真机验证）** | 2026-12-27：`eject_drive` 已按 MSDN 传 `PREVENT_MEDIA_REMOVAL{FALSE}` 结构体，另加锁卷重试、失败解锁、`FILE_SHARE_DELETE`、导入中禁止弹出；同时插卡改事件驱动（`RegisterDeviceNotification` → `drives-changed`），轮询降为 30 秒兜底 |
 | 4 | **macOS 整条链未验证** | **范围外** | 2026-12-26 起 Windows 单线开发，macOS 不再测试、不再新增内容；此项关闭追踪，历史记录保留 |
 
@@ -230,7 +232,7 @@ asset 协议 scope **收紧为空**（`tauri.conf.json`），启动只放行缓�
 | 7 | `App.tsx` 预加载里有一处死取消逻辑（`setTimeout` 回调内 return 清理函数，返回值被丢弃） | **仍开** | `App.tsx` 预加载 effect 中 `setTimeout` 回调末尾仍有 `return () => { cancelled = true; }`，返回值被丢弃；真正生效的是版本号比较。建议不变：删掉以免误导 |
 | 8 | 无缩略图的 RAW 在 EXIF 面板显示空白 | **仍开** | `App.tsx` 的 `previewSrc` 无缩略图时仍直接 `convertFileSrc(selectedPhoto.path)`，未回落 `get_preview_image`。建议不变 |
 | 9 | 计数对**可移动卡**仍是 O(所有目录)，且每目录一次 `canonicalize` | **仍开** | `browse.rs::count_photos_recursive_inner` 每目录仍无条件 `canonicalize` 入 visited。建议不变：环检测只在 `is_symlink()` 时做 `canonicalize`（保留 depth 上限兜底） |
-| 10 | 一致性清理 | **部分已修** | 已修：`ui/input` 已被 `settings-dialog.tsx` 引用；`photo-card.tsx` 不再内联 `AnalysisResult`（类型收敛到 `types.ts`，`useScanner` 引用之）；设置页版本号改为构建期注入 `__APP_VERSION__`。仍开：`ui/badge` / `ui/separator` 仍零引用；`components.json` 仍写 `lucide` 与 `@react-bits`；版本号仍硬编码于 `package.json` / `tauri.conf.json` / `Cargo.toml`（+ 历史存量的 `android/version.properties`）共 4 处；`index.html` 仍固定 `lang="zh-CN"`；`App.tsx` 打开所在位置仍用只适用 Windows 的路径正则（Windows 单线下可接受，保留记录） |
+| 10 | 一致性清理 | **部分已修** | 已修：`ui/input` 已被 `settings-dialog.tsx` 引用；`photo-card.tsx` 不再内联 `AnalysisResult`（类型收敛到 `types.ts`，`useScanner` 引用之）；设置页版本号改为构建期注入 `__APP_VERSION__`；另清理了 raw_preview `PreviewSource`、lightroom `detail_of`、前端 `pickFolderForLightroom`、applog `logged_timed_sync` 等死代码（2026-12-27 审查批）。仍开：`ui/badge` / `ui/separator` 仍零引用；`components.json` 仍写 `lucide` 与 `@react-bits`；版本号仍硬编码于 `package.json` / `tauri.conf.json` / `Cargo.toml`（+ 历史存量的 `android/version.properties`）共 4 处；`index.html` 仍固定 `lang="zh-CN"`；`App.tsx` 打开所在位置仍用只适用 Windows 的路径正则（Windows 单线下可接受，保留记录） |
 | 11 | CSP 未显式声明 `object-src` / `base-uri` / `form-action` | **仍开** | `tauri.conf.json` 的 CSP 仍无此三项。建议不变：显式补上更稳妥 |
 | 12 | 某些读卡器会把 SD 卡报成 `fixed` → 该卡失去文件夹计数 | **仍开**（未实际遇到） | `browse.rs::is_bulk_volume` 仍只排除 `fixed`/`remote`。建议不变：若实际遇到，改成"体积/深度预算"而非按卷类型排除 |
 

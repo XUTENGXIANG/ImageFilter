@@ -637,3 +637,48 @@ JXL 头里 `xyb_encoded: true`，说明色度（X/Z）根本没被重建出来�
 5. **官网本地副本在 `A:/vibecoding/ImageFilter-Website`**（不是 README 里假设的空目录
    `A:/ImageFilter-Website`）。Cloudflare Pages 监听 `master`，push 即自动构建部署，
    不需要手动触发工作流。
+
+---
+
+## 十九、2026-12-27 · 代码审查批（4 个提交，已推送）
+
+### 19.1 这一批是什么
+
+v1.3.1 之后的一次**只读审查 → 修复落地**收尾批，共 4 个提交，全部在 `master`
+（已推送 `origin/master`，HEAD `91f35a2`）。定位是**硬化而非新功能**：依赖清理、
+阻塞 I/O 归位、静默失败转显式报错、批量上限、UI 语义令牌统一、动画低帧降级防锁死。
+
+| 提交 | 内容 |
+|---|---|
+| `728426a` | chore: 清理 Rust dead_code 警告（`raw_preview::PreviewSource`/`u32_at`、`lightroom::detail_of`、`applog::logged_timed_sync`、前端 `pickFolderForLightroom`） |
+| `6b155c0` | fix: 代码审查安全批 —— 依赖清理（sha2/indicatif/memmap2）、阻塞 I/O 归位 `spawn_blocking`、`open_folder` 失败回 Err、星级落盘失败告警、批量上限 5000、备份/缓存操作失败提示 |
+| `046ae34` | fix: UI 审查 P0+P1 —— 语义色令牌（emerald→brand / amber→warning / zinc→muted-foreground / red→danger）、查看器深色锁、弹窗 size 档（修 7 个弹窗被压回 384px）、焦点环、标题截断 |
+| `91f35a2` | perf(motion): 动画审查优化批 —— FLIP 降级、低帧防锁死（FrameRateMonitor 墙钟过期）、slide 冲量封顶、网格上下按键算术导航、查看器百分比 ref 直写、缩略图模糊层卸载 |
+
+### 19.2 关键机制变化（详见交接文档 §4.6 / §4.7）
+
+- **星级本机落盘**：新增 `src/ratings-persist.ts`，防抖合并（300ms）+ 关窗 `flush`；
+  失败不再 `catch {}` 静默，走 `onError` → toast「星级落盘失败」。key 收敛到
+  `RATINGS_STORAGE_KEY`（`imagefilter-ratings`）常量。
+- **图库服务批量上限**：`server/routes.rs` 新增 `MAX_BATCH_ITEMS = 5000`，
+  `decisions` 读写 / `move` 超限整批 `badRequest`，防无界长任务。
+- **`open_folder` 契约变更**：后端从 `()` 改为 `Result<(), String>`，spawn 失败回 Err；
+  前端统一 `openFolder()` 入口，四处调用共用，失败 toast，不再静默没反应。
+- **低帧降级防锁死**：`motion/spring.ts` 的 `FrameRateMonitor` 加墙钟过期 + EMA 时间衰减，
+  修掉旧实现「降级后 decorative 全被跳过 → 调度器停转 → EMA 冻在慢帧值 → 再也恢复不了」的锁死。
+- **网格键盘导航**：新增 `src/grid-keyboard.ts`，用列数算术（±cols）替代对全量卡片
+  `getBoundingClientRect` 找视觉行最近者，消掉大文件夹按键瞬间的主线程尖峰。
+- **查看器渲染优化**：缩放百分比改 ref 直写 `textContent`（不再逐 1% setState 重渲染）；
+  `scale/pixelView/fit` 加值不变守卫；缩略图模糊层淡出落定后卸载。
+
+### 19.3 落地（1.4.0）
+
+- 本地 `master` 已 `git pull --ff-only` 快进到 `91f35a2`。
+- 依赖升级（`@tauri-apps/plugin-dialog` `^2 → ^2.9.0`、`@tauri-apps/plugin-fs`
+  `^2 → ^2.8.0`）随 1.4.0 一并提交。
+- 版本号升 `1.4.0`（5 处：`package.json` / `tauri.conf.json` / `Cargo.toml` /
+  `Cargo.lock` / `android/version.properties`，`versionCode` 7 → 8）。
+- 前端测试基建此前已落地（vitest 5 + `src/__tests__/` 26 个文件），本批又补
+  `grid-keyboard` / `ratings-persist` / `spring` 三个纯函数测试 —— 交接文档 §6 P1-2
+  「前端零测试」旧结论已作废（见该条复核更新）。
+- 审查未发现阻塞性 bug。
