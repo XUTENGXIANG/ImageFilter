@@ -10,6 +10,7 @@ import type { XmpMode, XmpStatus } from "../xmp";
 import type { LrcSendMode } from "../lightroom";
 import type { LightroomProbe } from "../types";
 import { SettingsDialog } from "./settings-dialog";
+import { DEFAULT_THEME_PREF, normalizeThemePref, resolveTheme, type ThemePref } from "../theme";
 import { Setting, Sun, Moon, Close } from "@icon-park/react";
 import { Tip } from "./tip";
 
@@ -99,7 +100,21 @@ export function TitleBar({
     return () => window.removeEventListener("keydown", handler);
   }, []);
   // 主题/语言/玻璃透明度 — key 与 index.html 防闪脚本一致(imagefilter-*)
-  const [theme, setTheme] = useLocalStorageSetting<"dark" | "light">("imagefilter-theme", "dark");
+  // 主题三档(深/浅/跟随系统), 新用户默认浅色, 已存偏好不强改(theme.ts)
+  const [themeRaw, setTheme] = useLocalStorageSetting<ThemePref>("imagefilter-theme", DEFAULT_THEME_PREF);
+  const themePref = normalizeThemePref(themeRaw);
+  const [systemDark, setSystemDark] = useState(
+    () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-color-scheme: dark)").matches,
+  );
+  useEffect(() => {
+    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+    if (!mq) return;
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    setSystemDark(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  const theme = resolveTheme(themePref, systemDark);
   const [lang, setLang] = useLocalStorageSetting<Lang>("imagefilter-lang", "zh");
   const [glassOpacity, setGlassOpacity] = useLocalStorageNumber("imagefilter-glass-opacity", 70, 0, 100);
 
@@ -248,7 +263,7 @@ export function TitleBar({
       <SettingsDialog
         open={showSettings}
         onOpenChange={setShowSettings}
-        theme={theme}
+        theme={themePref}
         onThemeChange={setTheme}
         lang={lang}
         onLangChange={changeLang}

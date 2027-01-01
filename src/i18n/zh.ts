@@ -58,6 +58,7 @@ export default {
     theme: "主题",
     dark: "深色",
     light: "浅色",
+    system: "跟随系统",
     language: "语言",
     preload: "可见区域全图预加载",
     autoAdvance: "评分后自动前进",

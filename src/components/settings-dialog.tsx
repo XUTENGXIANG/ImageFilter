@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Moon, Right, ScanCode, Sun, Setting, Platte, FolderOpen, ImportAndExport, Phone, Info, Help } from "@icon-park/react";
+import { Right, ScanCode, Setting, Platte, FolderOpen, ImportAndExport, Phone, Info, Help } from "@icon-park/react";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -35,6 +35,7 @@ import {
   type PairingStatus,
 } from "../lib/pairing";
 import type { Lang } from "../i18n";
+import type { ThemePref } from "../theme";
 import { xmpErrKey, type XmpMode, type XmpStatus } from "../xmp";
 import type { LrcSendMode } from "../lightroom";
 import { PRIVACY_POLICY_EN, PRIVACY_POLICY_ZH } from "../privacy-policy";
@@ -45,8 +46,8 @@ import type { LightroomProbe } from "../types";
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  theme: "dark" | "light";
-  onThemeChange: (t: "dark" | "light") => void;
+  theme: ThemePref;
+  onThemeChange: (t: ThemePref) => void;
   lang: Lang;
   onLangChange: (l: Lang) => void;
   preloadFull: boolean;
@@ -564,7 +565,7 @@ function ServerPanel({ open }: { open: boolean }) {
         : t("server.offNote");
 
   return (
-    <div className="min-w-0 border-t border-border pt-3 space-y-2">
+    <div className="min-w-0 space-y-2">
       {/* 标题行: 状态点 + 标题 + 开/关胶囊 + 开关。开关是**用户的选择**, 胶囊是"这一份选择
           在盘上写着什么", 状态行是"此刻的真相" —— 三者一起才说清, 因为"开着但没在跑"正是最
           需要被看见的那个组合。 */}
@@ -965,7 +966,8 @@ function ServerPanel({ open }: { open: boolean }) {
 
       {/* 共享目录: 列表可删 + 一行"输入 / 浏览 / 添加"。空列表不是"没问题", 而是
           "谁都访问不了" —— 所以说的是 shareEmpty 那句话, 而不是一个空框。 */}
-      <div className="space-y-1 border-t border-border pt-2">
+      <div className="space-y-1 pt-1">
+        <SettingSeparator />
         <p className="text-xs text-muted-foreground">{t("server.sharesLabel")}</p>
         {shares.length === 0 ? (
           <p className="text-xs text-muted-foreground">{t("server.shareEmpty")}</p>
@@ -1017,7 +1019,8 @@ function ServerPanel({ open }: { open: boolean }) {
 
       {/* 排查清单默认收起: 它不是每天都看的东西, 但连不上的时候要在同一屏里能找到
           (所以标题一直在, 点开就是那三条)。 */}
-      <div className="border-t border-border pt-2">
+      <div className="pt-1">
+        <SettingSeparator />
         <button
           type="button"
           aria-expanded={showTips}
@@ -1037,6 +1040,15 @@ function ServerPanel({ open }: { open: boolean }) {
       </div>
     </div>
   );
+}
+
+/** 选项间分隔: 不连续小横条(2027-01-01 用户要求, 调研模仿)。
+ *  同类做法: iOS/macOS 分组列表用 1px hairline 内缩对齐文字、Material 内缩
+ *  divider 两端留白、Win11 设置卡片内分隔线不横贯; 共性是线比内容短一截、
+ *  低透明度不抢眼。IF 行无前置图标, 故左端对齐标题参考线, 右端停在控件前
+ *  64px 处断开, 1px、border 70% 透明度(深色 white/10%→7%, 浅色 zinc 浅灰)。 */
+function SettingSeparator() {
+  return <div aria-hidden="true" className="mr-16 h-px bg-border/70" />;
 }
 
 /** 设置项行: 标题 + 右侧控件。说明小字 2027-01-01 按用户要求全删;
@@ -1409,18 +1421,18 @@ export function SettingsDialog({
               ] as const}
             />
           </SettingRow>
+          <SettingSeparator />
 
           <SettingRow title={t("settings.theme")}>
-            <button
-              type="button"
-              onClick={() => onThemeChange(theme === "dark" ? "light" : "dark")}
-              className="px-3 py-1.5 rounded-2xl border border-border text-sm hover:bg-muted flex items-center gap-1.5 transition-colors focus-ring"
-            >
-              {theme === "dark"
-                ? <Moon theme="outline" size={16} strokeWidth={4} />
-                : <Sun theme="outline" size={16} strokeWidth={4} />}
-              {theme === "dark" ? t("settings.dark") : t("settings.light")}
-            </button>
+            <SegmentedControl
+              value={theme}
+              onChange={onThemeChange}
+              options={[
+                { value: "light", label: t("settings.light") },
+                { value: "dark", label: t("settings.dark") },
+                { value: "system", label: t("settings.system") },
+              ] as const}
+            />
           </SettingRow>
 
           </>)}
@@ -1428,14 +1440,17 @@ export function SettingsDialog({
           <SettingRow title={t("settings.preload")}>
             <Toggle checked={preloadFull} onChange={onTogglePreloadFull} />
           </SettingRow>
+          <SettingSeparator />
 
           <SettingRow title={t("settings.autoAdvance")}>
             <Toggle checked={autoAdvance} onChange={onToggleAutoAdvance} />
           </SettingRow>
+          <SettingSeparator />
 
           <SettingRow title={t("settings.showCounts")}>
             <Toggle checked={showCounts} onChange={onToggleShowCounts} />
           </SettingRow>
+          <SettingSeparator />
 
           <SettingRow title={t("settings.gridFit")}>
             <SegmentedControl
@@ -1465,6 +1480,7 @@ export function SettingsDialog({
               ] as const}
             />
           </SettingRow>
+          <SettingSeparator />
 
           {/* Phase 7: Lightroom 衔接。三段式与上面的 XMP 行同一套写法。
               探不到 LrC → 整行显示"未检测到"并给一个"重新检测"(用户可能刚装上)。
@@ -1519,6 +1535,7 @@ export function SettingsDialog({
           >
             <Toggle checked={transparentBg} onChange={onToggleTransparentBg} disabled={micaUnsupported} />
           </SettingRow>
+          <SettingSeparator />
 
           <SettingRow title={t("settings.transparentBgOpacity")} dimmed={!transparentBg}>
             <OpacitySlider
@@ -1528,6 +1545,7 @@ export function SettingsDialog({
               label={t("settings.transparentBgOpacity")}
             />
           </SettingRow>
+          <SettingSeparator />
 
           <SettingRow title={t("settings.backgroundOpacity")} dimmed={!transparentBg}>
             <OpacitySlider

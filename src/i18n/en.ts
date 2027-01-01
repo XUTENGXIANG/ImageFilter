@@ -55,6 +55,7 @@ export default {
     theme: "Theme",
     dark: "Dark",
     light: "Light",
+    system: "System",
     language: "Language",
     preload: "Preload visible full images",
     autoAdvance: "Auto-advance after rating",
