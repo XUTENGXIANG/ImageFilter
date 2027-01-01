@@ -238,18 +238,6 @@ where
     result
 }
 
-/// [`logged_timed`] 的同步版(同步命令/阻塞函数用)。
-pub fn logged_timed_sync<T, E, F>(command: &str, f: F) -> Result<T, E>
-where
-    E: std::fmt::Display,
-    F: FnOnce() -> Result<T, E>,
-{
-    let started = std::time::Instant::now();
-    let result = f();
-    log_timed_outcome(command, started.elapsed().as_millis(), &result);
-    result
-}
-
 fn log_timed_outcome<T, E: std::fmt::Display>(command: &str, elapsed_ms: u128, result: &Result<T, E>) {
     match result {
         Ok(_) => tracing::info!(
@@ -382,14 +370,6 @@ mod tests {
         assert!(should_log_sample(SAMPLE_LOG_LIMIT));
         assert!(!should_log_sample(SAMPLE_LOG_LIMIT + 1));
         assert!(!should_log_sample(10_000));
-    }
-
-    #[test]
-    fn logged_timed_sync_passes_through() {
-        let ok: Result<i32, String> = logged_timed_sync("cmd", || Ok(7));
-        assert_eq!(ok.unwrap(), 7);
-        let err: Result<i32, String> = logged_timed_sync("cmd", || Err("boom".to_string()));
-        assert_eq!(err.unwrap_err(), "boom");
     }
 
     #[tokio::test]

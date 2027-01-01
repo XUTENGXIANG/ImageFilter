@@ -49,18 +49,6 @@ const LRU_MAX_ENTRIES: usize = 24;
 /// 流式扫描分块大小。
 const SCAN_CHUNK: usize = 8 * 1024 * 1024;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum PreviewSource {
-    /// TIFF IFD 定点定位(ARW/NEF/DNG/CR2/ORF/RW2/PEF/SRW)
-    TiffIfd,
-    /// CR3 的 PRVW/THMB box
-    Cr3Box,
-    /// RAF 文件头偏移
-    RafHeader,
-    /// 流式 SOI 扫描兜底
-    ScanFallback,
-}
-
 #[derive(Debug, Clone)]
 pub(crate) struct EmbeddedPreview {
     pub width: u32,
@@ -70,7 +58,6 @@ pub(crate) struct EmbeddedPreview {
     /// 容器里声明的 Orientation(1–8); 扫描兜底/无标签时为 None,
     /// 调用方需自行回退 EXIF 读取。
     pub orientation: Option<u16>,
-    pub source: PreviewSource,
 }
 
 // ── 内存 LRU ────────────────────────────────────────────────────────
@@ -353,14 +340,6 @@ impl TiffReader<'_> {
             u16::from_be_bytes([b[0], b[1]])
         })
     }
-    fn u32_at(&mut self, off: u64) -> Option<u32> {
-        let b = read_at(self.file, off, 4)?;
-        Some(if self.le {
-            u32::from_le_bytes([b[0], b[1], b[2], b[3]])
-        } else {
-            u32::from_be_bytes([b[0], b[1], b[2], b[3]])
-        })
-    }
     fn parse_u16(&self, b: &[u8]) -> u16 {
         if self.le {
             u16::from_le_bytes([b[0], b[1]])
@@ -487,7 +466,7 @@ fn extract_tiff(file: &mut File, file_len: u64, magic: &[u8; 16], min_edge: u32)
         }
     }
 
-    pick_best_candidate(reader.file, file_len, &candidates, orientation, PreviewSource::TiffIfd, min_edge)
+    pick_best_candidate(reader.file, file_len, &candidates, orientation, min_edge)
 }
 
 /// 候选逐个只读头部验 SOF, 取面积最大者整段读出并验完整性。
@@ -496,7 +475,6 @@ fn pick_best_candidate(
     file_len: u64,
     candidates: &[(u64, u64)],
     orientation: Option<u16>,
-    source: PreviewSource,
     min_edge: u32,
 ) -> Option<EmbeddedPreview> {
     let mut valid: Vec<(u64, u32, u32, u64, u64)> = Vec::new();
@@ -536,7 +514,6 @@ fn pick_best_candidate(
         height: h,
         bytes: Arc::new(bytes),
         orientation,
-        source,
     })
 }
 
@@ -546,7 +523,7 @@ fn extract_raf(file: &mut File, file_len: u64) -> Option<EmbeddedPreview> {
     let head = read_at(file, 84, 8)?;
     let off = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as u64;
     let len = u32::from_be_bytes([head[4], head[5], head[6], head[7]]) as u64;
-    pick_best_candidate(file, file_len, &[(off, len)], None, PreviewSource::RafHeader, 0)
+    pick_best_candidate(file, file_len, &[(off, len)], None, 0)
 }
 
 // ── CR3 (ISO-BMFF) ──────────────────────────────────────────────────
@@ -607,7 +584,7 @@ fn extract_cr3(file: &mut File, file_len: u64) -> Option<EmbeddedPreview> {
     if candidates.is_empty() {
         return None;
     }
-    pick_best_candidate(file, file_len, &candidates, None, PreviewSource::Cr3Box, 0)
+    pick_best_candidate(file, file_len, &candidates, None, 0)
 }
 
 // ── 流式扫描兜底 ────────────────────────────────────────────────────
@@ -672,7 +649,6 @@ fn scan_fallback(file: &mut File, file_len: u64) -> Option<EmbeddedPreview> {
                                 height: h,
                                 bytes: Arc::new(bytes),
                                 orientation: None,
-                                source: PreviewSource::ScanFallback,
                             });
                         }
                         // 跳过整个已确认区段(含其内部缩略图)
@@ -779,7 +755,6 @@ mod tests {
             let got = extract(&path).expect("应提取到内嵌预览");
             assert_eq!((got.width, got.height), (800, 600));
             assert_eq!(got.orientation, Some(6));
-            assert_eq!(got.source, PreviewSource::TiffIfd);
             assert_eq!(&got.bytes[..], &jpeg[..]);
             let _ = std::fs::remove_file(&path);
         }
@@ -815,7 +790,6 @@ mod tests {
         let path = write_temp("scan.nef", &raw);
         let got = extract(&path).expect("扫描兜底应找到");
         assert_eq!((got.width, got.height), (640, 480));
-        assert_eq!(got.source, PreviewSource::ScanFallback);
         assert_eq!(&got.bytes[..], &jpeg[..]);
         let _ = std::fs::remove_file(&path);
     }
@@ -858,7 +832,6 @@ mod tests {
         let path = write_temp("synth.cr3", &v);
         let got = extract(&path).expect("CR3 PRVW 应提取");
         assert_eq!((got.width, got.height), (720, 480));
-        assert_eq!(got.source, PreviewSource::Cr3Box);
         let _ = std::fs::remove_file(&path);
     }
 
@@ -874,7 +847,6 @@ mod tests {
         let path = write_temp("synth.raf", &v);
         let got = extract(&path).expect("RAF 应提取");
         assert_eq!((got.width, got.height), (600, 400));
-        assert_eq!(got.source, PreviewSource::RafHeader);
         let _ = std::fs::remove_file(&path);
     }
 
@@ -897,7 +869,6 @@ mod tests {
                     height: 1,
                     bytes: Arc::new(vec![0u8; size]),
                     orientation: None,
-                    source: PreviewSource::ScanFallback,
                 },
             )
         };
@@ -970,11 +941,10 @@ mod tests {
         for f in &files {
             if let Some(p) = extract(f) {
                 println!(
-                    "{} {}x{} source={:?} jpegMB={:.2}",
+                    "{} {}x{} jpegMB={:.2}",
                     f.file_name().unwrap().to_string_lossy(),
                     p.width,
                     p.height,
-                    p.source,
                     p.bytes.len() as f64 / 1_048_576.0
                 );
             }
