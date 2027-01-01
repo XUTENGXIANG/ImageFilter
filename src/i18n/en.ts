@@ -28,6 +28,7 @@ export default {
   settings: {
     title: "Settings",
     cat: { general: "General", appearance: "Appearance", browse: "Browse & cull", import: "Import & handoff", companion: "Phone companion", help: "Guide", about: "About" },
+    catDesc: { general: "Language and theme", appearance: "Glass effect and transparency", browse: "Preloading, auto-advance, and grid display", import: "XMP sidecars and Lightroom handoff", companion: "LAN pairing and shared folders", help: "Shortcuts and how to use ImageFilter" },
     subtitle: "ImageFilter application settings",
     version: "Version {v}",
     // Update check (version compare only, no download). The button label doubles as the status.

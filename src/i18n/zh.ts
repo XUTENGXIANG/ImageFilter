@@ -31,6 +31,7 @@ export default {
   settings: {
     title: "设置",
     cat: { general: "通用", appearance: "外观", browse: "浏览与选片", import: "导入与衔接", companion: "手机伴侣", help: "使用说明", about: "关于" },
+    catDesc: { general: "语言与主题", appearance: "毛玻璃与透明度", browse: "预加载、自动前进与网格显示", import: "XMP 边车与 Lightroom 衔接", companion: "局域网配对与共享目录", help: "快捷键与操作说明" },
     subtitle: "ImageFilter 应用设置",
     version: "版本 {v}",
     // 检查更新(只比版本号, 不下载不安装)。五种状态复用同一个按钮, 按钮字面即状态

@@ -1227,7 +1227,7 @@ export function SettingsDialog({
   const indicatorHandleRef = useRef<SpringHandle | null>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const paneHandleRef = useRef<SpringHandle | null>(null);
-  const paneTitleRef = useRef<HTMLHeadingElement>(null);
+  const paneTitleRef = useRef<HTMLDivElement>(null);
   const paneTitleHandleRef = useRef<SpringHandle | null>(null);
   const catIcons: Record<SettingsCategoryId, React.ReactNode> = {
     general: <Setting theme="outline" size={14} strokeWidth={4} />,
@@ -1376,17 +1376,9 @@ export function SettingsDialog({
               关闭按钮底下重叠(2027-01-01 用户截图)。带本身不滚动, 滚动区
               从带下方开始, 长内容(手机伴侣)滚动时也不会从按钮底下穿过。
               高度几何见 settings-layout.ts(有单测钉住)。 */}
-          {/* 页面标题住在避让带左侧: 填掉顶部空白(2027-01-01 用户截图),
-              与右上角关闭按钮各占一边不冲突, 也不占滚动内容高度。
-              文案与左导航同一 i18n 键, 选中态天然一致。 */}
-          <div className="flex shrink-0 items-center px-5" style={{ height: SETTINGS_CLOSE_RESERVE_PX }}>
-            <h2
-              ref={paneTitleRef}
-              className="text-[15px] leading-snug font-semibold tracking-[-0.01em] text-foreground"
-            >
-              {t(`settings.cat.${cat}`)}
-            </h2>
-          </div>
+          {/* 避让带只留关闭按钮(方案 B, 2027-01-01 用户选定): 标题曾住带内
+              与关闭按钮同行, 像第二个弹窗标题且与左导航重复, 已移入内容流。 */}
+          <div aria-hidden="true" className="shrink-0" style={{ height: SETTINGS_CLOSE_RESERVE_PX }} />
           <div className="min-h-0 flex-1 overflow-auto no-scrollbar">
         {/* Phase 7 加了第 10 行(Lightroom), 而那一段又比其他行高一档(三档按钮 + 重新检测)。
             为守住"一屏放下、不出现滚动条"这条前置约束, 行距 3→2 并同步把这一行的
@@ -1397,6 +1389,19 @@ export function SettingsDialog({
             按钮直接跑到框外。给它一个 min-w-0, 轨道就老老实实按 420px 算, 里面的 truncate /
             break-words 才真的生效。 */}
         <div ref={paneRef} className="min-w-0 space-y-3 px-5 pb-5 pt-1">
+          {/* 页面标题在内容流第一行(方案 B): 18px 大标题 + 11px 灰副说明,
+              长页随内容滚走; 关于页已有大图标中轴纵排, 不再加大标题。
+              mb-1.5 + space-y-3 = 标题块与首个设置项隔 18px。 */}
+          {cat !== "about" && (
+            <div ref={paneTitleRef} className="mb-1.5">
+              <h2 className="text-[18px] leading-snug font-semibold tracking-[-0.01em] text-foreground">
+                {t(`settings.cat.${cat}`)}
+              </h2>
+              <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
+                {t(`settings.catDesc.${cat}`)}
+              </p>
+            </div>
+          )}
           {cat === "general" && (<>
           <SettingRow title={t("settings.language")} desc={t("settings.languageDesc")}>
             <SegmentedControl

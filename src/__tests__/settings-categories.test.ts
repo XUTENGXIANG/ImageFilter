@@ -57,6 +57,18 @@ describe("SETTINGS_CATEGORIES 设置分类", () => {
     expect(ALL_SETTING_ITEMS).toEqual(SETTINGS_CATEGORIES.flatMap((c) => [...c.items]));
   });
 
+  it("除关于外每类在中英文都有非空副说明(settings.catDesc.<id>)", () => {
+    for (const c of SETTINGS_CATEGORIES) {
+      if (c.id === "about") continue;
+      const zhDesc = (zh.settings.catDesc as Record<string, string>)[c.id];
+      const enDesc = (en.settings.catDesc as Record<string, string>)[c.id];
+      expect(typeof zhDesc).toBe("string");
+      expect(zhDesc.length).toBeGreaterThan(0);
+      expect(typeof enDesc).toBe("string");
+      expect(enDesc.length).toBeGreaterThan(0);
+    }
+  });
+
   it("每类在中英文都有非空标题(settings.cat.<id>)", () => {
     for (const c of SETTINGS_CATEGORIES) {
       const zhLabel = (zh.settings.cat as Record<string, string>)[c.id];
