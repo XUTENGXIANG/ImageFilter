@@ -71,7 +71,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU2NUYyMkVFNEYzQ0UzM0EKUldRNjR6eFA3aUpmVmp2WmlxYU9CaE9LdEFoRGVGUGN2NGtacGdWUVR4RVZQM0xZR04rY0NtMTkK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDJFREYzNDRGRjlGM0NEMjcKUldRbnpmUDVUelRmTHVINllYYWFkbVZEU3BjTG9oVitvUHB1djdCanRLaVp2aXRXMU9ndmxsR2QK",
       "endpoints": [
         "https://github.com/XUTENGXIANG/ImageFilter/releases/latest/download/latest.json"
       ],
