@@ -1,10 +1,10 @@
 // Copyright (c) 2026 XUTENGXIANG
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// 隐私协议正文(草稿, 待作者确认)。与交付草稿 IF-隐私协议草稿.md 一致;
+// 隐私协议正文(2027-01-01 作者确认定稿)。与交付文件 IF-隐私协议.md 一致;
 // 口径按代码事实核对: 本地运行/无遥测/伴侣局域网明文 HTTP/更新查 GitHub。
 // 长正文不进 i18n 词条文件(会淹没界面文案), 按语言整段存放; 入口标签走 i18n。
 
-export const PRIVACY_POLICY_ZH = `最后更新：2027-01-01（草稿）
+export const PRIVACY_POLICY_ZH = `最后更新：2027-01-01
 
 ImageFilter（以下简称「本软件」）是一款在本地运行的照片筛图与导入工具。本协议说明本软件处理哪些数据、数据存在哪里、以及哪些情况下会发生网络通信。
 
@@ -37,7 +37,7 @@ ImageFilter（以下简称「本软件」）是一款在本地运行的照片筛
 9. 联系方式
 如对本协议有疑问，请通过 GitHub 仓库 Issues 联系：https://github.com/XUTENGXIANG/ImageFilter/issues`;
 
-export const PRIVACY_POLICY_EN = `Last updated: 2027-01-01 (draft)
+export const PRIVACY_POLICY_EN = `Last updated: 2027-01-01
 
 ImageFilter ("the Software") is a photo culling and import tool that runs locally. This policy explains what data the Software handles, where it is stored, and when network communication occurs.
 

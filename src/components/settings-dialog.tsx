@@ -1110,7 +1110,7 @@ export function SettingsDialog({
   // 自动更新插件查到的待安装更新; 有值时按钮再点一下就是下载安装
   const [pendingUpdate, setPendingUpdate] = useState<Update | null>(null);
   const [installPct, setInstallPct] = useState<number | null>(null);
-  // 关于页隐私协议弹窗(草稿正文见 privacy-policy.ts)
+  // 关于页隐私协议弹窗(正文见 privacy-policy.ts)
   const [privacyOpen, setPrivacyOpen] = useState(false);
 
   useEffect(() => {
@@ -1586,12 +1586,12 @@ export function SettingsDialog({
         </div>
       </DialogContent>
     </Dialog>
-    {/* 隐私协议(草稿): 正文与交付草稿一致, 弹窗内滚动阅读 */}
+    {/* 隐私协议: 正文与交付文件一致, 弹窗内滚动阅读 */}
     <Dialog open={privacyOpen} onOpenChange={setPrivacyOpen}>
       <DialogContent stagger className="w-[640px] sm:max-w-[640px] max-h-[85vh]">
         <DialogHeader>
           <DialogTitle>{t("settings.privacyPolicy")}</DialogTitle>
-          <DialogDescription>{t("settings.privacyDraftNote")}</DialogDescription>
+          <DialogDescription>{t("settings.privacyPolicyNote")}</DialogDescription>
         </DialogHeader>
         <div className="min-h-0 overflow-auto no-scrollbar pr-1">
           <p className="whitespace-pre-line text-[13px] leading-relaxed text-muted-foreground">
