@@ -23,6 +23,13 @@ export default {
     installNow: "Update now",
     later: "Later",
     close: "Close",
+    backgroundDownloading: "Downloading version {v} in the background…",
+    backgroundDownloadingPct: "Downloading version {v} in the background… {n}%",
+    hide: "Hide",
+    readyTitle: "Version {v} downloaded",
+    readyBody: "The update has been downloaded in the background. Restart the app to install it.",
+    restartInstall: "Restart to install",
+    installing: "Installing update, the app will restart shortly…",
   },
 
   settings: {

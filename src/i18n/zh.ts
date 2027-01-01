@@ -25,6 +25,13 @@ export default {
     installNow: "立即更新",
     later: "以后再说",
     close: "关闭",
+    backgroundDownloading: "正在后台下载新版本 {v}…",
+    backgroundDownloadingPct: "正在后台下载新版本 {v}… {n}%",
+    hide: "隐藏",
+    readyTitle: "新版本 {v} 已下载",
+    readyBody: "更新已在后台下载完成，重启应用即可安装。",
+    restartInstall: "重启安装",
+    installing: "正在安装更新，应用即将重启…",
   },
 
   // ── 设置面板 ──
