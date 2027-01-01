@@ -5,7 +5,7 @@ import { ALL_SETTING_ITEMS, SETTINGS_CATEGORIES } from "../components/settings-c
 import zh from "../i18n/zh";
 import en from "../i18n/en";
 
-// 设置分类重构的防丢项钉子: 原设置页全部 15 项必须恰好各归一类。
+// 设置分类重构的防丢项钉子: 原设置页全部 16 项必须恰好各归一类。
 // 新增设置项时先在这里登记全集, 再在 settings-categories.ts 归类,
 // 最后才在 settings-dialog.tsx 渲染 —— 顺序反了就会重演"重构丢一行"。
 const EXPECTED_BY_CATEGORY: Record<string, string[]> = {
@@ -14,18 +14,20 @@ const EXPECTED_BY_CATEGORY: Record<string, string[]> = {
   browse: ["preload", "autoAdvance", "showCounts", "gridFit"],
   import: ["xmpMode", "lrcMode"],
   companion: ["serverPanel"],
+  help: ["helpGuide"],
   about: ["version", "checkUpdate", "openLogs"],
 };
 const EXPECTED_ALL = Object.values(EXPECTED_BY_CATEGORY).flat();
 
 describe("SETTINGS_CATEGORIES 设置分类", () => {
-  it("恰好 6 类, 顺序与左导航一致", () => {
+  it("恰好 7 类, 顺序与左导航一致", () => {
     expect(SETTINGS_CATEGORIES.map((c) => c.id)).toEqual([
       "general",
       "appearance",
       "browse",
       "import",
       "companion",
+      "help",
       "about",
     ]);
   });
@@ -37,8 +39,8 @@ describe("SETTINGS_CATEGORIES 设置分类", () => {
     }
   });
 
-  it("全集 15 项无遗漏: 与登记表集合相等", () => {
-    expect(ALL_SETTING_ITEMS).toHaveLength(15);
+  it("全集 16 项无遗漏: 与登记表集合相等", () => {
+    expect(ALL_SETTING_ITEMS).toHaveLength(16);
     expect([...ALL_SETTING_ITEMS].sort()).toEqual([...EXPECTED_ALL].sort());
   });
 

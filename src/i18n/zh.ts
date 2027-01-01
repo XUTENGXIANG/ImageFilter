@@ -30,7 +30,7 @@ export default {
   // ── 设置面板 ──
   settings: {
     title: "设置",
-    cat: { general: "通用", appearance: "外观", browse: "浏览与选片", import: "导入与衔接", companion: "手机伴侣", about: "关于" },
+    cat: { general: "通用", appearance: "外观", browse: "浏览与选片", import: "导入与衔接", companion: "手机伴侣", help: "使用说明", about: "关于" },
     subtitle: "ImageFilter 应用设置",
     version: "版本 {v}",
     // 检查更新(只比版本号, 不下载不安装)。五种状态复用同一个按钮, 按钮字面即状态
@@ -38,6 +38,12 @@ export default {
     checkUpdateHint: "与 GitHub 上最新正式版比对版本号",
     openLogs: "打开日志文件夹",
     openLogsHint: "排查问题时把日志文件发给开发者",
+    copyright: "Copyright © 2026 XUTENGXIANG",
+    privacyPolicy: "隐私协议",
+    privacyPolicyHint: "本地运行、不上传照片的说明（草稿）",
+    openSourceLicense: "开源协议 AGPL-3.0-or-later",
+    openSourceLicenseHint: "在 GitHub 查看 LICENSE 全文",
+    privacyDraftNote: "草稿：待作者确认，尚未正式生效。",
     checkingUpdate: "正在检查…",
     updateLatest: "已是最新",
     updateLatestHint: "已经是最新正式版（点击可重新检查）",
@@ -156,6 +162,10 @@ export default {
     peaking: "焦点峰值开关",
     clipping: "高光/阴影警告开关",
     openSheet: "打开 / 关闭本速查",
+    selectAllVisible: "全选可见照片",
+    clearSelection: "取消选择",
+    refreshFolder: "刷新当前文件夹",
+    openSettings: "打开设置",
   },
 
   // ── 导入完成报告 ──

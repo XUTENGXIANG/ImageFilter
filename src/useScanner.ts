@@ -472,6 +472,13 @@ export function useScanner() {
     recordPatch({ kind: "selection", paths: all, prev: prevPaths, next: all });
   }, [photos, recordPatch, selectPaths]);
 
+  // Ctrl+A: 只选当前可见(筛选后)的照片, 不是文件夹全部
+  const selectVisiblePaths = useCallback((paths: string[]) => {
+    const prevPaths = [...selectedPathsRef.current];
+    selectPaths(new Set(paths));
+    recordPatch({ kind: "selection", paths, prev: prevPaths, next: paths });
+  }, [recordPatch, selectPaths]);
+
   const clearSelection = useCallback(() => {
     const prevPaths = [...selectedPathsRef.current];
     const next = new Set<string>();
@@ -1375,7 +1382,7 @@ export function useScanner() {
     importing, importProgress, importDone, importError, importResult, importReport, setImportReport, destDir,
     // Phase 6 / 6.1: 导入历史(列表 + 总数 + 加载入口)。组件只读它, 不许自己 invoke。
     importHistory: { items: historyItems, total: historyTotal, loading: historyLoading, error: historyError, load: loadImportHistory },
-    selectedPaths, handlePhotoClick, selectAll, clearSelection,
+    selectedPaths, handlePhotoClick, selectAll, selectVisiblePaths, clearSelection,
     // Phase 6 / 6.2: folderRule/fileRule 现在住在 scheme 里(名字 + 两个模板一起提交),
     // 导出名不变以免动 import-bar / advanced-options 的既有 props。
     folderRule: scheme.folder, fileRule: scheme.file, setFolderRule, setFileRule,

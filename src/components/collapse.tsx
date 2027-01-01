@@ -107,7 +107,8 @@ export function Collapse({
   return (
     <div
       ref={outerRef}
-      className="overflow-hidden"
+      // bleed 出血区是透明的: 不挡底下网格的点击, 只有内容本身可点
+      className={`overflow-hidden ${bleed ? "pointer-events-none" : ""}`}
       style={{
         height: initialOpen ? "auto" : 0,
         ...(bleed ? { padding: bleed, margin: -bleed } : null),
@@ -115,6 +116,7 @@ export function Collapse({
     >
       <div
         ref={innerRef}
+        className={bleed ? "pointer-events-auto" : undefined}
         inert={!open}
         aria-hidden={!open}
         style={{ opacity: initialOpen ? 1 : 0, transformOrigin: origin === "top" ? "50% 0" : "50% 100%" }}

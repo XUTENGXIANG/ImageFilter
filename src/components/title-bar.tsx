@@ -10,8 +10,7 @@ import type { XmpMode, XmpStatus } from "../xmp";
 import type { LrcSendMode } from "../lightroom";
 import type { LightroomProbe } from "../types";
 import { SettingsDialog } from "./settings-dialog";
-import { HelpDialog } from "./help-dialog";
-import { Setting, Sun, Moon, Close, Help } from "@icon-park/react";
+import { Setting, Sun, Moon, Close } from "@icon-park/react";
 import { Tip } from "./tip";
 
 // ── 标题栏 ──────────────────────────────────
@@ -76,7 +75,29 @@ export function TitleBar({
   // 只有确认是 macOS 才换外观 —— 探测失败("unknown")保持 Windows 外观(今天的行为)。
   const isMac = platform === "macos";
   const [showSettings, setShowSettings] = useState(false);
-  const [showHelp, setShowHelp] = useState(false);
+  const [requestedCategory, setRequestedCategory] = useState<{ id: "help"; nonce: number } | null>(null);
+  // ?/F1(在 App 捕获): 打开设置并定位「使用说明」分类(说明已合并进设置)
+  useEffect(() => {
+    const handler = () => {
+      setRequestedCategory({ id: "help", nonce: Date.now() });
+      setShowSettings(true);
+    };
+    window.addEventListener("imagefilter:open-guide", handler);
+    return () => window.removeEventListener("imagefilter:open-guide", handler);
+  }, []);
+  // Ctrl+, 打开设置(常用约定); 输入框聚焦时不误触
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key === ",") {
+        e.preventDefault();
+        setShowSettings(true);
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, []);
   // 主题/语言/玻璃透明度 — key 与 index.html 防闪脚本一致(imagefilter-*)
   const [theme, setTheme] = useLocalStorageSetting<"dark" | "light">("imagefilter-theme", "dark");
   const [lang, setLang] = useLocalStorageSetting<Lang>("imagefilter-lang", "zh");
@@ -139,13 +160,6 @@ export function TitleBar({
   // 同一份 JSX, 只换它被摆在哪一组里, 避免两个平台各写一遍(它会漂)。
   const iconButtons = (
     <>
-      <Tip label={t("titlebar.help")} className="h-full flex items-center">
-      <button type="button" onClick={() => setShowHelp(true)}
-        className="w-8 h-full flex items-center justify-center text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 rounded-2xl"
-      >
-        <Help theme="outline" size={16} strokeWidth={4} />
-      </button>
-      </Tip>
       <Tip label={t("titlebar.settings")} className="h-full flex items-center">
       <button type="button" onClick={() => setShowSettings(true)}
         className="w-8 h-full flex items-center justify-center text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 rounded-2xl"
@@ -261,9 +275,9 @@ export function TitleBar({
         onGlassOpacityChange={setGlassOpacity}
         backgroundOpacity={backgroundOpacity}
         onBackgroundOpacityChange={onBackgroundOpacityChange}
+        requestedCategory={requestedCategory}
       />
 
-      <HelpDialog open={showHelp} onOpenChange={setShowHelp} />
     </div>
   );
 }

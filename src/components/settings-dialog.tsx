@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Moon, Right, ScanCode, Sun, Setting, Platte, FolderOpen, ImportAndExport, Phone, Info } from "@icon-park/react";
+import { Moon, Right, ScanCode, Sun, Setting, Platte, FolderOpen, ImportAndExport, Phone, Info, Help } from "@icon-park/react";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -20,6 +20,7 @@ import { Slider } from "@/components/ui/slider";
 import { Collapse } from "./collapse";
 import { SETTINGS_CATEGORIES, type SettingsCategoryId } from "./settings-categories";
 import { SETTINGS_CLOSE_RESERVE_PX } from "./settings-layout";
+import { HelpGuide } from "./help-content";
 import { animateSpring, MOTION_TUNING, type SpringHandle } from "../motion/spring";
 import {
   approvePairing,
@@ -36,6 +37,7 @@ import {
 import type { Lang } from "../i18n";
 import { xmpErrKey, type XmpMode, type XmpStatus } from "../xmp";
 import type { LrcSendMode } from "../lightroom";
+import { PRIVACY_POLICY_EN, PRIVACY_POLICY_ZH } from "../privacy-policy";
 import { checkForUpdate, type UpdateDetail, type UpdateState } from "../updater";
 import { checkAutoUpdate, installUpdate, type Update } from "../auto-update";
 import type { LightroomProbe } from "../types";
@@ -76,6 +78,8 @@ interface Props {
   onGlassOpacityChange: (v: number) => void;
   backgroundOpacity: number;
   onBackgroundOpacityChange: (v: number) => void;
+  /** 外部请求定位到某分类(?/F1 → 使用说明); nonce 变化即跳转 */
+  requestedCategory?: { id: SettingsCategoryId; nonce: number } | null;
 }
 
 /**
@@ -1092,7 +1096,7 @@ export function SettingsDialog({
   gridFit, onGridFitChange,
   xmpMode, onXmpModeChange, xmpStatus,
   lrcProbe, lrcMode, onLrcModeChange, onReprobeLightroom,
-  glassOpacity, onGlassOpacityChange, backgroundOpacity, onBackgroundOpacityChange,
+  glassOpacity, onGlassOpacityChange, backgroundOpacity, onBackgroundOpacityChange, requestedCategory,
 }: Props) {
   const { t } = useTranslation();
   // macOS 的能力与 Windows 不同(图库服务未验证 / LrC 衔接种不了) —— 按平台分支, 不只置灰
@@ -1106,6 +1110,8 @@ export function SettingsDialog({
   // 自动更新插件查到的待安装更新; 有值时按钮再点一下就是下载安装
   const [pendingUpdate, setPendingUpdate] = useState<Update | null>(null);
   const [installPct, setInstallPct] = useState<number | null>(null);
+  // 关于页隐私协议弹窗(草稿正文见 privacy-policy.ts)
+  const [privacyOpen, setPrivacyOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -1212,6 +1218,9 @@ export function SettingsDialog({
 
   // ── 设置分类(2026-12-31 重构): 长方形左导航 + 右内容 ──
   const [cat, setCat] = useState<SettingsCategoryId>("general");
+  useEffect(() => {
+    if (requestedCategory) setCat(requestedCategory.id);
+  }, [requestedCategory]);
   const navRef = useRef<HTMLDivElement>(null);
   const indicatorRef = useRef<HTMLDivElement>(null);
   const indicatorYRef = useRef(0);
@@ -1224,6 +1233,7 @@ export function SettingsDialog({
     browse: <FolderOpen theme="outline" size={14} strokeWidth={4} />,
     import: <ImportAndExport theme="outline" size={14} strokeWidth={4} />,
     companion: <Phone theme="outline" size={14} strokeWidth={4} />,
+    help: <Help theme="outline" size={14} strokeWidth={4} />,
     about: <Info theme="outline" size={14} strokeWidth={4} />,
   };
   // 选中指示流动: 弹簧驱动 translateY 到目标项, 快速连点继承速度
@@ -1274,6 +1284,7 @@ export function SettingsDialog({
   }, []);
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* max-h 从 80vh 抬到 88vh + 行距 4→3: 让设置行尽量一屏放下。
           no-scrollbar 兜底: 万一窗口太矮还是要滚, 滚轮/触控板照旧可用, 但不显示侧边滚动条。 */}
@@ -1505,14 +1516,40 @@ export function SettingsDialog({
           {isMac ? null : <ServerPanel open={open && cat === "companion"} />}
 
           </>)}
+          {cat === "help" && (<>
+          <HelpGuide />
+          </>)}
           {cat === "about" && (<>
-          {/* 关于页中轴纵排(2027-01-01 用户定): 大图标 → 版本号 →
-              检测更新 → 打开日志, 全部居中对齐同一条中轴。
+          {/* 关于页中轴纵排(2027-01-01 用户定): 大图标 → 版本号 → 版权 →
+              隐私协议/开源协议 → 检测更新 → 打开日志, 全部居中对齐同一条中轴。
               检查更新只比对版本号(自动更新插件优先, 失败退回比对 tag),
               状态字面替换按钮自己的文案, 几何不变。 */}
-          <div className="flex flex-col items-center pt-14 text-center">
+          <div className="flex flex-col items-center pt-8 text-center">
             <AppIconMark />
             <p className="mt-4 text-sm text-muted-foreground tabular-nums">{t("settings.version", { v: version })}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{t("settings.copyright")}</p>
+            <div className="mt-3 flex items-center gap-1 text-xs">
+              <button
+                type="button"
+                onClick={() => setPrivacyOpen(true)}
+                title={t("settings.privacyPolicyHint")}
+                className="rounded-md px-2 py-1 text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-ring"
+              >
+                {t("settings.privacyPolicy")}
+              </button>
+              <span aria-hidden="true" className="text-muted-foreground/50">·</span>
+              <button
+                type="button"
+                onClick={() => {
+                  const url = "https://github.com/XUTENGXIANG/ImageFilter/blob/master/LICENSE";
+                  openUrl(url).catch(() => { window.open(url, "_blank", "noopener"); });
+                }}
+                title={t("settings.openSourceLicenseHint")}
+                className="rounded-md px-2 py-1 text-muted-foreground underline-offset-2 transition-colors hover:text-foreground hover:underline focus-ring"
+              >
+                {t("settings.openSourceLicense")}
+              </button>
+            </div>
             {/* role="status" 包着按钮: 字面一变(检查中 → 已是最新 / 有新版本),
                 读屏会把新状态念出来。可视文案就是可访问名, 不再另加 aria-label
                 (WCAG 2.5.3 名字里要含可见文本)。 */}
@@ -1549,5 +1586,20 @@ export function SettingsDialog({
         </div>
       </DialogContent>
     </Dialog>
+    {/* 隐私协议(草稿): 正文与交付草稿一致, 弹窗内滚动阅读 */}
+    <Dialog open={privacyOpen} onOpenChange={setPrivacyOpen}>
+      <DialogContent stagger className="w-[640px] sm:max-w-[640px] max-h-[85vh]">
+        <DialogHeader>
+          <DialogTitle>{t("settings.privacyPolicy")}</DialogTitle>
+          <DialogDescription>{t("settings.privacyDraftNote")}</DialogDescription>
+        </DialogHeader>
+        <div className="min-h-0 overflow-auto no-scrollbar pr-1">
+          <p className="whitespace-pre-line text-[13px] leading-relaxed text-muted-foreground">
+            {lang === "en" ? PRIVACY_POLICY_EN : PRIVACY_POLICY_ZH}
+          </p>
+        </div>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }

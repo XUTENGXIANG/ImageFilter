@@ -29,7 +29,6 @@ import {
 import { PhotoToolbar } from "./components/photo-toolbar";
 import { ImportBar } from "./components/import-bar";
 import { LrcProgressDialog } from "./components/lrc-progress-dialog";
-import { ShortcutSheet } from "./components/shortcut-sheet";
 import { ImportReportDialog } from "./components/import-report-dialog";
 import { ExportPicksDialog } from "./components/export-picks-dialog";
 import { UpdateDialogHost } from "./components/update-dialog";
@@ -261,6 +260,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
     selectedPaths,
     handlePhotoClick,
     selectAll,
+    selectVisiblePaths,
     clearSelection,
     folderRule,
     fileRule,
@@ -304,33 +304,26 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
   // 会被急切求值, 声明放在后面会触发 TDZ(ReferenceError: Cannot access before initialization)
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [viewerOrigin, setViewerOrigin] = useState<{ x: number; y: number; w: number; h: number; aspect?: number } | undefined>(undefined);
-  // 快捷键速查(? / F1)与精选导出对话框的开关
-  const [shortcutSheetOpen, setShortcutSheetOpen] = useState(false);
   const [exportPicksOpen, setExportPicksOpen] = useState(false);
 
-  // ? / F1 开关速查。捕获阶段监听: 查看器打开时 Esc 必须先关速查而不是关查看器,
-  // 冒泡阶段的话 viewer 的 window 监听会同时收到 Esc 把查看器一起关掉。
+  // ? / F1 打开使用说明: 说明已合并进设置(设置 → 使用说明, 含快捷键全表),
+  // 这里只发事件让标题栏打开设置并定位分类。捕获阶段监听, 查看器打开时
+  // 也能唤出说明且不误触查看器快捷键; 关闭走设置弹窗自己的 Esc。
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       const inField = tag === "INPUT" || tag === "TEXTAREA";
-      if (shortcutSheetOpen && e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        setShortcutSheetOpen(false);
-        return;
-      }
       if (isShortcutSheetKey({
         key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, inField,
       })) {
         e.preventDefault();
         e.stopPropagation();
-        setShortcutSheetOpen((v) => !v);
+        window.dispatchEvent(new Event("imagefilter:open-guide"));
       }
     };
     window.addEventListener("keydown", handler, true);
     return () => window.removeEventListener("keydown", handler, true);
-  }, [shortcutSheetOpen]);
+  }, []);
 
   // 切换文件夹时关闭查看器: photos 会被整体替换, 查看器不能继续持有旧列表的索引
   useEffect(() => {
@@ -452,17 +445,18 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
       const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
       const key = e.key.toLowerCase();
       if (mod && key === "a") {
+        // 全选可见由下方 sortedPhotos 就绪后的 effect 处理; 这里只拦浏览器全选文本
         if (!inField) e.preventDefault();
         return;
       }
-      if (mod && key === "z") {
+      if (mod && (key === "z" || key === "y")) {
         if (inField || viewerIndex !== null) return;
-        const done = e.shiftKey ? redo() : undo();
+        const done = key === "y" || e.shiftKey ? redo() : undo();
         // 只有真的撤销/重做了才 preventDefault: 空栈时把 Ctrl+Z 让给浏览器,
         // 避免"明明什么都没撤, 却把原生撤销也吃掉了"
         if (done) {
           e.preventDefault();
-          showToast(patchToast(t, done, e.shiftKey ? "redo" : "undo"));
+          showToast(patchToast(t, done, key === "y" || e.shiftKey ? "redo" : "undo"));
         }
       }
     };
@@ -603,6 +597,35 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
   // 网格动效的帧率先被这个吃掉。ref 读到的永远是最新列表。
   const sortedPhotosRef = useRef(sortedPhotos);
   sortedPhotosRef.current = sortedPhotos;
+
+  // 常用快捷键(2027-01-01 用户补): Ctrl+A 全选可见 / Esc 取消选择 /
+  // F5·Ctrl+R 刷新当前文件夹。输入框聚焦、查看器打开、弹窗内都不误触
+  // (弹窗自己的 Esc 关闭优先)。Delete 按无删除铁律不做; 无搜索框, Ctrl+F 不做。
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (viewerIndex !== null) return;
+      const el = e.target as HTMLElement | null;
+      const tag = el?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || el?.isContentEditable) return;
+      if (el?.closest?.('[role="dialog"], [role="alertdialog"]')) return;
+      const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
+      const key = e.key.toLowerCase();
+      if (mod && key === "a") {
+        e.preventDefault();
+        selectVisiblePaths(sortedPhotosRef.current.map((p) => p.path));
+      } else if (e.key === "Escape" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (selectedPaths.size > 0) {
+          e.preventDefault();
+          clearSelection();
+        }
+      } else if (e.key === "F5" || (mod && key === "r")) {
+        e.preventDefault();
+        if (activeFolder) void loadFolder(activeFolder);
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [viewerIndex, selectedPaths, selectVisiblePaths, clearSelection, activeFolder, loadFolder]);
   const openViewer = useCallback((photo: ScannedPhoto, rect: { x: number; y: number; w: number; h: number; aspect?: number }) => {
     if (photo.isVideo) return; // 视频暂不支持预览
     const index = sortedPhotosRef.current.indexOf(photo);
@@ -1473,7 +1496,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
       </main>
 
       {/* ═══ 右侧面板 — EXIF详细信息浮窗 ═══ */}
-      <FloatingPanel side="right" title={t("exif.panel")} defaultOpen={false} autoOpenKey={selectedPhoto?.path}>
+      <FloatingPanel side="right" title={t("exif.panel")} defaultOpen={false} autoOpenKey={selectedPhoto?.path} followSelection>
         <div className="flex-1 overflow-auto p-3 no-scrollbar">
           {selectedPhoto ? (
             <ExifPanel photo={selectedPhoto} previewSrc={previewSrc} />
@@ -1483,7 +1506,6 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
         </div>
       </FloatingPanel>
       </div>{/* close inner flex row */}
-      <ShortcutSheet open={shortcutSheetOpen} onOpenChange={setShortcutSheetOpen} />
       <UpdateDialogHost />
       <ImportReportDialog
         report={importReport}

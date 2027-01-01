@@ -25,6 +25,8 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { kbd: "Space", labelKey: "shortcuts.select" },
       { kbd: "Ctrl+Click", labelKey: "help.multi" },
       { kbd: "Shift+Click", labelKey: "help.range" },
+      { kbd: "Ctrl+A", labelKey: "shortcuts.selectAllVisible" },
+      { kbd: "Esc", labelKey: "shortcuts.clearSelection" },
     ],
   },
   {
@@ -34,7 +36,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { kbd: "X", labelKey: "help.trash" },
       { kbd: "1-5", labelKey: "help.star" },
       { kbd: "Ctrl+Z", labelKey: "help.undoDesc" },
-      { kbd: "Ctrl+Shift+Z", labelKey: "shortcuts.redo" },
+      { kbd: "Ctrl+Shift+Z / Ctrl+Y", labelKey: "shortcuts.redo" },
     ],
   },
   {
@@ -54,7 +56,11 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   },
   {
     titleKey: "shortcuts.groupGeneral",
-    items: [{ kbd: "? / F1", labelKey: "shortcuts.openSheet" }],
+    items: [
+      { kbd: "? / F1", labelKey: "shortcuts.openSheet" },
+      { kbd: "F5 / Ctrl+R", labelKey: "shortcuts.refreshFolder" },
+      { kbd: "Ctrl+,", labelKey: "shortcuts.openSettings" },
+    ],
   },
 ];
 

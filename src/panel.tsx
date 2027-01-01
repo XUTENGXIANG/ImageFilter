@@ -13,13 +13,15 @@ interface Props {
   defaultOpen?: boolean;
   /** 该值变化时自动展开面板（用于选中照片后弹出详情） */
   autoOpenKey?: string;
+  /** 跟随选中: 无选中自动收起、选中展开; 手动收起后不再强行展开 */
+  followSelection?: boolean;
   children: React.ReactNode;
 }
 
 const PANEL_W = 256;
 const HANDLE_W = 24;
 
-export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, children }: Props) {
+export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, followSelection = false, children }: Props) {
   const { t } = useTranslation();
   const isLeft = side === "left";
   // 状态记住: 上次收/展跨重启保留; 首次用 defaultOpen。
@@ -33,7 +35,10 @@ export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, ch
       return defaultOpen;
     }
   });
+  // 手动收起的尊重标记: 手动收起后选中照片不强行展开, 手动展开清除
+  const userCollapsedRef = useRef(false);
   const setOpen = (v: boolean, remember = true) => {
+    if (remember) userCollapsedRef.current = !v;
     setOpenState(v);
     if (remember) {
       try { localStorage.setItem(storageKey, v ? "1" : "0"); } catch { /* 隐私模式等: 记不住不报错 */ }
@@ -42,6 +47,7 @@ export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, ch
   const rootRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const shadowRef = useRef<HTMLDivElement>(null);
   const handleBtnRef = useRef<HTMLButtonElement>(null);
   const springRef = useRef<SpringHandle | null>(null);
   const widthRef = useRef(open ? PANEL_W : HANDLE_W);
@@ -49,9 +55,18 @@ export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, ch
   const initialOpen = useRef(open).current;
 
   useEffect(() => {
-    if (autoOpenKey) setOpen(true, false);
+    if (followSelection) {
+      // 无选中默认收起; 选中展开, 除非用户刚手动收起过
+      if (autoOpenKey) {
+        if (!userCollapsedRef.current) setOpen(true, false);
+      } else {
+        setOpen(false, false);
+      }
+    } else if (autoOpenKey) {
+      setOpen(true, false);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoOpenKey]);
+  }, [autoOpenKey, followSelection]);
 
   // 收展与查看器控制栏同一语言: 宽度弹簧(布局, 网格随之平滑让位
   // 不跳变) + 壳从边缘生长(位移+微缩放+圆角形变, 锚点在边缘侧)
@@ -69,10 +84,12 @@ export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, ch
         `translateX(${dir * (MOTION_TUNING.panelHideOffsetPx * (1 - f.shellOpacity) + f.contentOffsetPx)}px) scale(${f.shellScale})`;
       if (cardRef.current) {
         cardRef.current.style.borderRadius = `${f.radiusPx}px`;
-        // 宽度动画中关阴影: 大面积 shadow 随尺寸逐帧重绘是掉帧元凶,
-        // 落定恢复(质感只在静止时看得见)
-        const p = panelProgress(w, HANDLE_W, PANEL_W);
-        cardRef.current.style.boxShadow = p > 0.001 && p < 0.999 ? "none" : "";
+      }
+      // 阴影独立合成层随进度渐入/渐出: 只动 opacity(合成器活),
+      // 不逐帧重绘大面积 blur, 也不在落定时突现(2027-01-01 用户报)
+      if (shadowRef.current) {
+        shadowRef.current.style.borderRadius = `${f.radiusPx}px`;
+        shadowRef.current.style.opacity = String(f.shellOpacity);
       }
       const btn = handleBtnRef.current;
       if (btn) {
@@ -123,7 +140,9 @@ export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, ch
           inert={!open}
           aria-hidden={!open}
         >
-          <div ref={cardRef} className="h-full flex flex-col border border-hairline overflow-hidden relative z-20 transition-colors duration-200 bg-zinc-900 shadow-lg shadow-black/40" style={{ borderRadius: 16 }}>
+          <div className="relative h-full">
+            <div ref={shadowRef} aria-hidden="true" className="absolute inset-0 shadow-lg shadow-black/40 will-change-[opacity]" style={{ borderRadius: 16, opacity: initialOpen ? 1 : 0 }} />
+            <div ref={cardRef} className="h-full flex flex-col border border-hairline overflow-hidden relative z-20 transition-colors duration-200 bg-zinc-900" style={{ borderRadius: 16 }}>
             {/* Header with collapse button */}
             <div className="flex items-center justify-between px-3 py-2.5 border-b border-divider flex-shrink-0">
               <span className="text-[11px] font-semibold text-zinc-400 tracking-[0.06em]">{title}</span>
@@ -140,6 +159,7 @@ export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, ch
             {/* Content */}
             <div className="flex-1 overflow-auto min-h-0 no-scrollbar">
               {children}
+            </div>
             </div>
           </div>
         </div>

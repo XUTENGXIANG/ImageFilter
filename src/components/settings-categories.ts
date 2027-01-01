@@ -10,6 +10,7 @@ export const SETTINGS_CATEGORIES = [
   { id: "browse", items: ["preload", "autoAdvance", "showCounts", "gridFit"] },
   { id: "import", items: ["xmpMode", "lrcMode"] },
   { id: "companion", items: ["serverPanel"] },
+  { id: "help", items: ["helpGuide"] },
   { id: "about", items: ["version", "checkUpdate", "openLogs"] },
 ] as const;
 

@@ -27,7 +27,7 @@ export default {
 
   settings: {
     title: "Settings",
-    cat: { general: "General", appearance: "Appearance", browse: "Browse & cull", import: "Import & handoff", companion: "Phone companion", about: "About" },
+    cat: { general: "General", appearance: "Appearance", browse: "Browse & cull", import: "Import & handoff", companion: "Phone companion", help: "Guide", about: "About" },
     subtitle: "ImageFilter application settings",
     version: "Version {v}",
     // Update check (version compare only, no download). The button label doubles as the status.
@@ -35,6 +35,12 @@ export default {
     checkUpdateHint: "Compare the version with the latest release on GitHub",
     openLogs: "Open log folder",
     openLogsHint: "Send the log files to the developer when troubleshooting",
+    copyright: "Copyright © 2026 XUTENGXIANG",
+    privacyPolicy: "Privacy Policy",
+    privacyPolicyHint: "How local operation and no photo uploads work (draft)",
+    openSourceLicense: "Open-source license: AGPL-3.0-or-later",
+    openSourceLicenseHint: "View the full LICENSE text on GitHub",
+    privacyDraftNote: "Draft: pending the author's confirmation; not yet in effect.",
     checkingUpdate: "Checking…",
     updateLatest: "Up to date",
     updateLatestHint: "You have the latest release (click to check again)",
@@ -152,6 +158,10 @@ export default {
     peaking: "Toggle focus peaking",
     clipping: "Toggle highlight/shadow warning",
     openSheet: "Open / close this sheet",
+    selectAllVisible: "Select all visible photos",
+    clearSelection: "Clear selection",
+    refreshFolder: "Refresh current folder",
+    openSettings: "Open settings",
   },
 
   report: {
