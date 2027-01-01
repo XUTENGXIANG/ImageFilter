@@ -50,6 +50,7 @@ import {
 import { checkForUpdate, type UpdateDetail, type UpdateState } from "../updater";
 import { checkAutoUpdate, installUpdate, type Update } from "../auto-update";
 import type { LightroomProbe } from "../types";
+import { logError, describeError } from "../frontend-log";
 
 interface Props {
   open: boolean;
@@ -1247,6 +1248,9 @@ export function SettingsDialog({
   const [keymap, setKeymap] = useState(readKeymap);
   const [keyConflictMsg, setKeyConflictMsg] = useState(false);
   const [cacheBytes, setCacheBytes] = useState<number | null>(null);
+  // 备份导入 / 缓存操作失败的就地提示(以前 catch {} 静默, 用户以为成功了)
+  const [backupError, setBackupError] = useState<string | null>(null);
+  const [cacheError, setCacheError] = useState<string | null>(null);
   const [cacheLimit, setCacheLimit] = useState<number>(() => {
     try { return Number(localStorage.getItem("imagefilter-cache-limit-mb") ?? 1024); } catch { return 1024; }
   });
@@ -1472,7 +1476,7 @@ export function SettingsDialog({
             }} />
           </SettingRow>
           <SettingSeparator />
-          <SettingRow title={t("settings.backup")}>
+          <SettingRow title={t("settings.backup")} status={backupError ?? undefined}>
             <Button variant="outline" size="sm" onClick={() => {
               const blob = new Blob([exportBackup()], { type: "application/json" });
               const a = document.createElement("a");
@@ -1484,7 +1488,14 @@ export function SettingsDialog({
               input.type = "file"; input.accept = ".json";
               input.onchange = async () => {
                 const f = input.files?.[0]; if (!f) return;
-                try { importBackup(await f.text()); applyAccessibility(); } catch {}
+                try {
+                  importBackup(await f.text());
+                  applyAccessibility();
+                  setBackupError(null);
+                } catch (e) {
+                  logError(`导入备份失败: ${describeError(e)}`);
+                  setBackupError(t("settings.backupImportFailed"));
+                }
               };
               input.click();
             }}>{t("settings.backupImport")}</Button>
@@ -1527,9 +1538,14 @@ export function SettingsDialog({
               ]} />
           </SettingRow>
           <SettingSeparator />
-          <SettingRow title={t("settings.cacheUsage")} status={cacheBytes === null ? "…" : `${(cacheBytes / 1048576).toFixed(1)} MB`}>
+          <SettingRow title={t("settings.cacheUsage")} status={cacheError ?? (cacheBytes === null ? "…" : `${(cacheBytes / 1048576).toFixed(1)} MB`)}>
             <Button variant="outline" size="sm" onClick={() => {
-              invoke<number>("cache_clear").then(() => setCacheBytes(0)).catch(() => {});
+              invoke<number>("cache_clear")
+                .then(() => { setCacheBytes(0); setCacheError(null); })
+                .catch((e) => {
+                  logError(`清理缓存失败: ${describeError(e)}`);
+                  setCacheError(t("settings.cacheClearFailed"));
+                });
             }}>{t("settings.cacheClear")}</Button>
           </SettingRow>
           <SettingSeparator />
@@ -1537,8 +1553,17 @@ export function SettingsDialog({
             <SegmentedControl value={String(cacheLimit)} onChange={(v: string) => {
               const mb = Number(v); setCacheLimit(mb);
               try { localStorage.setItem("imagefilter-cache-limit-mb", String(mb)); } catch {}
-              invoke("cache_trim", { limitMb: mb }).then(() =>
-                invoke<{ total: number }>("cache_stats").then((st) => setCacheBytes(st.total)).catch(() => {})).catch(() => {});
+              invoke("cache_trim", { limitMb: mb })
+                .then(() => {
+                  setCacheError(null);
+                  return invoke<{ total: number }>("cache_stats")
+                    .then((st) => setCacheBytes(st.total))
+                    .catch(() => {});
+                })
+                .catch((e) => {
+                  logError(`缓存上限调整失败: ${describeError(e)}`);
+                  setCacheError(t("settings.cacheTrimFailed"));
+                });
             }} options={[
               { value: "512", label: "512MB" },
               { value: "1024", label: "1GB" },

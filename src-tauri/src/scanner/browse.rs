@@ -47,7 +47,16 @@ fn child_counts(path: &std::path::Path) -> ChildCounts {
 #[tauri::command]
 pub async fn browse_directory(dir_path: String) -> Result<FolderEntry, String> {
     crate::applog::logged_timed("browse_directory", async move {
-    let path = std::path::Path::new(&dir_path);
+        // 读目录 + 子目录计数是阻塞 I/O, 不许占 tokio worker(与 count_folders 同款)
+        tokio::task::spawn_blocking(move || browse_directory_inner(&dir_path))
+            .await
+            .map_err(|e| format!("浏览目录任务失败: {}", e))?
+    })
+    .await
+}
+
+fn browse_directory_inner(dir_path: &str) -> Result<FolderEntry, String> {
+    let path = std::path::Path::new(dir_path);
     if !path.is_dir() {
         tracing::warn!(dir = %dir_path, "浏览目录失败: 不是目录");
         return Err("Not a directory".into());
@@ -90,7 +99,7 @@ pub async fn browse_directory(dir_path: String) -> Result<FolderEntry, String> {
         }
     }
 
-    subfolders.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    subfolders.sort_by_cached_key(|a| a.name.to_lowercase());
     tracing::info!(
         dir = %dir_path, subfolders = subfolders.len(),
         photos = photo_count, videos = video_count,
@@ -106,8 +115,6 @@ pub async fn browse_directory(dir_path: String) -> Result<FolderEntry, String> {
         has_subdirs: !subfolders.is_empty(),
         subfolders,
     })
-
-    }).await
 }
 
 /// 后台计数的"代次" — 每次 count_folders 领一个新的; 旧任务在遍历中检测到已被取代就立即退出。
@@ -244,8 +251,19 @@ fn count_photos_recursive_inner(
 /// Scan a single directory (non-recursive) — fast listing, NO EXIF parsing
 #[tauri::command]
 pub async fn scan_directory(dir_path: String) -> Vec<ScannedPhoto> {
+    // 读目录 + 逐文件 metadata 是阻塞 I/O, 不许占 tokio worker
+    match tokio::task::spawn_blocking(move || scan_directory_inner(&dir_path)).await {
+        Ok(photos) => photos,
+        Err(e) => {
+            tracing::warn!(error = %e, "扫描目录任务失败");
+            vec![]
+        }
+    }
+}
+
+fn scan_directory_inner(dir_path: &str) -> Vec<ScannedPhoto> {
     let started = std::time::Instant::now();
-    let path = std::path::Path::new(&dir_path);
+    let path = std::path::Path::new(dir_path);
     if !path.exists() || !path.is_dir() {
         tracing::warn!(dir = %dir_path, "扫描目录失败: 不存在或不是目录");
         return vec![];
@@ -312,7 +330,7 @@ pub async fn scan_directory(dir_path: String) -> Vec<ScannedPhoto> {
         });
     }
 
-    photos.sort_by(|a, b| a.file_name.to_lowercase().cmp(&b.file_name.to_lowercase()));
+    photos.sort_by_cached_key(|a| a.file_name.to_lowercase());
     tracing::info!(
         dir = %dir_path, total = photos.len(),
         raw = photos.iter().filter(|p| p.is_raw).count(),

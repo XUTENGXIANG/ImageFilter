@@ -28,7 +28,8 @@ import { SYNC_APPROVED_EVENT, SYNC_APPROVED_WINDOW_MS } from "./lib/sync";
 import {
   mergeDuplicateResults, summarizeAnalysis, type AnalysisSummary,
 } from "./analysis-summary";
-import { logInfo, logWarn, logSettingChange, describeError } from "./frontend-log";
+import { logInfo, logWarn, logError, logSettingChange, describeError } from "./frontend-log";
+import { createRatingsPersister, RATINGS_STORAGE_KEY, type RatingsPersister } from "./ratings-persist";
 import { planThumbnails, shouldMergeLoad, THUMB_FLUSH_MAX, THUMB_FLUSH_MS } from "./thumb-batch";
 import { perfProfile } from "./perf-settings";
 import { readImportTemplate, readRenameStrategy } from "./app-settings";
@@ -167,6 +168,27 @@ export function useScanner() {
   const xmpAskWantedRef = useRef(false);
   /** 给 App 的一次性提示(文案在 App 里用 i18n 拼 —— hook 不该依赖 i18n, 会话 ② 定) */
   const [xmpNotice, setXmpNotice] = useState<XmpNotice | null>(null);
+  /** 星级本机落盘失败的一次性提示(seq 保证每次都重新触发 App 的 toast) */
+  const [ratingsPersistNotice, setRatingsPersistNotice] = useState<{ seq: number } | null>(null);
+  const ratingsPersisterRef = useRef<RatingsPersister | null>(null);
+  if (ratingsPersisterRef.current === null) {
+    ratingsPersisterRef.current = createRatingsPersister({
+      onError: (err) => {
+        logError(`星级本机落盘失败: ${describeError(err)}`);
+        setRatingsPersistNotice((prev) => ({ seq: (prev?.seq ?? 0) + 1 }));
+      },
+    });
+  }
+  /** 星级落盘唯一入口: 防抖合并 + 失败告警(见 ratings-persist.ts) */
+  const persistRatings = useCallback((next: Record<string, number>) => {
+    ratingsPersisterRef.current?.persist(next);
+  }, []);
+  // 关窗前把防抖窗口里那份同步写掉, 不丢最后一批评分
+  useEffect(() => {
+    const flush = () => ratingsPersisterRef.current?.flush();
+    window.addEventListener("beforeunload", flush);
+    return () => window.removeEventListener("beforeunload", flush);
+  }, []);
   /** 设置页常驻状态行(不能只靠 toast: "这张卡不可写"要能随时回看) */
   const [xmpStatus, setXmpStatus] = useState<XmpStatus | null>(null);
 
@@ -404,9 +426,9 @@ export function useScanner() {
    */
   const applyMergedRatings = useCallback((next: Record<string, number>) => {
     ratingsRef.current = next;
-    try { localStorage.setItem("imagefilter-ratings", JSON.stringify(next)); } catch {}
+    persistRatings(next);
     setRatings(next);
-  }, []);
+  }, [persistRatings]);
 
   // ═══ Phase 2 · 撤销/重做(patch stack) ═══════════════════════════════
   // 栈放 useState 而不是 useRef: 文档建议的 useRef 与"导出 canUndo/canRedo"
@@ -546,7 +568,7 @@ export function useScanner() {
   const analysisNoticeSeq = useRef(0);
   // Ratings & sort
   const [ratings, setRatings] = useState<Record<string, number>>(() => {
-    try { return JSON.parse(localStorage.getItem("imagefilter-ratings") || "{}"); }
+    try { return JSON.parse(localStorage.getItem(RATINGS_STORAGE_KEY) || "{}"); }
     catch { return {}; }
   });
   const [sortBy, setSortBy] = useState<"name" | "type" | "date">("name");
@@ -579,14 +601,14 @@ export function useScanner() {
       // StrictMode(main.tsx 有 <React.StrictMode>)会把 updater 调两次 —— 所以
       // pushPatch 必须做栈顶去重, 且去重判据只比较稳定原语(见 src/undo.ts 文件头)。
       ratingsRef.current = next;
-      try { localStorage.setItem("imagefilter-ratings", JSON.stringify(next)); } catch {}
+      persistRatings(next);
       return next;
     });
     // Phase 5: 入队边车。**必须在 updater 之外** —— updater 是渲染期跑的(StrictMode 还跑
     // 两次), 在里面调 setState(弹窗/状态)就变成渲染期更新。队列是 Set, 重复入队无副作用;
     // 值到 flush 时才现读, 所以"这里读到稍旧的镜像"也不会写错值。
     queueXmpWrite(path, ["rating"]);
-  }, [recordPatch, queueXmpWrite]);
+  }, [recordPatch, queueXmpWrite, persistRatings]);
 
   // 撤销 / 重做: 只回放补丁, 评分仍汇流到 setRating 的同一份 localStorage key
   //
@@ -605,7 +627,7 @@ export function useScanner() {
         const next$ = applyRatingPatch(ratingsRef.current, patch);
         if (next$ !== ratingsRef.current) {
           ratingsRef.current = next$;
-          try { localStorage.setItem("imagefilter-ratings", JSON.stringify(next$)); } catch {}
+          persistRatings(next$);
           setRatings(next$);
         }
         // Phase 5: **撤销/重做也要回写边车**(docs 会话 ④ 的 A 条) —— 否则下一次读盘
@@ -624,7 +646,7 @@ export function useScanner() {
     const target = applied ? patchPath(applied) : null;
     if (target) setLastUndoPath(target);
     return applied;
-  }, [queueXmpWrite]);
+  }, [queueXmpWrite, persistRatings]);
 
   const redo = useCallback((): Patch | null => {
     let applied: Patch | null = null;
@@ -637,7 +659,7 @@ export function useScanner() {
         const next$ = applyRatingPatch(ratingsRef.current, { kind: "rating", path: patch.path, prev: patch.next, next: patch.prev });
         if (next$ !== ratingsRef.current) {
           ratingsRef.current = next$;
-          try { localStorage.setItem("imagefilter-ratings", JSON.stringify(next$)); } catch {}
+          persistRatings(next$);
           setRatings(next$);
         }
         queueXmpWrite(patch.path, ["rating"]); // 同 undo: 重做也要落到边车
@@ -650,7 +672,7 @@ export function useScanner() {
     const target = applied ? patchPath(applied) : null;
     if (target) setLastUndoPath(target);
     return applied;
-  }, [queueXmpWrite]);
+  }, [queueXmpWrite, persistRatings]);
 
   const canUndo = useMemo(() => history.undo.length > 0, [history]);
   const canRedo = useMemo(() => history.redo.length > 0, [history]);
@@ -1450,7 +1472,7 @@ export function useScanner() {
     } satisfies ImportSchemeApi,
     customFolder, setCustomFolder, useCustomFolder, setUseCustomFolder,
     analyzing, analysis, analysisNotice, runAnalysis, stopAnalysis,
-    ratings, setRating, sortBy, setSortBy, starFilter, setStarFilter,
+    ratings, setRating, ratingsPersistNotice, sortBy, setSortBy, starFilter, setStarFilter,
     flagFilter, setFlagFilter,
     sortDir, setSortDir,
     // Phase 2: canUndo/canRedo 已导出, 但当前 UI(帮助文案)只写静态说明, 暂未消费

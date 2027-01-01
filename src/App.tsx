@@ -237,6 +237,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
     stopAnalysis,
     ratings,
     setRating,
+    ratingsPersistNotice,
     sortBy,
     setSortBy,
     starFilter,
@@ -357,13 +358,19 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
   const toastWasVisibleRef = useRef(false);
   // ms 默认 1200(既有手感不变); 失败提示传 4000 —— "写入 .xmp 失败：存储卡处于写保护（只读）"
   // 这类长文案 1.2s 读不完(会话 ② 已记录)。tone 只影响配色；文案本身仍要说清成功/失败。
-  const showToast = (msg: string, ms = 1200, tone: ToastTone = "info") => {
+  const showToast = useCallback((msg: string, ms = 1200, tone: ToastTone = "info") => {
     setToast((prev) => ({ text: msg, tone, visible: true, seq: (prev?.seq ?? 0) + 1 }));
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => {
       setToast((prev) => (prev ? { ...prev, visible: false } : prev));
     }, ms);
-  };
+  }, []);
+  /** 打开文件夹的统一入口: 四处调用共用, 失败必须 toast, 不许静默没反应 */
+  const openFolder = useCallback((dir: string) => {
+    invoke("open_folder", { path: dir }).catch((e) => {
+      showToast(t("menu.openFolderFailed", { reason: String(e) }), 4000, "error");
+    });
+  }, [showToast, t]);
   // toast 形变弹簧: 入场 bouncy 拉伸落定, 出场 snappy 收回;
   // 新 toast 打断出场时继承速度反向, 已在场时给一个冲量再弹一下。
   useEffect(() => {
@@ -429,6 +436,12 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
     if (!lrcNotice) return;
     showToast(lrcNoticeText(t, lrcNotice), 4000, "error");
   }, [lrcNotice]);
+
+  // 星级本机落盘失败(配额满等): 不提示的话重启后星级悄悄全没
+  useEffect(() => {
+    if (!ratingsPersistNotice) return;
+    showToast(t("toast.ratingsPersistFailed"), 4000, "error");
+  }, [ratingsPersistNotice]);
 
   // Disable browser default context menu
   useEffect(() => {
@@ -582,12 +595,12 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
         { label: t("menu.clearRating"), action: () => setRating(sp.path, 0) },
       ]},
       { label: t("menu.viewExif"), action: () => { setSelectedPhoto(sp); loadExif(sp); } },
-      { label: t("menu.openLocation"), action: () => { const dir = sp.path.replace(/\\[^\\]+$/, ""); invoke("open_folder", { path: dir }); } },
+      { label: t("menu.openLocation"), action: () => { const dir = sp.path.replace(/\\[^\\]+$/, ""); openFolder(dir); } },
       SEPARATOR,
       { label: t("menu.selectAll"), action: selectAll },
       { label: t("menu.deselect"), action: clearSelection },
     ];
-  }, [ctxTarget, selectedPaths, startImport, setRating, loadExif, selectAll, clearSelection, t]);
+  }, [ctxTarget, selectedPaths, startImport, setRating, loadExif, selectAll, clearSelection, openFolder, t]);
 
   const emptyMenuItems = useMemo((): MenuItem[] => [
     { label: t("menu.refresh"), action: () => selectedDrive && browseDrive(selectedDrive!) },
@@ -1489,7 +1502,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
           lrcPhase={lrcPhase}
           onSendToLightroom={importToLightroom}
           onPickDestDir={pickDestDir}
-          onOpenFolder={(dir) => invoke("open_folder", { path: dir })}
+          onOpenFolder={openFolder}
           onImport={() => readOpenLrAfterImport() ? void importToLightroom() : startImport([...selectedPaths])}
           expanded={importBarOpen}
           onToggle={() => setImportBarOpen((v) => !v)}
@@ -1513,7 +1526,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
       <ImportReportDialog
         report={importReport}
         onClose={() => setImportReport(null)}
-        onOpenFolder={(dir) => invoke("open_folder", { path: dir })}
+        onOpenFolder={openFolder}
       />
       <ExportPicksDialog
         open={exportPicksOpen}
@@ -1522,7 +1535,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
         ratings={ratings}
         onPickDest={pickExportDest}
         onExport={runExport}
-        onOpenFolder={(dir) => invoke("open_folder", { path: dir })}
+        onOpenFolder={openFolder}
       />
       {/* 图片查看器 — 双击打开 */}
       {viewerIndex !== null && sortedPhotos.length > 0 && (

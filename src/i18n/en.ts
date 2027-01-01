@@ -76,6 +76,9 @@ export default {
     backup: "Backup",
     backupExport: "Export",
     backupImport: "Import",
+    backupImportFailed: "Failed to import backup — the file may be corrupted",
+    cacheClearFailed: "Failed to clear cache",
+    cacheTrimFailed: "Failed to apply cache limit",
     importTemplate: "Folder template",
     renameStrategy: "On name clash",
     renameRename: "Rename _1",
@@ -345,6 +348,7 @@ export default {
     clearRating: "Clear rating",
     viewExif: "View EXIF",
     openLocation: "Reveal in Explorer",
+    openFolderFailed: "Failed to open folder: {reason}",
     selectAll: "Select all",
     deselect: "Deselect",
     refresh: "Refresh",
@@ -427,6 +431,7 @@ export default {
     undoRedo: "Redid",
     ratingChange: "{prev}★ → {next}★",
     selectionChange: "{n} selected",
+    ratingsPersistFailed: "Failed to save ratings locally — they may be lost after restart",
   },
 
   // ── Phase 5 · XMP sidecar ──

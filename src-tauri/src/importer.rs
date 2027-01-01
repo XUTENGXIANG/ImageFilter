@@ -438,9 +438,9 @@ fn copy_one_reporting(
 
     // 目标已存在 → 哈希比对, 相同跳过 / 不同唯一命名
     if full_dest.exists() {
-        let src_hash = file_md5(src).unwrap_or_default();
-        let dest_hash = file_md5(&full_dest).unwrap_or_default();
-        if !src_hash.is_empty() && src_hash == dest_hash {
+        let src_hash = file_md5(src).map_err(|e| format!("读取源文件失败: {}", e))?;
+        let dest_hash = file_md5(&full_dest).map_err(|e| format!("读取归档文件失败: {}", e))?;
+        if src_hash == dest_hash {
             return Ok(ImportedFile {
                 dest_path: dest_path.to_path_buf(),
                 file_name,

@@ -274,8 +274,7 @@ pub fn open_log_folder(app: tauri::AppHandle) -> Result<(), String> {
         let dir = log_dir(&app_data_dir);
         std::fs::create_dir_all(&dir).map_err(|e| format!("创建日志目录失败: {}", e))?;
         tracing::info!(log_dir = %dir.display(), "打开日志文件夹");
-        crate::scanner::drives::open_folder(dir.to_string_lossy().to_string());
-        Ok(())
+        crate::scanner::drives::open_folder(dir.to_string_lossy().to_string())
     })();
     logged("open_log_folder", result)
 }

@@ -89,24 +89,6 @@ impl std::fmt::Display for LrcError {
     }
 }
 
-/// 诊断用的中文细节(只进 detail/控制台)。
-///
-/// 与 xmp.rs::detail_of 同款: **不进 toast**。toast 文案一律由前端按闭集错误码
-/// 走 i18n 生成, 免得中文硬编码散在 Rust 里(xmp 会话 ④ 的既有约定)。
-#[allow(dead_code)]
-fn detail_of(e: LrcError) -> &'static str {
-    match e {
-        LrcError::NotFound => "未找到 Lightroom.exe(文件关联与常见安装目录都落空)",
-        LrcError::NoFolder => "目标文件夹不存在或不是目录",
-        LrcError::AlreadyRunning => "Lightroom 已在运行(传路径会被忽略), 需先关闭它",
-        LrcError::LaunchFailed => "启动 Lightroom 失败",
-        LrcError::NotSupported => "该平台暂不支持与 Lightroom 衔接",
-        LrcError::NotImplemented => "该模式尚未实现",
-        LrcError::NoNewPhotos => "选中的照片在目标里都已存在, 没有新照片",
-        LrcError::Unknown => "未知错误",
-    }
-}
-
 // ── 对外结构 ────────────────────────────────────────────────────────
 
 /// probe_lightroom 的结果。与前端 src/types.ts 的 LightroomProbe 一一对应。
@@ -186,11 +168,7 @@ fn exe_from_command_line(cmd: &str) -> Option<String> {
     if let Some(stripped) = t.strip_prefix('"') {
         // 带引号: 取闭合引号之前
         if let Some(end) = stripped.find('"') {
-            let p = &stripped[..end];
-            if p.to_ascii_lowercase().ends_with("lightroom.exe") {
-                return Some(p.to_string());
-            }
-            return Some(p.to_string());
+            return Some(stripped[..end].to_string());
         }
         return None;
     }

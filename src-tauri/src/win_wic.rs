@@ -167,6 +167,7 @@ fn decode_raw_wic_inner(path: &str) -> Option<DynamicImage> {
 }
 
 #[cfg(not(target_os = "windows"))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub fn decode_raw_wic(_path: &str) -> Option<DynamicImage> {
     None
 }

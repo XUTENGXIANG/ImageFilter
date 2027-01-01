@@ -93,14 +93,6 @@ export function materializeElement(
   handles.set(el, handle);
 }
 
-/** 停掉某元素上的小动效并清内联样式(卸载/被 FLIP 接管前用) */
-export function cancelElementMotion(el: HTMLElement | null | undefined) {
-  if (!el) return;
-  handles.get(el)?.stop();
-  handles.delete(el);
-  clearInline(el);
-}
-
 /**
  * 值变化时回调(跳过首次渲染): 卡片微交互的统一入口。
  * 首次渲染不播 —— 网格初次挂载几百张卡片一起弹是灾难,

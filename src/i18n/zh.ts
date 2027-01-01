@@ -79,6 +79,9 @@ export default {
     backup: "备份恢复",
     backupExport: "导出备份",
     backupImport: "导入备份",
+    backupImportFailed: "导入备份失败，文件可能已损坏",
+    cacheClearFailed: "清理缓存失败",
+    cacheTrimFailed: "缓存上限调整失败",
     importTemplate: "分文件夹模板",
     renameStrategy: "重名策略",
     renameRename: "改名 _1",
@@ -358,6 +361,7 @@ export default {
     clearRating: "清除评分",
     viewExif: "查看 EXIF",
     openLocation: "打开位置",
+    openFolderFailed: "打开文件夹失败：{reason}",
     selectAll: "全选",
     deselect: "取消选择",
     refresh: "刷新",
@@ -445,6 +449,7 @@ export default {
     // 写成 {{prev}} 会被解析成不存在的变量 "{prev" 并原样显示。
     ratingChange: "{prev}★ → {next}★",
     selectionChange: "勾选 {n} 张",
+    ratingsPersistFailed: "星级保存到本机失败，重启后可能丢失",
   },
 
   // ── Phase 5 · XMP 边车 ──

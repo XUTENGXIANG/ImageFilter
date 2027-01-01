@@ -859,9 +859,8 @@ async fn shares(State(st): State<ServerState>) -> Result<Response, ApiError> {
 
 /// 盘符/设备列表。`detect_drives` 是既有函数(`scanner/drives.rs`), 一律原样复用。
 ///
-/// 它内部是同步的(逐盘 `metadata`), 但每个盘一次轻量系统调用、至多 26 次,
-/// 与既有 `browse_directory`/`scan_directory` 在 async 里直接读目录是同一个量级 ——
-/// 为它单开 `spawn_blocking` 只会多一次线程往返。
+/// 它内部是同步的(逐盘 `metadata`), 但每个盘一次轻量系统调用、至多 26 次 ——
+/// 为它单开 `spawn_blocking` 只会多一次线程往返(读目录的 browse/scan 已走 blocking)。
 async fn drives() -> Result<Response, ApiError> {
     Ok(Json(crate::scanner::drives::detect_drives()).into_response())
 }
@@ -1003,6 +1002,10 @@ async fn preview(
 /// 而不是"丢更新"。
 const WRITE_STRIPES: usize = 64;
 
+/// 批量端点(decisions 读/写、move)单次数组条目上限。手机正常批次远小于此;
+/// 超限整批 `badRequest` 拒绝, 免得一条请求把校验/写盘/移动拖成无界长任务。
+const MAX_BATCH_ITEMS: usize = 5000;
+
 /// 按路径排队的锁池(懒初始化, 进程内唯一)。
 ///
 /// 为什么需要这一层(以及为什么它**不是**重复实现 `xmp.rs` 的写规则):
@@ -1119,7 +1122,7 @@ async fn decisions_get(
     // 缺参数 = 请求本身不合法(与 `browse`/`scan`/`thumb`/`preview` 缺 `path` 同一档:
     // 它们都由 `Q<T>` 直接给 400 badRequest)。空数组不是"什么都没要求", 而是"你不知道
     // 自己要什么" —— 所以这里显式挡一道, 而不是安静地回一个空列表。
-    if q.paths.is_empty() {
+    if q.paths.is_empty() || q.paths.len() > MAX_BATCH_ITEMS {
         return Err(ApiError::BadRequest);
     }
 
@@ -1151,6 +1154,9 @@ async fn decisions_put(
     State(st): State<ServerState>,
     J(items): J<Vec<DecisionWrite>>,
 ) -> Result<Response, ApiError> {
+    if items.len() > MAX_BATCH_ITEMS {
+        return Err(ApiError::BadRequest);
+    }
     let shares = shares_of(&st)?;
 
     // ① **先全量校验、再动手**。绝不允许"写了一半才发现有越界路径": 那种半成功状态只剩
@@ -1233,7 +1239,7 @@ async fn move_photos(
 ) -> Result<Response, ApiError> {
     // 空批次不是"什么都没要求", 而是"你不知道自己要什么" —— 与 `decisions_get` 缺 `paths`
     // 同一档, 显式挡一道, 而不是安静地回一个全 0 的摘要。
-    if req.paths.is_empty() {
+    if req.paths.is_empty() || req.paths.len() > MAX_BATCH_ITEMS {
         return Err(ApiError::BadRequest);
     }
 

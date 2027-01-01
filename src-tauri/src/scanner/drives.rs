@@ -47,15 +47,24 @@ fn volume_label(_mount: &str) -> String {
     String::new() // 卷名在 detect_drives_macos 中用目录名
 }
 
-/// Open folder in OS file manager
+/// Open folder in OS file manager。启动失败必须回 Err —— 静默吞掉会让前端
+/// 以为已经打开了(用户点了没反应、无从排查)。
 #[tauri::command]
-pub fn open_folder(path: String) {
+pub fn open_folder(path: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
-    { let _ = std::process::Command::new("explorer").arg(&path).spawn(); }
+    let program = "explorer";
     #[cfg(target_os = "macos")]
-    { let _ = std::process::Command::new("open").arg(&path).spawn(); }
+    let program = "open";
     #[cfg(target_os = "linux")]
-    { let _ = std::process::Command::new("xdg-open").arg(&path).spawn(); }
+    let program = "xdg-open";
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+    return Err("该平台不支持打开文件夹".into());
+    #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+    std::process::Command::new(program)
+        .arg(&path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("打开文件夹失败: {}", e))
 }
 
 /// 安全弹出可移动设备 — 完整 IOCTL 序列 (与资源管理器"弹出"一致)
