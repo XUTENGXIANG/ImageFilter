@@ -31,7 +31,6 @@ export default {
   settings: {
     title: "设置",
     cat: { general: "通用", appearance: "外观", browse: "浏览与选片", import: "导入与衔接", companion: "手机伴侣", help: "使用说明", about: "关于" },
-    catDesc: { general: "语言与主题", appearance: "毛玻璃与透明度", browse: "预加载、自动前进与网格显示", import: "XMP 边车与 Lightroom 衔接", companion: "局域网配对与共享目录", help: "快捷键与操作说明" },
     subtitle: "ImageFilter 应用设置",
     version: "版本 {v}",
     // 检查更新(只比版本号, 不下载不安装)。五种状态复用同一个按钮, 按钮字面即状态
@@ -57,26 +56,19 @@ export default {
     updateErrHttp: "HTTP {code}",
     updateErrUnexpected: "响应异常",
     theme: "主题",
-    themeDesc: "深色 / 浅色",
     dark: "深色",
     light: "浅色",
     language: "语言",
-    languageDesc: "界面显示语言",
     preload: "可见区域全图预加载",
-    preloadDesc: "预载可见区域原图，打开查看器更快",
     autoAdvance: "评分后自动前进",
-    autoAdvanceDesc: "评分后自动下一张（← 回退）",
     showCounts: "显示目录数量",
-    showCountsDesc: "在左侧目录树显示数量",
     gridFit: "缩略图显示",
-    gridFitDesc: "完整保留构图，或填满方形格子",
     gridFitFit: "完整",
     gridFitFill: "填满",
     // Phase 5 · XMP 边车(三档开关, 默认"询问" —— 会话 ⑥ 由"关闭"改来, 见 src/xmp.ts)
     // 状态文案挂在同一行的 desc 上, **不新增整行** —— 加行 = 重新算对话框总高(会话 ③ 第 28 项)
     // 文案从简(会话 ⑤ 收尾): 每行说明控制在**一行**内, 细节交给三档按钮自己的字面与悬停
     xmpMode: "评分写入 .xmp",
-    xmpModeDesc: "写 .xmp 边车；关闭 = 本机",
     xmpModeOff: "关闭",
     xmpModeAsk: "询问",
     xmpModeOn: "写入",
@@ -95,8 +87,6 @@ export default {
     lrcRunning: "运行中",
     lrcNotRunning: "未运行",
     transparentBg: "透明毛玻璃背景",
-    transparentBgDesc: "用 Windows Mica 玻璃背景",
-  transparentBgDescMac: "macOS 的透明玻璃背景",
   lrcUnsupportedMac: "macOS 版暂不支持 Lightroom 衔接（仅 Windows）",
   macPermTitle: "macOS 需要文件访问权限",
   macPermBody: "读取照片和写 .xmp 会触发权限询问；授予一次「完全磁盘访问权限」即可避免反复弹窗。",
@@ -105,9 +95,7 @@ export default {
   macPermLater: "稍后再说",
     transparentBgUnsupported: "当前系统不支持（需要 Windows 11）",
     transparentBgOpacity: "标题栏玻璃透明度",
-    transparentBgOpacityDesc: "只影响标题栏",
     backgroundOpacity: "背景玻璃透明度",
-    backgroundOpacityDesc: "只影响浮窗后的背景",
   },
 
   // ── 使用说明 ──
@@ -569,7 +557,6 @@ export default {
     // ── M4′ Task 3 · 只读模式 ──
     // 「开」= 所有写端点回 403 forbiddenPath（复用既有码，不新造）；读端点照常。
     readOnly: "只读模式",
-    readOnlyDesc: "手机端仅浏览",
 
     // ── M4′ Task 3 · 谁在连我 ──
     // 纪律：这里只有 HTTP 这一层真的知道的东西。**不许**编设备名或位置。

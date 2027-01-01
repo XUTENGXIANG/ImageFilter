@@ -781,13 +781,10 @@ function ServerPanel({ open }: { open: boolean }) {
       {/* ── M4′ Task 3 · 只读模式 ──
           它是一条**能力开关**, 与总开关并列但管的是不同的东西: 总开关决定"手机连不连得上",
           这一条决定"连上之后能不能改"。开了之后所有写端点回 403 `forbiddenPath`(复用既有码,
-          规格 §5.3), 读端点照常 —— 所以"读图不受影响"这句必须写出来, 否则用户会以为手机废了。
+          规格 §5.3), 读端点照常。说明小字 2027-01-01 按用户要求删除, 只留标题。
           状态永远以后端为准(`status.readOnly`), 前端不自己猜。 */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex-1 min-w-0">
-          <p className="text-xs text-muted-foreground">{t("server.readOnly")}</p>
-          <p className="text-xs text-muted-foreground break-words">{t("server.readOnlyDesc")}</p>
-        </div>
+      <div className="flex items-center justify-between gap-3">
+        <p className="flex-1 min-w-0 text-xs text-muted-foreground">{t("server.readOnly")}</p>
         <Toggle
           checked={status?.readOnly ?? false}
           disabled={disabled}
@@ -1042,17 +1039,19 @@ function ServerPanel({ open }: { open: boolean }) {
   );
 }
 
-/** 设置项行: 标题 + 说明 + 右侧控件 */
+/** 设置项行: 标题 + 右侧控件。说明小字 2027-01-01 按用户要求全删;
+ *  例外: Lightroom 衔接的状态小字保留可见(status, 用户 13:39 确认状态信息
+ *  不是说明文案); 其余动态状态(XMP 可写 / 系统不支持)走 hint 悬停提示。 */
 function SettingRow({
-  title, desc, children, dimmed = false,
+  title, status, hint, children, dimmed = false,
 }: {
-  title: string; desc: string; children: React.ReactNode; dimmed?: boolean;
+  title: string; status?: string; hint?: string; children: React.ReactNode; dimmed?: boolean;
 }) {
   return (
-    <div className={`flex items-start justify-between gap-3 ${dimmed ? "opacity-50" : ""}`}>
+    <div title={hint} className={`flex ${status ? "items-start" : "items-center"} justify-between gap-3 ${dimmed ? "opacity-50" : ""}`}>
       <div className="flex-1 min-w-0">
         <p className="text-sm text-foreground">{title}</p>
-        <p className="text-xs text-muted-foreground">{desc}</p>
+        {status && <p className="text-xs text-muted-foreground break-words">{status}</p>}
       </div>
       <div className="flex items-center gap-2 shrink-0">{children}</div>
     </div>
@@ -1313,7 +1312,7 @@ export function SettingsDialog({
         <div data-dialog-stagger className="flex w-[180px] shrink-0 flex-col border-r border-border bg-muted/30 px-2 py-3">
           <DialogHeader className="px-2 pb-3">
             <DialogTitle>{t("settings.title")}</DialogTitle>
-            <DialogDescription>{t("settings.subtitle")}</DialogDescription>
+            <DialogDescription className="sr-only">{t("settings.subtitle")}</DialogDescription>
           </DialogHeader>
           <div
             ref={navRef}
@@ -1389,21 +1388,18 @@ export function SettingsDialog({
             按钮直接跑到框外。给它一个 min-w-0, 轨道就老老实实按 420px 算, 里面的 truncate /
             break-words 才真的生效。 */}
         <div ref={paneRef} className="min-w-0 space-y-3 px-5 pb-5 pt-1">
-          {/* 页面标题在内容流第一行(方案 B): 18px 大标题 + 11px 灰副说明,
-              长页随内容滚走; 关于页已有大图标中轴纵排, 不再加大标题。
-              mb-1.5 + space-y-3 = 标题块与首个设置项隔 18px。 */}
+          {/* 页面标题在内容流第一行(方案 B): 18px 大标题, 长页随内容滚走;
+              副说明小字 2027-01-01 按用户要求删除。关于页已有大图标中轴纵排,
+              不再加大标题。mb-1.5 + space-y-3 = 标题与首个设置项隔 18px。 */}
           {cat !== "about" && (
             <div ref={paneTitleRef} className="mb-1.5">
               <h2 className="text-[18px] leading-snug font-semibold tracking-[-0.01em] text-foreground">
                 {t(`settings.cat.${cat}`)}
               </h2>
-              <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
-                {t(`settings.catDesc.${cat}`)}
-              </p>
             </div>
           )}
           {cat === "general" && (<>
-          <SettingRow title={t("settings.language")} desc={t("settings.languageDesc")}>
+          <SettingRow title={t("settings.language")}>
             <SegmentedControl
               value={lang}
               onChange={onLangChange}
@@ -1414,7 +1410,7 @@ export function SettingsDialog({
             />
           </SettingRow>
 
-          <SettingRow title={t("settings.theme")} desc={t("settings.themeDesc")}>
+          <SettingRow title={t("settings.theme")}>
             <button
               type="button"
               onClick={() => onThemeChange(theme === "dark" ? "light" : "dark")}
@@ -1429,19 +1425,19 @@ export function SettingsDialog({
 
           </>)}
           {cat === "browse" && (<>
-          <SettingRow title={t("settings.preload")} desc={t("settings.preloadDesc")}>
+          <SettingRow title={t("settings.preload")}>
             <Toggle checked={preloadFull} onChange={onTogglePreloadFull} />
           </SettingRow>
 
-          <SettingRow title={t("settings.autoAdvance")} desc={t("settings.autoAdvanceDesc")}>
+          <SettingRow title={t("settings.autoAdvance")}>
             <Toggle checked={autoAdvance} onChange={onToggleAutoAdvance} />
           </SettingRow>
 
-          <SettingRow title={t("settings.showCounts")} desc={t("settings.showCountsDesc")}>
+          <SettingRow title={t("settings.showCounts")}>
             <Toggle checked={showCounts} onChange={onToggleShowCounts} />
           </SettingRow>
 
-          <SettingRow title={t("settings.gridFit")} desc={t("settings.gridFitDesc")}>
+          <SettingRow title={t("settings.gridFit")}>
             <SegmentedControl
               value={gridFit}
               onChange={onGridFitChange}
@@ -1457,7 +1453,7 @@ export function SettingsDialog({
           {/* Phase 5: XMP 边车三档。默认"询问"(会话 ⑥ 由"关闭"改来, 见 src/xmp.ts::DEFAULT_XMP_MODE) */}
           <SettingRow
             title={t("settings.xmpMode")}
-            desc={`${t("settings.xmpModeDesc")}${xmpStatusText ? ` · ${xmpStatusText}` : ""}`}
+            hint={xmpStatusText || undefined}
           >
             <SegmentedControl
               value={xmpMode}
@@ -1476,7 +1472,7 @@ export function SettingsDialog({
               文件夹(本机实测从未配过), 现在给个能点但会报错的选项是骗人。 */}
           <SettingRow
             title={t("settings.lrcMode")}
-            desc={(() => {
+            status={(() => {
               if (isMac) return t("settings.lrcUnsupportedMac");
               if (!lrcProbe) return t("settings.lrcProbing");
               if (!lrcProbe.found) return t("settings.lrcNotFound");
@@ -1519,12 +1515,12 @@ export function SettingsDialog({
               说明文案也一起换掉 —— 只置灰不解释, 用户会以为坏了。 */}
           <SettingRow
             title={t("settings.transparentBg")}
-            desc={isMac ? t("settings.transparentBgDescMac") : micaUnsupported ? t("settings.transparentBgUnsupported") : t("settings.transparentBgDesc")}
+            hint={micaUnsupported ? t("settings.transparentBgUnsupported") : undefined}
           >
             <Toggle checked={transparentBg} onChange={onToggleTransparentBg} disabled={micaUnsupported} />
           </SettingRow>
 
-          <SettingRow title={t("settings.transparentBgOpacity")} desc={t("settings.transparentBgOpacityDesc")} dimmed={!transparentBg}>
+          <SettingRow title={t("settings.transparentBgOpacity")} dimmed={!transparentBg}>
             <OpacitySlider
               value={glassOpacity}
               onChange={onGlassOpacityChange}
@@ -1533,7 +1529,7 @@ export function SettingsDialog({
             />
           </SettingRow>
 
-          <SettingRow title={t("settings.backgroundOpacity")} desc={t("settings.backgroundOpacityDesc")} dimmed={!transparentBg}>
+          <SettingRow title={t("settings.backgroundOpacity")} dimmed={!transparentBg}>
             <OpacitySlider
               value={backgroundOpacity}
               onChange={onBackgroundOpacityChange}

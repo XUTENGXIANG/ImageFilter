@@ -28,7 +28,6 @@ export default {
   settings: {
     title: "Settings",
     cat: { general: "General", appearance: "Appearance", browse: "Browse & cull", import: "Import & handoff", companion: "Phone companion", help: "Guide", about: "About" },
-    catDesc: { general: "Language and theme", appearance: "Glass effect and transparency", browse: "Preloading, auto-advance, and grid display", import: "XMP sidecars and Lightroom handoff", companion: "LAN pairing and shared folders", help: "Shortcuts and how to use ImageFilter" },
     subtitle: "ImageFilter application settings",
     version: "Version {v}",
     // Update check (version compare only, no download). The button label doubles as the status.
@@ -54,19 +53,13 @@ export default {
     updateErrHttp: "HTTP {code}",
     updateErrUnexpected: "unexpected response",
     theme: "Theme",
-    themeDesc: "Dark / Light",
     dark: "Dark",
     light: "Light",
     language: "Language",
-    languageDesc: "Interface language",
     preload: "Preload visible full images",
-    preloadDesc: "Preload visible photos for a faster viewer",
     autoAdvance: "Auto-advance after rating",
-    autoAdvanceDesc: "Auto-next after rating (← back)",
     showCounts: "Show folder counts",
-    showCountsDesc: "Show counts in the left sidebar",
     gridFit: "Thumbnail display",
-    gridFitDesc: "Show the full frame, or fill the square tile",
     gridFitFit: "Full",
     gridFitFill: "Fill",
     // Phase 5 · XMP sidecar (three-step switch, default "Ask" — changed from "Off" in session 6,
@@ -74,7 +67,6 @@ export default {
     // Status text shares this row's desc on purpose (adding a row means re-checking total height)
     // Kept to one line each (session ⑤ cleanup); the buttons carry the rest
     xmpMode: "Write ratings to .xmp",
-    xmpModeDesc: "Write .xmp sidecar; Off = app only",
     xmpModeOff: "Off",
     xmpModeAsk: "Ask",
     xmpModeOn: "On",
@@ -93,8 +85,6 @@ export default {
     lrcRunning: "running",
     lrcNotRunning: "not running",
     transparentBg: "Transparent frosted background",
-    transparentBgDesc: "Windows Mica glass background",
-  transparentBgDescMac: "macOS transparent glass background",
   lrcUnsupportedMac: "Lightroom handoff is not supported on macOS (Windows only)",
   macPermTitle: "macOS needs file access permission",
   macPermBody: "Reading photos and writing .xmp triggers permission prompts. Grant Full Disk Access once to stop them.",
@@ -103,9 +93,7 @@ export default {
   macPermLater: "Later",
     transparentBgUnsupported: "Not available on this system (requires Windows 11)",
     transparentBgOpacity: "Title bar glass opacity",
-    transparentBgOpacityDesc: "Title bar only",
     backgroundOpacity: "Background glass opacity",
-    backgroundOpacityDesc: "Backdrop behind panels only",
   },
 
   help: {
@@ -555,7 +543,6 @@ export default {
     // On = every write endpoint answers 403 forbiddenPath (the existing code, not a new one);
     // read endpoints keep working.
     readOnly: "Read-only mode",
-    readOnlyDesc: "Browse only on the phone",
 
     // ── M4′ Task 3 · who is connecting ──
     // Discipline: only what the HTTP layer really knows. Never invent a device name or location.
