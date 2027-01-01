@@ -368,7 +368,7 @@ pub async fn get_preview_image(file_path: String) -> Result<String, String> {
     crate::applog::logged("get_preview_image", async move {
     let src = std::path::Path::new(&file_path);
     if !src.exists() {
-        return crate::applog::logged("get_preview_image", Err(format!("File not found: {}", file_path)));
+        return Err(format!("File not found: {}", file_path));
     }
 
     let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
@@ -467,7 +467,7 @@ pub async fn get_full_image(file_path: String) -> Result<String, String> {
 
     let src = std::path::Path::new(&file_path);
     if !src.exists() {
-        return crate::applog::logged("get_full_image", Err(format!("File not found: {}", file_path)));
+        return Err(format!("File not found: {}", file_path));
     }
 
     let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
@@ -816,19 +816,33 @@ pub async fn batch_thumbnails(
             let result = tokio::task::spawn_blocking(move || thumb_single(&path_for_task, max_size))
                 .await
                 .ok()?;
-            Some((path, result.ok()?))
+            // 失败也回报(空路径=失败哨兵): 前端标失败态可重试,
+            // 不再永久黑块且无从下手
+            Some((path, result))
         });
     }
 
     let mut done = 0usize;
+    let mut failed = 0usize;
     while let Some(joined) = tasks.join_next().await {
-        if let Ok(Some((path, cache_path))) = joined {
-            done += 1;
-            on_progress.send((path, cache_path)).ok();
+        if let Ok(Some((path, result))) = joined {
+            match result {
+                Ok(cache_path) => {
+                    done += 1;
+                    on_progress.send((path, cache_path)).ok();
+                }
+                Err(e) => {
+                    failed += 1;
+                    // 失败样本限量记原因(排障靠它), 超限只计数不刷屏
+                    if crate::applog::should_log_sample(failed) {
+                        tracing::warn!(path, error = %e, "缩略图失败");
+                    }
+                    on_progress.send((path, String::new())).ok();
+                }
+            }
         }
     }
-    // 只记汇总计数, 不逐张记(缩略图失败是常态, 逐张 warn 只会刷屏)。
-    tracing::info!(total, done, failed = total - done, "批量缩略图完成");
+    tracing::info!(total, done, failed, "批量缩略图完成");
     Ok(())
 
     }).await
@@ -986,18 +1000,32 @@ fn decode_jpeg_fast(path: &std::path::Path) -> Result<image::DynamicImage, Strin
 /// 后者的候选里大半是照片数据里偶然出现的 `FF D8 FF`，一个坏 RAW 会因此解 64 次、
 /// 单张缩略图卡住几十秒，而它就在批量缩略图的热路径上。
 fn extract_raw_preview(path: &std::path::Path) -> Result<image::DynamicImage, String> {
+    // 内嵌 JPEG 解码: zune 快但兼容面窄, 失败换 image-rs 再试。
+    // 旧实现 zune 一失败就掉进 68MB 传感器全解码, 批量时工人全堵在慢路
+    // 上, 网格大片黑块(2027-01-01 Sony ARW 实机)。
+    fn decode_embedded(bytes: &[u8]) -> Option<image::DynamicImage> {
+        decode_jpeg_bytes_fast(bytes)
+            .or_else(|| image::load_from_memory(bytes).ok())
+    }
     // 缩略图只要 300px: 取够用里最小的内嵌档位(>=600), 不解 6000px 最大图
     if let Some(preview) = crate::raw_preview::extract_sized(path, 600) {
         let (w, h, bytes) = (preview.width, preview.height, &preview.bytes);
         // 内嵌 JPEG 够大就直接用; 只有 256px 小图时(JXL DNG 就是这样)
         // 继续往下试 JXL 预览子图, 网格里能清晰不少。
         if w.max(h) >= 600 {
-            if let Some(img) = decode_jpeg_bytes_fast(bytes) {
+            if let Some(img) = decode_embedded(bytes) {
                 return Ok(img);
+            }
+            // 够用档位解不动: 换最大档位再试(详情预览走的就是它且正常),
+            // 仍不行才落全解码
+            if let Some(big) = extract_largest_preview_full(path) {
+                if let Some(img) = decode_embedded(&big.bytes) {
+                    return Ok(img);
+                }
             }
         } else if let Some(img) = crate::jxl_dng::decode_jxl_dng_preview(path, 512) {
             return Ok(img);
-        } else if let Some(img) = decode_jpeg_bytes_fast(bytes) {
+        } else if let Some(img) = decode_embedded(bytes) {
             return Ok(img);
         }
     } else if let Some(img) = crate::jxl_dng::decode_jxl_dng_preview(path, 512) {

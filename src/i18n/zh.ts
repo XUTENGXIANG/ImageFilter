@@ -281,6 +281,7 @@ export default {
     loading: "加载照片...",
     noPhotos: "此文件夹无照片",
     clickFolder: "点击左侧文件夹查看照片",
+    thumbFailed: "缩略图失败，点击重试",
     video: "视频",
     select: "勾选这张照片",
     unselect: "取消勾选这张照片",

@@ -1048,7 +1048,8 @@ export function useScanner() {
           const onProgress = new Channel<[string, string]>();
           onProgress.onmessage = ([src, diskPath]: [string, string]) => {
             if (gen !== thumbGenRef.current) return; // 已切文件夹, 旧结果丢弃
-            pending[src] = convertFileSrc(diskPath);
+            // 空路径 = 后端失败哨兵: 标失败态, 卡片可点重试
+            pending[src] = diskPath ? convertFileSrc(diskPath) : "__err__";
             if (Object.keys(pending).length >= THUMB_FLUSH_MAX) {
               window.clearTimeout(flushTimer); flush();
             } else if (flushTimer === undefined) {
@@ -1420,10 +1421,11 @@ export function useScanner() {
       try {
         const diskPath = await invoke<string>("get_thumbnail_path", { filePath, maxSize: size });
         const assetUrl = convertFileSrc(diskPath);
-        if (!thumbnailsRef.current[filePath]) { thumbnailsRef.current = { ...thumbnailsRef.current, [filePath]: assetUrl }; setThumbnails(thumbnailsRef.current); }
+        if (!thumbnailsRef.current[filePath] || thumbnailsRef.current[filePath] === "__err__") { thumbnailsRef.current = { ...thumbnailsRef.current, [filePath]: assetUrl }; setThumbnails(thumbnailsRef.current); }
         return assetUrl;
       } catch {
-        setThumbnails((prev) => (prev[filePath] ? prev : { ...prev, [filePath]: "__err__" }));
+        thumbnailsRef.current = { ...thumbnailsRef.current, [filePath]: "__err__" };
+        setThumbnails(thumbnailsRef.current);
         return null;
       }
     },

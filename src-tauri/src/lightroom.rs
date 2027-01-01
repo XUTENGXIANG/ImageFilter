@@ -791,10 +791,10 @@ pub async fn probe_lightroom() -> LightroomProbe {
 pub async fn send_to_lightroom(folder_path: String) -> Result<String, String> {
     crate::applog::logged("send_to_lightroom", async move {
     if folder_path.trim().is_empty() {
-        return crate::applog::logged("send_to_lightroom", Err(LrcError::NoFolder.to_string()));
+        return Err(LrcError::NoFolder.to_string());
     }
     if !lightroom_supported() {
-        return crate::applog::logged("send_to_lightroom", Err(LrcError::NotSupported.to_string()));
+        return Err(LrcError::NotSupported.to_string());
     }
     let folder = PathBuf::from(&folder_path);
 

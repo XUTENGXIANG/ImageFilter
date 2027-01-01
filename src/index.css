@@ -85,6 +85,14 @@
 body {
   margin: 0;
   background: transparent;
+  /* 桌面应用手感: 全局取消文字框选(拖选蓝块), 只有详情栏(.select-text)
+     与输入框可选中复制 */
+  user-select: none;
+  -webkit-user-select: none;
+}
+input, textarea, [contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 img {
@@ -239,9 +247,16 @@ img {
   50% { opacity: 0.4; }
 }
 
-/* 照片 hover 描述渐变 — 统一黑色底（深浅主题一致） */
+/* 照片 hover 描述渐变 — 统一黑色底（深浅主题一致）。
+   文字必须用绝对白色: 浅色主题会把 zinc-100 反转成深色字,
+   压在黑色渐变上直接看不清(2027-01-01 用户报)。 */
 .hover-overlay {
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.8), transparent);
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.88) 55%, rgba(0, 0, 0, 0.45) 80%, transparent);
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.6);
+}
+.hover-overlay .hover-meta {
+  color: rgba(255, 255, 255, 0.78);
 }
 
 /* ── 照片卡片徽章：毛玻璃材质 ──

@@ -11,17 +11,18 @@ interface Props {
   side: "left" | "right";
   title?: string;
   defaultOpen?: boolean;
-  /** 该值变化时自动展开面板（用于选中照片后弹出详情） */
+  /** 该值变化时自动展开面板（用于选中照片后弹出详情）; 手动收起后不强行展开 */
   autoOpenKey?: string;
-  /** 跟随选中: 无选中自动收起、选中展开; 手动收起后不再强行展开 */
-  followSelection?: boolean;
+  /** 进入新文件夹时自动展开（值变化且非空）; 展开后手动收起尊重当次,
+   *  直到下一次进入文件夹才再展开 */
+  expandKey?: string;
   children: React.ReactNode;
 }
 
 const PANEL_W = 256;
 const HANDLE_W = 24;
 
-export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, followSelection = false, children }: Props) {
+export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, expandKey, children }: Props) {
   const { t } = useTranslation();
   const isLeft = side === "left";
   // 状态记住: 上次收/展跨重启保留; 首次用 defaultOpen。
@@ -55,18 +56,20 @@ export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, fo
   const initialOpen = useRef(open).current;
 
   useEffect(() => {
-    if (followSelection) {
-      // 无选中默认收起; 选中展开, 除非用户刚手动收起过
-      if (autoOpenKey) {
-        if (!userCollapsedRef.current) setOpen(true, false);
-      } else {
-        setOpen(false, false);
-      }
-    } else if (autoOpenKey) {
+    // 选中照片展开, 除非用户刚手动收起过; 无选中不收起(进文件夹已展开)
+    if (autoOpenKey && !userCollapsedRef.current) setOpen(true, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoOpenKey]);
+
+  useEffect(() => {
+    // 进入文件夹自动展开, 并清除手动收起标记: 之后手动收起尊重当次,
+    // 同文件夹刷新(expandKey 不变)不强行展开, 下次进文件夹再展开
+    if (expandKey) {
+      userCollapsedRef.current = false;
       setOpen(true, false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoOpenKey, followSelection]);
+  }, [expandKey]);
 
   // 收展与查看器控制栏同一语言: 宽度弹簧(布局, 网格随之平滑让位
   // 不跳变) + 壳从边缘生长(位移+微缩放+圆角形变, 锚点在边缘侧)

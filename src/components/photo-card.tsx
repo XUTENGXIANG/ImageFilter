@@ -49,6 +49,8 @@ function TypeBadge({ photo }: { photo: ScannedPhoto }) {
 export const PhotoCard = memo(function PhotoCard({
   photo,
   thumbnail,
+  thumbnailFailed,
+  onRetryThumb,
   isSelected,
   isChecked,
   selectionActive,
@@ -65,6 +67,9 @@ export const PhotoCard = memo(function PhotoCard({
 }: {
   photo: ScannedPhoto;
   thumbnail?: string;
+  /** 缩略图生成失败: 显示失败态可点重试, 不是永久黑块 */
+  thumbnailFailed?: boolean;
+  onRetryThumb?: () => void;
   isSelected: boolean;
   isChecked: boolean;
   /** 任意一张被勾选后进入"选择模式": 所有卡片的勾选框常显 */
@@ -150,10 +155,19 @@ export const PhotoCard = memo(function PhotoCard({
           }}
         />
       ) : (
-        <div className="w-full h-full bg-zinc-800/50 flex items-center justify-center">
+        <div className="w-full h-full bg-zinc-800/50 flex flex-col items-center justify-center gap-1.5 px-2">
           {photo.isVideo
             ? <Movie theme="outline" size={20} strokeWidth={4} className="opacity-35" />
-            : <PictureOne theme="outline" size={20} strokeWidth={4} className="opacity-35" />}
+            : <PictureOne theme="outline" size={20} strokeWidth={4} className={`opacity-35 ${thumbnailFailed ? "" : "animate-pulse"}`} />}
+          {thumbnailFailed && (
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={(e) => { e.stopPropagation(); onRetryThumb?.(); }}
+              onDoubleClick={(e) => e.stopPropagation()}
+              className="text-[10px] leading-tight text-zinc-400 hover:text-zinc-200 underline underline-offset-2 text-center"
+            >{t("grid.thumbFailed")}</button>
+          )}
         </div>
       )}
       {/* 勾选是卡片的鼠标快捷方式; 键盘用 Space。aria-hidden + 非按钮元素,
@@ -188,8 +202,8 @@ export const PhotoCard = memo(function PhotoCard({
         </div>
       )}
       <div className="absolute bottom-0 inset-x-0 hover-overlay px-1.5 pb-1.5 pt-6 opacity-0 group-hover:opacity-100 transition-opacity">
-        <p className="text-[11px] font-medium text-zinc-100 truncate leading-snug">{photo.fileName}</p>
-        <p className="text-[10px] text-zinc-400 tabular-nums">{formatBytes(photo.fileSize)}</p>
+        <p className="text-[11px] font-medium truncate leading-snug" title={photo.fileName}>{photo.fileName}</p>
+        <p className="hover-meta text-[10px] tabular-nums">{formatBytes(photo.fileSize)}</p>
         {/* 星级是鼠标快捷方式; 键盘用 1-5(全局快捷键), 所以这排按钮不进 Tab 序,
             也不让它们抢走卡片焦点。h-7 把命中高度补到 28px, 宽度按卡片均分。 */}
         {onRate && (

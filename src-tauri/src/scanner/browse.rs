@@ -12,6 +12,13 @@ struct ChildCounts {
     videos: u32,
 }
 
+/// 隐藏/系统伴生文件: macOS 资源叉 `._DSC0001.ARW`(4KB, 不是照片)、
+/// 点开头隐藏文件。扩展名与真照片相同, 不过滤会被当照片计数+请求缩略图
+/// 且必然解码失败(2027-01-01 用户实机)。正常照片名不以点开头, 不受影响。
+fn is_hidden_system_file(file_name: &str) -> bool {
+    file_name.starts_with('.')
+}
+
 fn child_counts(path: &std::path::Path) -> ChildCounts {
     let mut out = ChildCounts::default();
     let Ok(entries) = std::fs::read_dir(path) else {
@@ -22,6 +29,7 @@ fn child_counts(path: &std::path::Path) -> ChildCounts {
         if ft.is_dir() {
             out.subfolders += 1;
         } else if ft.is_file() {
+            if is_hidden_system_file(&entry.file_name().to_string_lossy()) { continue; }
             let file_path = entry.path();
             let Some(ext) = file_path.extension().and_then(|e| e.to_str()) else { continue };
             let ext = ext.to_lowercase();
@@ -70,6 +78,7 @@ pub async fn browse_directory(dir_path: String) -> Result<FolderEntry, String> {
                 subfolders: vec![],
             });
         } else if ft.is_file() {
+            if is_hidden_system_file(&entry.file_name().to_string_lossy()) { continue; }
             if let Some(ext) = entry.path().extension().and_then(|e| e.to_str()) {
                 let ext = ext.to_lowercase();
                 if is_video_ext(&ext) {
@@ -220,6 +229,7 @@ fn count_photos_recursive_inner(
             if ft.is_dir() || ft.is_symlink() {
                 count += count_photos_recursive_inner(&file_path, visited, depth + 1, my_gen);
             } else if ft.is_file() {
+                if is_hidden_system_file(&entry.file_name().to_string_lossy()) { continue; }
                 if let Some(ext) = file_path.extension().and_then(|e| e.to_str()) {
                     if SUPPORTED_EXTENSIONS.contains(&ext.to_lowercase().as_str()) {
                         count += 1;
@@ -257,6 +267,9 @@ pub async fn scan_directory(dir_path: String) -> Vec<ScannedPhoto> {
             Err(_) => continue,
         };
         if !ft.is_file() {
+            continue;
+        }
+        if is_hidden_system_file(&entry.file_name().to_string_lossy()) {
             continue;
         }
 
@@ -326,6 +339,8 @@ mod tests {
         std::fs::write(root.join("a").join("one.jpg"), b"x").unwrap();
         std::fs::write(root.join("a").join("b").join("two.arw"), b"x").unwrap();
         std::fs::write(root.join("a").join("b").join("notes.txt"), b"x").unwrap(); // 非照片
+        std::fs::write(root.join("a").join("._one.jpg"), b"x").unwrap(); // macOS 资源叉
+        std::fs::write(root.join("a").join(".hidden.arw"), b"x").unwrap(); // 隐藏文件
         root
     }
 

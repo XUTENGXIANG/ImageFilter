@@ -272,6 +272,7 @@ export default {
     loading: "Loading photos...",
     noPhotos: "No photos in this folder",
     clickFolder: "Click a folder on the left to view photos",
+    thumbFailed: "Thumbnail failed, click to retry",
     video: "Video",
     select: "Select this photo",
     unselect: "Deselect this photo",

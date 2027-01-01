@@ -18,6 +18,11 @@ describe("planThumbnails", () => {
     expect(plan.rest).toHaveLength(958 - THUMB_PRIORITY_COUNT);
     expect(plan.priority[0]).toBe("p0");
   });
+  it("失败标记 __err__ 不算缓存, 重开要重试", () => {
+    const plan = planThumbnails(["a", "b"], { a: "__err__", b: "u" });
+    expect(plan.priority).toEqual(["a"]);
+    expect(plan.skipped).toBe(1);
+  });
   it("force 时全量重发", () => {
     const plan = planThumbnails(["a"], { a: "u" }, true);
     expect(plan.priority).toEqual(["a"]);

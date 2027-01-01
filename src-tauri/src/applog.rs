@@ -183,11 +183,22 @@ fn append_direct(line: &str) {
     }
 }
 
-/// 命令层错误统一打点: Err 返回前端之前先记一条 error。
+/// 良性取消: 切图时旧解码被新请求取代返回 `superseded`, 是正常行为不是失败,
+/// 记 ERROR 只会吓人。只认精确的 `superseded`, 含该词的真实错误仍记 ERROR。
+fn is_benign_cancellation(error: &str) -> bool {
+    error.trim() == "superseded"
+}
+
+/// 命令层错误统一打点: Err 返回前端之前先记一条 error(良性取消降 debug,
+/// 文件层过滤 INFO 起, 等于不落盘)。
 /// 用法: `crate::applog::logged("import_photos", result)`。
 pub fn logged<T, E: std::fmt::Display>(command: &str, result: Result<T, E>) -> Result<T, E> {
     if let Err(e) = &result {
-        tracing::error!(command, error = %e, "命令失败");
+        if is_benign_cancellation(&e.to_string()) {
+            tracing::debug!(command, "命令被新请求取代");
+        } else {
+            tracing::error!(command, error = %e, "命令失败");
+        }
     }
     result
 }
@@ -246,6 +257,11 @@ fn log_timed_outcome<T, E: std::fmt::Display>(command: &str, elapsed_ms: u128, r
             elapsed_ms = elapsed_ms as u64,
             elapsed = %format_elapsed_ms(elapsed_ms),
             "命令完成"
+        ),
+        Err(e) if is_benign_cancellation(&e.to_string()) => tracing::debug!(
+            command,
+            elapsed_ms = elapsed_ms as u64,
+            "命令被新请求取代"
         ),
         Err(e) => tracing::error!(
             command,
@@ -383,6 +399,17 @@ mod tests {
         let err: Result<i32, String> =
             logged_timed("cmd", async { Err("boom".to_string()) }).await;
         assert_eq!(err.unwrap_err(), "boom");
+    }
+
+    #[test]
+    fn benign_cancellation_only_exact_superseded() {
+        assert!(is_benign_cancellation("superseded"));
+        assert!(is_benign_cancellation(" superseded "));
+        assert!(!is_benign_cancellation("superseded: decode failed"));
+        assert!(!is_benign_cancellation("boom"));
+        // 良性取消仍原样返回 Err, 前端靠它丢弃旧结果
+        let err: Result<i32, String> = logged("get_full_image", Err("superseded".to_string()));
+        assert_eq!(err.unwrap_err(), "superseded");
     }
 
     #[test]

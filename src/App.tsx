@@ -184,7 +184,9 @@ const PhotoGridItem = memo(function PhotoGridItem({
   return (
     <PhotoCard
       photo={photo}
-      thumbnail={thumbnail}
+      thumbnail={thumbnail === "__err__" ? undefined : thumbnail}
+      thumbnailFailed={thumbnail === "__err__"}
+      onRetryThumb={() => loadThumb(photo.path)}
       isSelected={isSelected}
       isChecked={isChecked}
       selectionActive={selectionActive}
@@ -1428,11 +1430,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
                 <PhotoGridItem
                   key={photo.path}
                   photo={photo}
-                  thumbnail={
-                    thumbnails[photo.path] === "__err__"
-                      ? undefined
-                      : thumbnails[photo.path]
-                  }
+                  thumbnail={thumbnails[photo.path]}
                   isSelected={selectedPhoto?.path === photo.path}
                   isChecked={selectedPaths.has(photo.path)}
                   selectionActive={selectionScope.length > 0}
@@ -1499,8 +1497,9 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
       </main>
 
       {/* ═══ 右侧面板 — EXIF详细信息浮窗 ═══ */}
-      <FloatingPanel side="right" title={t("exif.panel")} defaultOpen={false} autoOpenKey={selectedPhoto?.path} followSelection>
-        <div className="flex-1 overflow-auto p-3 no-scrollbar">
+      <FloatingPanel side="right" title={t("exif.panel")} defaultOpen={false} autoOpenKey={selectedPhoto?.path} expandKey={activeFolder}>
+        {/* 详情栏是全应用唯一可框选复制文本的区域(全局 user-select:none) */}
+        <div className="flex-1 overflow-auto p-3 no-scrollbar select-text">
           {selectedPhoto ? (
             <ExifPanel photo={selectedPhoto} previewSrc={previewSrc} />
           ) : (

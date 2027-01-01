@@ -30,7 +30,8 @@ export function planThumbnails(
   force = false,
   priorityCount: number = THUMB_PRIORITY_COUNT,
 ): ThumbPlan {
-  const missing = force ? [...paths] : paths.filter((p) => !known[p]);
+  // __err__ 是失败标记不是缓存: 重开文件夹要重试, 不能当已有跳过
+  const missing = force ? [...paths] : paths.filter((p) => !known[p] || known[p] === "__err__");
   return {
     priority: missing.slice(0, priorityCount),
     rest: missing.slice(priorityCount),
