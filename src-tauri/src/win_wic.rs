@@ -19,11 +19,11 @@ pub fn decode_raw_wic(path: &str) -> Option<DynamicImage> {
 }
 
 #[cfg(target_os = "windows")]
-pub fn thumbnail_from_shell(path: &str, max_size: u32) -> Option<DynamicImage> {
+pub fn thumbnail_from_shell(path: &str, max_size: u32, cache_only: bool) -> Option<DynamicImage> {
     use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
 
     let com_init = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-    let result = thumbnail_from_shell_inner(path, max_size);
+    let result = thumbnail_from_shell_inner(path, max_size, cache_only);
     if com_init.is_ok() {
         unsafe { CoUninitialize() };
     }
@@ -31,7 +31,7 @@ pub fn thumbnail_from_shell(path: &str, max_size: u32) -> Option<DynamicImage> {
 }
 
 #[cfg(target_os = "windows")]
-fn thumbnail_from_shell_inner(path: &str, max_size: u32) -> Option<DynamicImage> {
+fn thumbnail_from_shell_inner(path: &str, max_size: u32, cache_only: bool) -> Option<DynamicImage> {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;
@@ -44,7 +44,7 @@ fn thumbnail_from_shell_inner(path: &str, max_size: u32) -> Option<DynamicImage>
     use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
     use windows::Win32::UI::Shell::{
         SHCreateItemFromParsingName, IShellItemImageFactory, SIIGBF_BIGGERSIZEOK,
-        SIIGBF_THUMBNAILONLY,
+        SIIGBF_INCACHEONLY, SIIGBF_THUMBNAILONLY,
     };
 
     let wide: Vec<u16> = OsStr::new(path).encode_wide().chain(Some(0)).collect();
@@ -56,10 +56,15 @@ fn thumbnail_from_shell_inner(path: &str, max_size: u32) -> Option<DynamicImage>
         cx: max_size as i32,
         cy: max_size as i32,
     };
-    let hbitmap: HBITMAP = unsafe {
-        shell_item.GetImage(size, SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK)
+    // cache_only: 只取系统已缓存的缩略图(资源管理器生成过), 毫秒级返回;
+    // 未缓存立即失败回退内嵌预览, 不让 Shell 现场解码拖住批量队列。
+    // 非 cache_only 是最后一层兜底, 允许 Shell 用系统 codec 现场生成
+    // (HEIC 等内嵌预览拿不到的格式靠它)。
+    let mut flags = SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK;
+    if cache_only {
+        flags |= SIIGBF_INCACHEONLY;
     }
-    .ok()?;
+    let hbitmap: HBITMAP = unsafe { shell_item.GetImage(size, flags) }.ok()?;
 
     let factory: IWICImagingFactory = unsafe {
         CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)
@@ -169,5 +174,11 @@ fn decode_raw_wic_inner(path: &str) -> Option<DynamicImage> {
 #[cfg(not(target_os = "windows"))]
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub fn decode_raw_wic(_path: &str) -> Option<DynamicImage> {
+    None
+}
+
+#[cfg(not(target_os = "windows"))]
+#[allow(dead_code)]
+pub fn thumbnail_from_shell(_path: &str, _max_size: u32, _cache_only: bool) -> Option<DynamicImage> {
     None
 }

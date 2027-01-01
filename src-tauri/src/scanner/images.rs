@@ -46,6 +46,22 @@ fn cache_fingerprint(src: &std::path::Path, file_path: &str) -> u64 {
 static HIGH_PRIORITY_ACTIVE: std::sync::atomic::AtomicUsize =
     std::sync::atomic::AtomicUsize::new(0);
 
+/// Windows Shell 缩略图命中计数(日志看覆盖率): cache=系统缓存命中,
+/// generated=内嵌失败后 Shell 现场生成兜底, miss=缓存未命中走内嵌预览。
+#[allow(dead_code)]
+static SHELL_THUMB_CACHE_HIT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+#[allow(dead_code)]
+static SHELL_THUMB_GENERATED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+#[allow(dead_code)]
+static SHELL_THUMB_MISS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Shell 缩略图可用性: 长边至少达到目标 3/4, 否则是小图标级糊图,
+/// 不如回退内嵌预览(300 目标时至少 225)。
+#[allow(dead_code)]
+fn shell_thumb_usable(w: u32, h: u32, max_size: u32) -> bool {
+    w.max(h) * 4 >= max_size * 3 && w > 0 && h > 0
+}
+
 struct HighPriorityGuard;
 impl HighPriorityGuard {
     fn new() -> Self {
@@ -791,6 +807,11 @@ pub async fn batch_thumbnails(
     crate::applog::logged_timed("batch_thumbnails", async move {
     let total = file_paths.len();
     tracing::info!(count = total, max_size, "批量缩略图开始");
+    let shell_before = (
+        SHELL_THUMB_CACHE_HIT.load(Ordering::SeqCst),
+        SHELL_THUMB_GENERATED.load(Ordering::SeqCst),
+        SHELL_THUMB_MISS.load(Ordering::SeqCst),
+    );
     // 并发按核数走(2–6): 缩略图瓶颈是解码 CPU, 核多就多开;
     // 上限 6 是给读卡 IO 留余地, 再高只会互相抢卡、总吞吐不升反降。
     let cap = workers_cap.unwrap_or(6).clamp(1, 8) as usize;
@@ -842,7 +863,13 @@ pub async fn batch_thumbnails(
             }
         }
     }
-    tracing::info!(total, done, failed, "批量缩略图完成");
+    tracing::info!(
+        total, done, failed,
+        shell_cache_hit = SHELL_THUMB_CACHE_HIT.load(Ordering::SeqCst) - shell_before.0,
+        shell_generated = SHELL_THUMB_GENERATED.load(Ordering::SeqCst) - shell_before.1,
+        shell_miss = SHELL_THUMB_MISS.load(Ordering::SeqCst) - shell_before.2,
+        "批量缩略图完成"
+    );
     Ok(())
 
     }).await
@@ -940,19 +967,51 @@ fn thumb_single(file_path: &str, max_size: u32) -> Result<String, String> {
         let _ = std::fs::remove_file(&cache_path);
     }
 
+    // 第一层: Windows Shell 缩略图缓存(资源管理器已生成过的直接拿, 毫秒级)。
+    // 只取缓存不现场生成, 未命中立即回退内嵌预览, 批量队列不被 Shell 解码拖住。
     #[cfg(target_os = "windows")]
-    if let Some(img) = crate::win_wic::thumbnail_from_shell(file_path, max_size) {
-        if save_jpeg_atomic(&img, &cache_path, 75).is_ok() {
-            return Ok(cache_path.to_string_lossy().to_string());
+    {
+        match crate::win_wic::thumbnail_from_shell(file_path, max_size, true) {
+            Some(img) if shell_thumb_usable(img.width(), img.height(), max_size) => {
+                if save_jpeg_atomic(&img, &cache_path, 75).is_ok() {
+                    SHELL_THUMB_CACHE_HIT.fetch_add(1, Ordering::SeqCst);
+                    return Ok(cache_path.to_string_lossy().to_string());
+                }
+            }
+            _ => {
+                SHELL_THUMB_MISS.fetch_add(1, Ordering::SeqCst);
+            }
         }
     }
 
+    match thumb_generate(file_path, max_size, &cache_path) {
+        Ok(p) => Ok(p),
+        Err(e) => {
+            // 最后一层: 内嵌预览/解码都失败时, 让 Shell 用系统 codec 现场生成
+            // (HEIC 等格式靠它); 仍失败才把原错误报给前端标重试态。
+            #[cfg(target_os = "windows")]
+            if let Some(img) = crate::win_wic::thumbnail_from_shell(file_path, max_size, false) {
+                if shell_thumb_usable(img.width(), img.height(), max_size)
+                    && save_jpeg_atomic(&img, &cache_path, 75).is_ok()
+                {
+                    SHELL_THUMB_GENERATED.fetch_add(1, Ordering::SeqCst);
+                    return Ok(cache_path.to_string_lossy().to_string());
+                }
+            }
+            Err(e)
+        }
+    }
+}
+
+/// 内嵌预览/解码生成缩略图(Windows Shell 缓存未命中时的主路)。
+fn thumb_generate(file_path: &str, max_size: u32, cache_path: &std::path::Path) -> Result<String, String> {
+    let src = std::path::Path::new(file_path);
     let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
 
     if matches!(ext.as_str(), "mp4" | "mov" | "avi" | "mkv") {
         if let Some(img) = extract_video_frame(src) {
             let thumb = img.thumbnail(max_size, max_size);
-            save_jpeg_atomic(&thumb, &cache_path, 75).map_err(|e| format!("Save: {}", e))?;
+            save_jpeg_atomic(&thumb, cache_path, 75).map_err(|e| format!("Save: {}", e))?;
             return Ok(cache_path.to_string_lossy().to_string());
         }
         return Err("No video thumbnail available".into());
@@ -967,7 +1026,7 @@ fn thumb_single(file_path: &str, max_size: u32) -> Result<String, String> {
     };
 
     let thumb = apply_exif_orientation(src, img.thumbnail(max_size, max_size));
-    save_jpeg_atomic(&thumb, &cache_path, 75).map_err(|e| format!("Save: {}", e))?;
+    save_jpeg_atomic(&thumb, cache_path, 75).map_err(|e| format!("Save: {}", e))?;
 
     Ok(cache_path.to_string_lossy().to_string())
 }
@@ -1133,6 +1192,14 @@ mod tests {
         }
         v.extend_from_slice(&0u32.to_le_bytes());
         v
+    }
+
+    #[test]
+    fn shell_thumb_usable_rejects_icon_sized() {
+        assert!(shell_thumb_usable(300, 200, 300));
+        assert!(shell_thumb_usable(225, 150, 300));
+        assert!(!shell_thumb_usable(96, 96, 300));
+        assert!(!shell_thumb_usable(0, 200, 300));
     }
 
     #[test]
