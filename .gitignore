@@ -27,3 +27,10 @@ android/local.properties
 
 # 发布产物(APK/说明), 不入库
 release/
+docs/ImageFilter-交接与上手.md
+docs/ImageFilter-待决清单.md
+docs/ImageFilter-项目日志.md
+docs/SignPath申请材料.md
+docs/archive/
+docs/evidence/
+docs/superpowers/
