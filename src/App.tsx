@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { PixelMenu, SEPARATOR, type MenuItem } from "./contextmenu";
 import { FloatingPanel } from "./panel";
+import { folderExpandKey } from "./panel-expand";
 import { PhotoViewer } from "./viewer";
 import { useScanner } from "./useScanner";
 import { logInfo } from "./frontend-log";
@@ -1497,7 +1498,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
       </main>
 
       {/* ═══ 右侧面板 — EXIF详细信息浮窗 ═══ */}
-      <FloatingPanel side="right" title={t("exif.panel")} defaultOpen={false} autoOpenKey={selectedPhoto?.path} expandKey={activeFolder}>
+      <FloatingPanel side="right" title={t("exif.panel")} defaultOpen={false} autoOpenKey={selectedPhoto?.path} expandKey={folderExpandKey(activeFolder, loadingFolder, activePhotoCount)}>
         {/* 详情栏是全应用唯一可框选复制文本的区域(全局 user-select:none) */}
         <div className="flex-1 overflow-auto p-3 no-scrollbar select-text">
           {selectedPhoto ? (

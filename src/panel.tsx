@@ -6,6 +6,7 @@ import { panelMotionFrame, panelProgress } from "./motion/panel-motion";
 import { useTranslation } from "react-i18next";
 import { Left, Right } from "@icon-park/react";
 import { Tip } from "./components/tip";
+import { advanceExpand } from "./panel-expand";
 
 interface Props {
   side: "left" | "right";
@@ -13,9 +14,10 @@ interface Props {
   defaultOpen?: boolean;
   /** 该值变化时自动展开面板（用于选中照片后弹出详情）; 手动收起后不强行展开 */
   autoOpenKey?: string;
-  /** 进入新文件夹时自动展开（值变化且非空）; 展开后手动收起尊重当次,
-   *  直到下一次进入文件夹才再展开 */
-  expandKey?: string;
+  /** 进入有图片的文件夹时自动展开, 见 panel-expand.ts 三态:
+   *  null=扫描中未定版, ""=定版无图片不弹, 路径=定版有图片展开一次。
+   *  展开后手动收起尊重当次, 同文件夹刷新不强开, 换文件夹才再展开 */
+  expandKey?: string | null;
   children: React.ReactNode;
 }
 
@@ -61,10 +63,13 @@ export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, ex
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoOpenKey]);
 
+  // 上次自动展开的文件夹: 同文件夹刷新不重复展开(手动收起得尊重),
+  // 经空文件夹定版后清掉, 再进有图文件夹仍展开。状态机见 panel-expand.ts
+  const lastExpandedRef = useRef<string | null>(null);
   useEffect(() => {
-    // 进入文件夹自动展开, 并清除手动收起标记: 之后手动收起尊重当次,
-    // 同文件夹刷新(expandKey 不变)不强行展开, 下次进文件夹再展开
-    if (expandKey) {
+    const r = advanceExpand(lastExpandedRef.current, expandKey);
+    lastExpandedRef.current = r.lastExpanded;
+    if (r.expand) {
       userCollapsedRef.current = false;
       setOpen(true, false);
     }
