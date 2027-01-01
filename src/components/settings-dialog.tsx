@@ -1227,6 +1227,8 @@ export function SettingsDialog({
   const indicatorHandleRef = useRef<SpringHandle | null>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const paneHandleRef = useRef<SpringHandle | null>(null);
+  const paneTitleRef = useRef<HTMLHeadingElement>(null);
+  const paneTitleHandleRef = useRef<SpringHandle | null>(null);
   const catIcons: Record<SettingsCategoryId, React.ReactNode> = {
     general: <Setting theme="outline" size={14} strokeWidth={4} />,
     appearance: <Platte theme="outline" size={14} strokeWidth={4} />,
@@ -1277,10 +1279,27 @@ export function SettingsDialog({
         onRest: () => { pane.style.opacity = ""; pane.style.transform = ""; },
       });
     }
+    // 页面标题与内容同语言轻浮现: 只动透明度与 4px 位移, 不抢戏
+    const title = paneTitleRef.current;
+    if (title) {
+      paneTitleHandleRef.current?.stop();
+      paneTitleHandleRef.current = animateSpring({
+        from: [0],
+        to: [1],
+        config: "snappy",
+        restEps: 0.001,
+        onUpdate: ([q]) => {
+          title.style.opacity = String(Math.min(1, q * 1.4));
+          title.style.transform = `translateY(${4 * (1 - q)}px)`;
+        },
+        onRest: () => { title.style.opacity = ""; title.style.transform = ""; },
+      });
+    }
   }, [cat, open]);
   useEffect(() => () => {
     indicatorHandleRef.current?.stop();
     paneHandleRef.current?.stop();
+    paneTitleHandleRef.current?.stop();
   }, []);
 
   return (
@@ -1357,7 +1376,17 @@ export function SettingsDialog({
               关闭按钮底下重叠(2027-01-01 用户截图)。带本身不滚动, 滚动区
               从带下方开始, 长内容(手机伴侣)滚动时也不会从按钮底下穿过。
               高度几何见 settings-layout.ts(有单测钉住)。 */}
-          <div aria-hidden="true" className="shrink-0" style={{ height: SETTINGS_CLOSE_RESERVE_PX }} />
+          {/* 页面标题住在避让带左侧: 填掉顶部空白(2027-01-01 用户截图),
+              与右上角关闭按钮各占一边不冲突, 也不占滚动内容高度。
+              文案与左导航同一 i18n 键, 选中态天然一致。 */}
+          <div className="flex shrink-0 items-center px-5" style={{ height: SETTINGS_CLOSE_RESERVE_PX }}>
+            <h2
+              ref={paneTitleRef}
+              className="text-[15px] leading-snug font-semibold tracking-[-0.01em] text-foreground"
+            >
+              {t(`settings.cat.${cat}`)}
+            </h2>
+          </div>
           <div className="min-h-0 flex-1 overflow-auto no-scrollbar">
         {/* Phase 7 加了第 10 行(Lightroom), 而那一段又比其他行高一档(三档按钮 + 重新检测)。
             为守住"一屏放下、不出现滚动条"这条前置约束, 行距 3→2 并同步把这一行的
