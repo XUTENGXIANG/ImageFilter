@@ -127,6 +127,9 @@ function DialogContent({
         {...props}
       >
         {children}
+        {/* 关闭按钮绝对定位右上角(top-2.5, icon-sm=size-7): 内容首行有
+            右对齐控件的弹窗(设置页)靠自己的避让带让开它, 几何镜像在
+            components/settings-layout.ts —— 改这里的位置/尺寸要同步那边。 */}
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"

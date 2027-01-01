@@ -19,6 +19,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Slider } from "@/components/ui/slider";
 import { Collapse } from "./collapse";
 import { SETTINGS_CATEGORIES, type SettingsCategoryId } from "./settings-categories";
+import { SETTINGS_CLOSE_RESERVE_PX } from "./settings-layout";
 import { animateSpring, MOTION_TUNING, type SpringHandle } from "../motion/spring";
 import {
   approvePairing,
@@ -1072,6 +1073,17 @@ function OpacitySlider({
   );
 }
 
+/** IF 应用图标(与 public/favicon.svg 同一图形, 内联 SVG 不新增二进制资源) */
+function AppIconMark({ size = 88 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 128 128" role="img" aria-label="ImageFilter" className="shrink-0 drop-shadow-sm">
+      <rect width="128" height="128" rx="20" fill="#18181b" />
+      <circle cx="64" cy="48" r="20" fill="none" stroke="#10b981" strokeWidth="6" />
+      <path d="M20 120 L64 60 L108 120" fill="none" stroke="#10b981" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function SettingsDialog({
   open, onOpenChange, theme, onThemeChange, lang, onLangChange,
   preloadFull, onTogglePreloadFull, transparentBg, onToggleTransparentBg, micaUnsupported, platform,
@@ -1327,8 +1339,15 @@ export function SettingsDialog({
           role="tabpanel"
           id="settings-panel"
           aria-labelledby={`settings-tab-${cat}`}
-          className="min-h-0 min-w-0 flex-1 overflow-auto no-scrollbar"
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
         >
+          {/* 关闭按钮避让带: DialogContent 的关闭按钮绝对定位在弹窗右上角,
+              而这里首行控件右对齐贴边 —— 不留这条带, 开关/分段控件会顶到
+              关闭按钮底下重叠(2027-01-01 用户截图)。带本身不滚动, 滚动区
+              从带下方开始, 长内容(手机伴侣)滚动时也不会从按钮底下穿过。
+              高度几何见 settings-layout.ts(有单测钉住)。 */}
+          <div aria-hidden="true" className="shrink-0" style={{ height: SETTINGS_CLOSE_RESERVE_PX }} />
+          <div className="min-h-0 flex-1 overflow-auto no-scrollbar">
         {/* Phase 7 加了第 10 行(Lightroom), 而那一段又比其他行高一档(三档按钮 + 重新检测)。
             为守住"一屏放下、不出现滚动条"这条前置约束, 行距 3→2 并同步把这一行的
             py-1.5 收到 py-1(见该行): 两处必须一起改, 只收其中一处仍会超。 */}
@@ -1337,7 +1356,7 @@ export function SettingsDialog({
             撑到超过对话框的 420px, 内容横向溢出(滚动条又被 no-scrollbar 藏掉), 右侧的"移除"
             按钮直接跑到框外。给它一个 min-w-0, 轨道就老老实实按 420px 算, 里面的 truncate /
             break-words 才真的生效。 */}
-        <div ref={paneRef} className="min-w-0 space-y-3 px-5 pb-5 pt-4">
+        <div ref={paneRef} className="min-w-0 space-y-3 px-5 pb-5 pt-1">
           {cat === "general" && (<>
           <SettingRow title={t("settings.language")} desc={t("settings.languageDesc")}>
             <SegmentedControl
@@ -1487,49 +1506,46 @@ export function SettingsDialog({
 
           </>)}
           {cat === "about" && (<>
-          {/* 版本信息 + 检查更新。
-              只比对版本号: 本机版本(二进制里的) vs GitHub 最新正式版的 tag。
-              不下载、不静默安装 —— 有新版时按钮变成"去发布页", 剩下的交给浏览器。
-              按钮 h-6(24px) 是点击目标下限, -my-1 把多出来的 8px 从行高里扣掉,
-              所以这一行仍然只有 16px 高。 */}
-          <div className="border-t border-border pt-3">
-            <div className="flex items-center justify-center gap-1.5 pt-2 text-xs">
-              <span className="text-muted-foreground">{t("settings.version", { v: version })}</span>
-              <span aria-hidden="true" className="text-muted-foreground/40">·</span>
-              {/* role="status" 包着按钮: 字面一变(检查中 → 已是最新 / 有新版本),
-                  读屏会把新状态念出来。可视文案就是可访问名, 不再另加 aria-label
-                  (WCAG 2.5.3 名字里要含可见文本)。 */}
-              <span role="status">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  onClick={onUpdateClick}
-                  disabled={updateBusy}
-                  title={updateHint}
-                  aria-busy={updateBusy || undefined}
-                  className={`-my-1 text-muted-foreground hover:text-foreground ${
-                    update.kind === "available" ? "text-foreground font-medium underline underline-offset-2" : ""
-                  }`}
-                >
-                  {updateLabel}
-                </Button>
-              </span>
-              <span aria-hidden="true" className="text-muted-foreground/40">·</span>
+          {/* 关于页中轴纵排(2027-01-01 用户定): 大图标 → 版本号 →
+              检测更新 → 打开日志, 全部居中对齐同一条中轴。
+              检查更新只比对版本号(自动更新插件优先, 失败退回比对 tag),
+              状态字面替换按钮自己的文案, 几何不变。 */}
+          <div className="flex flex-col items-center pt-14 text-center">
+            <AppIconMark />
+            <p className="mt-4 text-sm text-muted-foreground tabular-nums">{t("settings.version", { v: version })}</p>
+            {/* role="status" 包着按钮: 字面一变(检查中 → 已是最新 / 有新版本),
+                读屏会把新状态念出来。可视文案就是可访问名, 不再另加 aria-label
+                (WCAG 2.5.3 名字里要含可见文本)。 */}
+            <span role="status" className="mt-6">
               <Button
                 type="button"
-                variant="ghost"
-                size="xs"
-                onClick={() => { invoke("open_log_folder").catch(() => {}); }}
-                title={t("settings.openLogsHint")}
-                className="-my-1 text-muted-foreground hover:text-foreground"
+                variant="outline"
+                size="sm"
+                onClick={onUpdateClick}
+                disabled={updateBusy}
+                title={updateHint}
+                aria-busy={updateBusy || undefined}
+                className={`w-44 justify-center ${
+                  update.kind === "available" ? "font-medium underline underline-offset-2" : ""
+                }`}
               >
-                {t("settings.openLogs")}
+                {updateLabel}
               </Button>
-            </div>
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => { invoke("open_log_folder").catch(() => {}); }}
+              title={t("settings.openLogsHint")}
+              className="mt-2 w-44 justify-center text-muted-foreground hover:text-foreground"
+            >
+              {t("settings.openLogs")}
+            </Button>
           </div>
 </>)}
                   </div>
+          </div>
         </div>
       </DialogContent>
     </Dialog>
