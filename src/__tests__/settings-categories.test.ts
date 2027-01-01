@@ -11,7 +11,7 @@ import en from "../i18n/en";
 const EXPECTED_BY_CATEGORY: Record<string, string[]> = {
   general: ["language", "theme"],
   appearance: ["transparentBg", "transparentBgOpacity", "backgroundOpacity"],
-  browse: ["preload", "autoAdvance", "showCounts", "gridFit"],
+  browse: ["preload", "autoAdvance", "showCounts", "gridFit", "perfTier", "cacheUsage", "cacheLimit"],
   import: ["xmpMode", "lrcMode"],
   companion: ["serverPanel"],
   help: ["helpGuide"],
@@ -39,8 +39,8 @@ describe("SETTINGS_CATEGORIES 设置分类", () => {
     }
   });
 
-  it("全集 16 项无遗漏: 与登记表集合相等", () => {
-    expect(ALL_SETTING_ITEMS).toHaveLength(16);
+  it("全集 19 项无遗漏: 与登记表集合相等", () => {
+    expect(ALL_SETTING_ITEMS).toHaveLength(19);
     expect([...ALL_SETTING_ITEMS].sort()).toEqual([...EXPECTED_ALL].sort());
   });
 

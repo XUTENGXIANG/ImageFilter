@@ -66,6 +66,14 @@ export default {
     gridFit: "缩略图显示",
     gridFitFit: "完整",
     gridFitFill: "填满",
+    perfTier: "性能档位",
+    perfEco: "省电",
+    perfBalanced: "均衡",
+    perfTurbo: "极速",
+    cacheUsage: "缓存占用",
+    cacheClear: "清理缓存",
+    cacheLimit: "缓存上限",
+    cacheUnlimited: "不限",
     // Phase 5 · XMP 边车(三档开关, 默认"询问" —— 会话 ⑥ 由"关闭"改来, 见 src/xmp.ts)
     // 状态文案挂在同一行的 desc 上, **不新增整行** —— 加行 = 重新算对话框总高(会话 ③ 第 28 项)
     // 文案从简(会话 ⑤ 收尾): 每行说明控制在**一行**内, 细节交给三档按钮自己的字面与悬停

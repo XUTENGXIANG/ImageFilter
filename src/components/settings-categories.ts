@@ -7,7 +7,7 @@
 export const SETTINGS_CATEGORIES = [
   { id: "general", items: ["language", "theme"] },
   { id: "appearance", items: ["transparentBg", "transparentBgOpacity", "backgroundOpacity"] },
-  { id: "browse", items: ["preload", "autoAdvance", "showCounts", "gridFit"] },
+  { id: "browse", items: ["preload", "autoAdvance", "showCounts", "gridFit", "perfTier", "cacheUsage", "cacheLimit"] },
   { id: "import", items: ["xmpMode", "lrcMode"] },
   { id: "companion", items: ["serverPanel"] },
   { id: "help", items: ["helpGuide"] },

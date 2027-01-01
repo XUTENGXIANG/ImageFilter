@@ -785,6 +785,7 @@ pub(crate) fn jpeg_dimensions(data: &[u8]) -> Option<(u32, u32)> {
 pub async fn batch_thumbnails(
     file_paths: Vec<String>,
     max_size: u32,
+    workers_cap: Option<u32>,
     on_progress: tauri::ipc::Channel<(String, String)>,
 ) -> Result<(), String> {
     crate::applog::logged_timed("batch_thumbnails", async move {
@@ -792,10 +793,11 @@ pub async fn batch_thumbnails(
     tracing::info!(count = total, max_size, "批量缩略图开始");
     // 并发按核数走(2–6): 缩略图瓶颈是解码 CPU, 核多就多开;
     // 上限 6 是给读卡 IO 留余地, 再高只会互相抢卡、总吞吐不升反降。
+    let cap = workers_cap.unwrap_or(6).clamp(1, 8) as usize;
     let workers = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(4)
-        .clamp(2, 6);
+        .clamp(1, cap);
     let semaphore = std::sync::Arc::new(Semaphore::new(workers));
     let mut tasks = tokio::task::JoinSet::new();
 
@@ -830,6 +832,77 @@ pub async fn batch_thumbnails(
     Ok(())
 
     }).await
+}
+
+// ── 缓存管理(设置批): 只碰 image-filter 缓存目录, 绝不碰原片 ──
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CacheStats { pub thumbnails: u64, pub previews: u64, pub full: u64, pub total: u64 }
+
+fn cache_subdirs() -> Vec<(&'static str, std::path::PathBuf)> {
+    let Some(base) = cache_dir() else { return Vec::new() };
+    let root = base.join("image-filter");
+    vec![("thumbnails", root.join("thumbnails_v2")), ("previews", root.join("preview_v4")), ("full", root.join("full_v3"))]
+}
+fn dir_size(dir: &std::path::Path) -> u64 {
+    std::fs::read_dir(dir).map(|rd| rd.flatten()
+        .filter_map(|e| e.metadata().ok()).filter(|m| m.is_file()).map(|m| m.len()).sum()).unwrap_or(0)
+}
+#[tauri::command]
+pub async fn cache_stats() -> Result<CacheStats, String> {
+    tokio::task::spawn_blocking(|| {
+        let mut st = CacheStats { thumbnails: 0, previews: 0, full: 0, total: 0 };
+        for (name, dir) in cache_subdirs() {
+            let sz = dir_size(&dir);
+            match name { "thumbnails" => st.thumbnails = sz, "previews" => st.previews = sz, _ => st.full = sz }
+            st.total += sz;
+        }
+        st
+    }).await.map_err(|e| format!("Join: {}", e))
+}
+#[tauri::command]
+pub async fn cache_clear() -> Result<u64, String> {
+    tokio::task::spawn_blocking(|| {
+        let mut freed = 0u64;
+        for (_, dir) in cache_subdirs() {
+            if let Ok(rd) = std::fs::read_dir(&dir) {
+                for e in rd.flatten() {
+                    if e.metadata().map(|m| m.is_file()).unwrap_or(false) {
+                        freed += e.metadata().map(|m| m.len()).unwrap_or(0);
+                        let _ = std::fs::remove_file(e.path());
+                    }
+                }
+            }
+        }
+        tracing::info!(freed, "缓存已清理");
+        freed
+    }).await.map_err(|e| format!("Join: {}", e))
+}
+/// 超上限按 mtime 最旧先删(LRU 近似)。limit_mb=0 不限。
+#[tauri::command]
+pub async fn cache_trim(limit_mb: u64) -> Result<u64, String> {
+    tokio::task::spawn_blocking(move || {
+        if limit_mb == 0 { return 0; }
+        let limit = limit_mb * 1024 * 1024;
+        let mut files: Vec<(std::time::SystemTime, u64, std::path::PathBuf)> = Vec::new();
+        let mut total = 0u64;
+        for (_, dir) in cache_subdirs() {
+            if let Ok(rd) = std::fs::read_dir(&dir) {
+                for e in rd.flatten() {
+                    if let Ok(m) = e.metadata() {
+                        if m.is_file() { total += m.len(); files.push((m.modified().unwrap_or(std::time::UNIX_EPOCH), m.len(), e.path())); }
+                    }
+                }
+            }
+        }
+        files.sort_by_key(|(t, ..)| *t);
+        let mut freed = 0u64;
+        for (_, len, path) in files {
+            if total <= limit { break; }
+            if std::fs::remove_file(&path).is_ok() { total -= len; freed += len; }
+        }
+        freed
+    }).await.map_err(|e| format!("Join: {}", e))
 }
 
 /// Core: generate one thumbnail, with caching.

@@ -28,11 +28,12 @@ export function planThumbnails(
   paths: string[],
   known: Record<string, string>,
   force = false,
+  priorityCount: number = THUMB_PRIORITY_COUNT,
 ): ThumbPlan {
   const missing = force ? [...paths] : paths.filter((p) => !known[p]);
   return {
-    priority: missing.slice(0, THUMB_PRIORITY_COUNT),
-    rest: missing.slice(THUMB_PRIORITY_COUNT),
+    priority: missing.slice(0, priorityCount),
+    rest: missing.slice(priorityCount),
     skipped: paths.length - missing.length,
   };
 }

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 XUTENGXIANG
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
+import { perfProfile } from "./perf-settings";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useTranslation } from "react-i18next";
@@ -535,7 +536,8 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
 
   const prefetchNeighbors = useCallback((list: ScannedPhoto[], idx: number) => {
     const pending: string[] = [];
-    for (const ni of [idx - 1, idx + 1, idx - 2, idx + 2]) {
+    const radius = perfProfile().prefetchRadius;
+    for (const ni of Array.from({length: radius*2},(_,i)=> idx + (i%2===0? -(i/2+1) : (i+1)/2))) {
       const neighbor = list[ni];
       if (!neighbor || loadedSrcRef.current[neighbor.path] || prefetchingRef.current.has(neighbor.path)) continue;
       prefetchingRef.current.add(neighbor.path);

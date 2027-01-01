@@ -39,6 +39,7 @@ import type { ThemePref } from "../theme";
 import { xmpErrKey, type XmpMode, type XmpStatus } from "../xmp";
 import type { LrcSendMode } from "../lightroom";
 import { PRIVACY_POLICY_EN, PRIVACY_POLICY_ZH } from "../privacy-policy";
+import { readPerfTier, writePerfTier, type PerfTier } from "../perf-settings";
 import { checkForUpdate, type UpdateDetail, type UpdateState } from "../updater";
 import { checkAutoUpdate, installUpdate, type Update } from "../auto-update";
 import type { LightroomProbe } from "../types";
@@ -1230,6 +1231,15 @@ export function SettingsDialog({
 
   // ── 设置分类(2026-12-31 重构): 长方形左导航 + 右内容 ──
   const [cat, setCat] = useState<SettingsCategoryId>("general");
+  const [perfTier, setPerfTier] = useState<PerfTier>(readPerfTier);
+  const [cacheBytes, setCacheBytes] = useState<number | null>(null);
+  const [cacheLimit, setCacheLimit] = useState<number>(() => {
+    try { return Number(localStorage.getItem("imagefilter-cache-limit-mb") ?? 1024); } catch { return 1024; }
+  });
+  useEffect(() => {
+    if (!open || cat !== "browse") return;
+    invoke<{ total: number }>("cache_stats").then((st) => setCacheBytes(st.total)).catch(() => {});
+  }, [open, cat]);
   useEffect(() => {
     if (requestedCategory) setCat(requestedCategory.id);
   }, [requestedCategory]);
@@ -1462,6 +1472,35 @@ export function SettingsDialog({
                 { value: "fill" as const, label: t("settings.gridFitFill") },
               ]}
             />
+          </SettingRow>
+          <SettingSeparator />
+          <SettingRow title={t("settings.perfTier")}>
+            <SegmentedControl value={perfTier} onChange={(v: PerfTier) => { setPerfTier(v); writePerfTier(v); }}
+              options={[
+                { value: "eco" as const, label: t("settings.perfEco") },
+                { value: "balanced" as const, label: t("settings.perfBalanced") },
+                { value: "turbo" as const, label: t("settings.perfTurbo") },
+              ]} />
+          </SettingRow>
+          <SettingSeparator />
+          <SettingRow title={t("settings.cacheUsage")} status={cacheBytes === null ? "…" : `${(cacheBytes / 1048576).toFixed(1)} MB`}>
+            <Button variant="outline" size="sm" onClick={() => {
+              invoke<number>("cache_clear").then(() => setCacheBytes(0)).catch(() => {});
+            }}>{t("settings.cacheClear")}</Button>
+          </SettingRow>
+          <SettingSeparator />
+          <SettingRow title={t("settings.cacheLimit")}>
+            <SegmentedControl value={String(cacheLimit)} onChange={(v: string) => {
+              const mb = Number(v); setCacheLimit(mb);
+              try { localStorage.setItem("imagefilter-cache-limit-mb", String(mb)); } catch {}
+              invoke("cache_trim", { limitMb: mb }).then(() =>
+                invoke<{ total: number }>("cache_stats").then((st) => setCacheBytes(st.total)).catch(() => {})).catch(() => {});
+            }} options={[
+              { value: "512", label: "512MB" },
+              { value: "1024", label: "1GB" },
+              { value: "2048", label: "2GB" },
+              { value: "0", label: t("settings.cacheUnlimited") },
+            ]} />
           </SettingRow>
 
           </>)}

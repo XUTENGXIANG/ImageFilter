@@ -63,6 +63,14 @@ export default {
     gridFit: "Thumbnail display",
     gridFitFit: "Full",
     gridFitFill: "Fill",
+    perfTier: "Performance",
+    perfEco: "Eco",
+    perfBalanced: "Balanced",
+    perfTurbo: "Turbo",
+    cacheUsage: "Cache usage",
+    cacheClear: "Clear cache",
+    cacheLimit: "Cache limit",
+    cacheUnlimited: "Unlimited",
     // Phase 5 · XMP sidecar (three-step switch, default "Ask" — changed from "Off" in session 6,
     // see src/xmp.ts::DEFAULT_XMP_MODE)
     // Status text shares this row's desc on purpose (adding a row means re-checking total height)

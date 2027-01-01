@@ -30,6 +30,7 @@ import {
 } from "./analysis-summary";
 import { logInfo, logWarn, logSettingChange, describeError } from "./frontend-log";
 import { planThumbnails, shouldMergeLoad, THUMB_FLUSH_MAX, THUMB_FLUSH_MS } from "./thumb-batch";
+import { perfProfile } from "./perf-settings";
 
 /** AI 分析结束的一次性提示: seq 保证每次都重新触发 App 的 toast。 */
 export type AnalysisNotice =
@@ -1027,7 +1028,8 @@ export function useScanner() {
         // {...prev} 让 958 张触发 958 次整表复制+网格重渲染, 越出越卡。
         // 卡片淡入(materialize)不变, 攒批只合并状态提交不砍动画。
         const gen = ++thumbGenRef.current;
-        const plan = planThumbnails(photosList.map((p) => p.path), thumbnailsRef.current, force);
+        const perf = perfProfile();
+        const plan = planThumbnails(photosList.map((p) => p.path), thumbnailsRef.current, force, perf.priorityCount);
         if (plan.skipped > 0) logInfo(`缩略图缓存命中跳过: ${plan.skipped}/${photosList.length}`);
         const pending: Record<string, string> = {};
         let flushTimer: number | undefined;
@@ -1051,7 +1053,7 @@ export function useScanner() {
               flushTimer = window.setTimeout(flush, THUMB_FLUSH_MS);
             }
           };
-          return invoke("batch_thumbnails", { filePaths: paths, maxSize: 300, onProgress })
+          return invoke("batch_thumbnails", { filePaths: paths, maxSize: 300, workersCap: perf.workersCap, onProgress })
             .then(() => flush())
             .catch((err) => console.error("batch_thumbnails:", err));
         };
