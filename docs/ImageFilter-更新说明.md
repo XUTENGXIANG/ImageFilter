@@ -236,7 +236,7 @@ ImageFilter vx.x.x
 ## 1.4.0
 
 > 2026-12-27 代码审查批（4 个提交，HEAD `91f35a2`）+ `@tauri-apps/plugin-dialog` /
-> `plugin-fs` 依赖升级 + README「Code signing policy」声明（中英）。定位是**硬化而非新功能**。
+> `plugin-fs` 依赖升级 + README 代码签名说明改为「暂未签名」（中英）。定位是**硬化而非新功能**。
 
 ### 修复
 
