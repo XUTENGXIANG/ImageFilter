@@ -81,7 +81,7 @@ export function AdvancedOptions({
           if (!open) scheme.load();
           onOpenChange(!open);
         }}
-        className="text-[10px] leading-4 px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-300 shrink-0"
+        className="text-[10px] leading-4 px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 inline-flex items-center gap-1 text-muted-foreground hover:text-zinc-300 shrink-0"
       >
         {/* 箭头用同一个 chevron 图标旋转, 而不是换字形 —— 换字形是文本内容变化,
             CSS 过渡无从插值(与文件夹树的箭头同一个理由)。 */}
@@ -113,7 +113,7 @@ export function AdvancedOptions({
             />
             <button
               onClick={() => setSaveAsOpen((v) => !v)}
-              className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-500 shrink-0"
+              className="text-[10px] px-1.5 py-0.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-muted-foreground shrink-0"
             >
               {t("import.schemeSaveAs")}
             </button>
@@ -123,12 +123,12 @@ export function AdvancedOptions({
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder={t("import.schemeNamePlaceholder")}
-                  className="w-24 bg-zinc-800 text-[10px] text-zinc-300 px-2 py-0.5 rounded border border-zinc-700"
+                  className="w-24 bg-zinc-800 text-[10px] text-zinc-300 px-2 py-0.5 rounded-lg border border-zinc-700"
                 />
                 <button
                   disabled={!newName.trim()}
                   onClick={saveAs}
-                  className="text-[10px] leading-4 px-1.5 py-0.5 rounded bg-brand-solid hover:bg-brand-solid-hover disabled:bg-zinc-800 disabled:text-zinc-600 text-on-brand-solid shrink-0 focus-ring"
+                  className="text-[10px] leading-4 px-1.5 py-0.5 rounded-lg bg-brand-solid hover:bg-brand-solid-hover disabled:bg-zinc-800 disabled:text-muted-foreground text-on-brand-solid shrink-0 focus-ring"
                 >
                   {t("import.schemeSave")}
                 </button>
@@ -136,51 +136,51 @@ export function AdvancedOptions({
             )}
             {/* 当前文件名模板: 用 JSX 直接渲染(绝不放 i18n 值里 —— 值里的裸 { } 会被
                 i18next 当成插值变量解析掉, 见 i18n/index.ts 的 prefix/suffix) */}
-            <span className="text-[9px] text-zinc-600">
+            <span className="text-[9px] text-muted-foreground">
               {t("import.fileRuleNowLabel")}
-              <span className="font-mono text-zinc-500">{fileRule || t("import.fileRuleOriginal")}</span>
+              <span className="font-mono text-muted-foreground">{fileRule || t("import.fileRuleOriginal")}</span>
             </span>
           </div>
           {scheme.error && (
-            <div className="text-[9px] text-red-400">{t("import.schemeError", { msg: scheme.error })}</div>
+            <div className="text-[9px] text-danger">{t("import.schemeError", { msg: scheme.error })}</div>
           )}
 
           <label className="flex items-center gap-1.5 cursor-pointer">
             <input type="checkbox" checked={folderRule.includes("{date}")} onChange={toggleDate}
-              className="w-3 h-3 accent-emerald-500" />
+              className="w-3 h-3 accent-brand" />
             <span className="text-[10px] text-zinc-400">{t("import.dateFolder")}</span>
-            <span className="text-[9px] text-zinc-600">{t("import.dateFolderEx")}</span>
+            <span className="text-[9px] text-muted-foreground">{t("import.dateFolderEx")}</span>
           </label>
           <label className="flex items-center gap-1.5 cursor-pointer">
             <input type="checkbox" checked={folderRule.includes("{camera}")} onChange={toggleCamera}
-              className="w-3 h-3 accent-emerald-500" />
+              className="w-3 h-3 accent-brand" />
             <span className="text-[10px] text-zinc-400">{t("import.cameraFolder")}</span>
-            <span className="text-[9px] text-zinc-600">{t("import.cameraFolderEx")}</span>
+            <span className="text-[9px] text-muted-foreground">{t("import.cameraFolderEx")}</span>
           </label>
           <label className="flex items-center gap-1.5 cursor-pointer">
             <input type="checkbox" checked={seqOn} onChange={toggleSeq}
-              className="w-3 h-3 accent-emerald-500" />
+              className="w-3 h-3 accent-brand" />
             <span className="text-[10px] text-zinc-400">{t("import.seqRename")}</span>
-            <span className="text-[9px] text-zinc-600">{t("import.seqRenameEx")}</span>
+            <span className="text-[9px] text-muted-foreground">{t("import.seqRenameEx")}</span>
           </label>
           {/* 子选项: 只在"按序号重命名"勾上时可用(它描述的是序号命名的一种形态) */}
           <label className={`flex items-center gap-1.5 ml-[18px] ${seqOn ? "cursor-pointer" : "opacity-40"}`}>
             <input type="checkbox" disabled={!seqOn} checked={keepWithSeq} onChange={toggleKeepOriginal}
-              className="w-3 h-3 accent-emerald-500" />
+              className="w-3 h-3 accent-brand" />
             <span className="text-[10px] text-zinc-400">{t("import.seqKeepOriginal")}</span>
-            <span className="text-[9px] text-zinc-600">{t("import.seqKeepEx")}</span>
+            <span className="text-[9px] text-muted-foreground">{t("import.seqKeepEx")}</span>
           </label>
           <label className="flex items-center gap-1.5 cursor-pointer">
             <input type="checkbox" checked={useCustomFolder}
               onChange={() => setUseCustomFolder(!useCustomFolder)}
-              className="w-3 h-3 accent-emerald-500" />
+              className="w-3 h-3 accent-brand" />
             <span className="text-[10px] text-zinc-400">{t("import.subFolder")}</span>
             {useCustomFolder && (
               <input
                 value={customFolder}
                 onChange={(e) => setCustomFolder(e.target.value)}
                 placeholder={t("import.subFolderPlaceholder")}
-                className="w-28 bg-zinc-800 text-[10px] text-zinc-300 px-2 py-0.5 rounded border border-zinc-700"
+                className="w-28 bg-zinc-800 text-[10px] text-zinc-300 px-2 py-0.5 rounded-lg border border-zinc-700"
               />
             )}
           </label>

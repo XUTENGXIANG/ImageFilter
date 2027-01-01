@@ -51,7 +51,7 @@ export function UpdateDialogHost() {
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o && phase.kind !== "installing") setPhase({ kind: "idle" }); }}>
-      <DialogContent className="w-[460px]">
+      <DialogContent size="lg" className="w-[460px]">
         <DialogHeader>
           <DialogTitle>
             {phase.kind === "prompt"

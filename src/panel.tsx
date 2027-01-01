@@ -158,7 +158,7 @@ export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, ex
               <button
                 onClick={() => setOpen(false)}
                 aria-expanded={open}
-                className="w-6 h-6 flex items-center justify-center rounded-2xl hover:bg-zinc-800 text-zinc-600 hover:text-zinc-300 transition-all duration-200 active:scale-90"
+                className="w-6 h-6 flex items-center justify-center rounded-2xl hover:bg-zinc-800 text-muted-foreground hover:text-zinc-300 transition-all duration-200 active:scale-90"
               >
                 {isLeft ? <Left theme="outline" size={14} strokeWidth={4} /> : <Right theme="outline" size={14} strokeWidth={4} />}
               </button>
@@ -186,7 +186,7 @@ export function FloatingPanel({ side, title, defaultOpen = true, autoOpenKey, ex
         } bg-zinc-900 shadow-lg shadow-black/30`}
         style={{ opacity: initialOpen ? 0 : 1, pointerEvents: initialOpen ? "none" : "auto" }}
       >
-        {isLeft ? <Right theme="outline" size={14} strokeWidth={4} className="text-zinc-500" /> : <Left theme="outline" size={14} strokeWidth={4} className="text-zinc-500" />}
+        {isLeft ? <Right theme="outline" size={14} strokeWidth={4} className="text-muted-foreground" /> : <Left theme="outline" size={14} strokeWidth={4} className="text-muted-foreground" />}
       </button>
       </Tip>
     </div>

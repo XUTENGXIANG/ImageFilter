@@ -46,7 +46,7 @@ function MenuItems({ items }: { items: MenuItem[] }) {
         <ContextMenuPrimitive.Sub key={i}>
           <ContextMenuPrimitive.SubTrigger className={itemClass}>
             {item.label}
-            <span className="ml-auto text-zinc-500 flex items-center"><Right theme="outline" size={12} strokeWidth={4} /></span>
+            <span className="ml-auto text-muted-foreground flex items-center"><Right theme="outline" size={12} strokeWidth={4} /></span>
           </ContextMenuPrimitive.SubTrigger>
           <ContextMenuPrimitive.Portal>
             <ContextMenuPrimitive.SubContent className={contentClass} sideOffset={2} alignOffset={-4}>

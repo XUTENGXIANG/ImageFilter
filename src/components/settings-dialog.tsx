@@ -583,7 +583,7 @@ function ServerPanel({ open }: { open: boolean }) {
           <div className="flex items-center gap-1.5">
             <span
               aria-hidden="true"
-              className={`inline-block size-2 rounded-full shrink-0 ${status?.running ? "bg-emerald-500" : "bg-muted-foreground/40"}`}
+              className={`inline-block size-2 rounded-full shrink-0 ${status?.running ? "bg-brand" : "bg-muted-foreground/40"}`}
             />
             <p className="text-sm text-foreground">{t("server.title")}</p>
             <span className="text-xs text-muted-foreground">
@@ -614,7 +614,7 @@ function ServerPanel({ open }: { open: boolean }) {
           启动), 所以这里也只给标题 + 同一个确认入口 —— 两档都靠 `guardProfile` 驱动, 见上。
           确认**只对这一次开启有效** —— 它由后端记进状态(`publicAckAt`), 重启后重新问一次。 */}
       {guardProfile !== null && (
-        <div className="rounded-2xl border border-amber-500/50 bg-amber-500/10 px-2 py-1.5 text-xs text-muted-foreground space-y-1">
+        <div className="rounded-2xl border border-warning/50 bg-warning/10 px-2 py-1.5 text-xs text-muted-foreground space-y-1">
           <p className="font-medium text-foreground">
             {guardProfile === "public" ? t("server.publicTitle") : t("server.profileUnknown")}
           </p>
@@ -644,7 +644,7 @@ function ServerPanel({ open }: { open: boolean }) {
       {/* 检测到不是局域网的地址: **只警告**。这里刻意没有任何"端口转发 / 公网暴露"入口
           (规格 §4.3 明确不做, 也不做成一键)。 */}
       {hints && hints.publicIpv4.length > 0 && (
-        <div className="rounded-2xl border-l-2 border-amber-500/70 bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground space-y-0.5">
+        <div className="rounded-2xl border-l-2 border-warning/70 bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground space-y-0.5">
           <p className="font-medium text-foreground">{t("server.publicIpTitle")}</p>
           <p className="break-words">
             {t("server.publicIpWarn", { list: hints.publicIpv4.join("、") })}
@@ -814,7 +814,7 @@ function ServerPanel({ open }: { open: boolean }) {
       {hints && (
         <div className="space-y-0.5">
           <p className="text-xs text-muted-foreground">{t("server.firewallHintTitle")}</p>
-          <p className="rounded-2xl border-l-2 border-amber-500/70 bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground">
+          <p className="rounded-2xl border-l-2 border-warning/70 bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground">
             {firewallHintText}
           </p>
         </div>
@@ -1347,7 +1347,7 @@ export function SettingsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* max-h 从 80vh 抬到 88vh + 行距 4→3: 让设置行尽量一屏放下。
           no-scrollbar 兜底: 万一窗口太矮还是要滚, 滚轮/触控板照旧可用, 但不显示侧边滚动条。 */}
-      <DialogContent stagger className="flex w-[760px] sm:max-w-[760px] h-[480px] max-h-[88vh] flex-row gap-0 overflow-hidden p-0">
+      <DialogContent stagger size="3xl" className="flex w-[760px] h-[480px] max-h-[88vh] flex-row gap-0 overflow-hidden p-0">
         {/* 左分类导航: 长方形设置页的骨架。选中指示是独立浮层,
             弹簧流动到目标项(见上方 effect), 不是每项自己亮背景硬切。 */}
         <div data-dialog-stagger className="flex w-[152px] shrink-0 flex-col border-r border-border bg-muted/30 px-2 py-3">
@@ -1784,7 +1784,7 @@ export function SettingsDialog({
     </Dialog>
     {/* 隐私协议: 正文与交付文件一致, 弹窗内滚动阅读 */}
     <Dialog open={privacyOpen} onOpenChange={setPrivacyOpen}>
-      <DialogContent stagger className="flex max-h-[85vh] w-[640px] flex-col overflow-hidden sm:max-w-[640px]">
+      <DialogContent stagger size="2xl" className="flex max-h-[85vh] w-[640px] flex-col overflow-hidden">
         <DialogHeader>
           <DialogTitle>{t("settings.privacyPolicy")}</DialogTitle>
           <DialogDescription>{t("settings.privacyPolicyNote")}</DialogDescription>

@@ -1204,14 +1204,14 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
           //{ label: "刷新设备列表", action: detectDrives },
         ]}>
         <div className="flex items-center justify-between px-3 pt-2 pb-1">
-          <span className="text-[10px] font-semibold tracking-[0.08em] text-zinc-500">
+          <span className="text-[10px] font-semibold tracking-[0.08em] text-muted-foreground">
             {t("devices.disks")}
           </span>
           <Tip label={t("devices.refresh")}>
             <button
               onClick={() => selectedDrive && browseDrive(selectedDrive!)}
               disabled={!selectedDrive}
-              className="w-5 h-5 flex items-center justify-center rounded text-zinc-600 hover:text-zinc-300 hover:bg-zinc-800 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+              className="w-5 h-5 flex items-center justify-center rounded-lg text-muted-foreground hover:text-zinc-300 hover:bg-zinc-800 disabled:opacity-30 disabled:pointer-events-none transition-colors"
             >
               <Rotate theme="outline" size={14} strokeWidth={4} />
             </button>
@@ -1238,24 +1238,24 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
               data-selected={selectedDrive === d.mountPoint}
               className={`press-row relative w-full text-left pl-2 pr-2 py-1.5 rounded-2xl text-[12px] flex items-center gap-1.5 focus-ring ${
                 selectedDrive === d.mountPoint
-                  ? "bg-emerald-500/10 text-emerald-300"
+                  ? "bg-brand/10 text-brand"
                   : "hover:bg-zinc-800/60 text-zinc-400"
               }`}
             >
               {selectedDrive === d.mountPoint && (
-                <span className="absolute left-0 top-1/2 -translate-y-1/2 h-3.5 w-[2px] rounded-full bg-emerald-400" aria-hidden="true" />
+                <span className="absolute left-0 top-1/2 -translate-y-1/2 h-3.5 w-[2px] rounded-full bg-brand-hover" aria-hidden="true" />
               )}
               {/* 可移动设备=U盘图标, 固定磁盘=磁盘图标 (IconPark) */}
               {d.driveType === "removable"
                 ? <DiskOne theme="outline" size={14} strokeWidth={4} className="text-brand flex-shrink-0" />
-                : <Disk theme="outline" size={14} strokeWidth={4} className="text-zinc-500 flex-shrink-0" />}
-              <span className="truncate">{d.label}</span>
-              <span className="ml-auto max-w-[56px] shrink-0 truncate text-[10px] tabular-nums text-zinc-600">{d.mountPoint}</span>
+                : <Disk theme="outline" size={14} strokeWidth={4} className="text-muted-foreground flex-shrink-0" />}
+              <span className="truncate min-w-0" title={d.label}>{d.label}</span>
+              <span className="ml-auto max-w-[56px] shrink-0 truncate text-[10px] tabular-nums text-muted-foreground" title={d.mountPoint}>{d.mountPoint}</span>
             </button>
             </PixelMenu>
           ))}
           {drives.length === 0 && (
-            <p className="text-zinc-600 text-[11px] px-2 py-2">{t("devices.noDevices")}</p>
+            <p className="text-muted-foreground text-[11px] px-2 py-2">{t("devices.noDevices")}</p>
           )}
         </div>
 
@@ -1279,26 +1279,26 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
                 data-selected={activeFolder === folderTree.path}
                 className={`press-row relative w-full text-left pl-2 pr-2 py-1.5 rounded-2xl text-[12px] flex items-center gap-2 focus-ring ${
                   activeFolder === folderTree.path
-                    ? "bg-emerald-500/10 text-emerald-300"
+                    ? "bg-brand/10 text-brand"
                     : "text-zinc-400 hover:bg-zinc-800/60"
                 }`}
               >
                 {activeFolder === folderTree.path && (
-                  <span className="absolute left-0 top-1/2 -translate-y-1/2 h-3.5 w-[2px] rounded-full bg-emerald-400" aria-hidden="true" />
+                  <span className="absolute left-0 top-1/2 -translate-y-1/2 h-3.5 w-[2px] rounded-full bg-brand-hover" aria-hidden="true" />
                 )}
-                <FolderClose theme="outline" size={14} strokeWidth={4} className="flex-shrink-0 text-zinc-500" />
-                <span className="truncate">{t("devices.root")}</span>
+                <FolderClose theme="outline" size={14} strokeWidth={4} className="flex-shrink-0 text-muted-foreground" />
+                <span className="truncate min-w-0">{t("devices.root")}</span>
                 {showCounts && (
                   <span className="ml-auto flex items-center gap-1.5 flex-shrink-0 whitespace-nowrap">
                     {folderTree.videoCount > 0 && (
                       <span className="flex items-center gap-0.5" title={t("devices.videos", { n: folderTree.videoCount })}>
-                        <Movie theme="outline" size={12} strokeWidth={4} className={activeFolder === folderTree.path ? "text-brand-hover/70" : "text-zinc-600"} />
-                        <span className={`text-[10px] tabular-nums ${activeFolder === folderTree.path ? "text-brand-hover/70" : "text-zinc-600"}`}>
+                        <Movie theme="outline" size={12} strokeWidth={4} className={activeFolder === folderTree.path ? "text-brand-hover/70" : "text-muted-foreground"} />
+                        <span className={`text-[10px] tabular-nums ${activeFolder === folderTree.path ? "text-brand-hover/70" : "text-muted-foreground"}`}>
                           {folderTree.videoCount}
                         </span>
                       </span>
                     )}
-                    <span className={`text-[10px] tabular-nums ${activeFolder === folderTree.path ? "text-brand-hover/70" : "text-zinc-600"}`}>
+                    <span className={`text-[10px] tabular-nums ${activeFolder === folderTree.path ? "text-brand-hover/70" : "text-muted-foreground"}`}>
                       {folderTree.hasSubdirs
                         ? t("devices.folders", { n: folderTree.subfolderCount })
                         : t("devices.photos", { n: folderTree.photoCount })}
@@ -1318,24 +1318,24 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
               ))}
             </div>
           ) : (
-            <p className="text-zinc-600 text-[11px] px-2 py-2">
+            <p className="text-muted-foreground text-[11px] px-2 py-2">
               {selectedDrive ? t("devices.notScanned") : t("devices.selectDevice")}
             </p>
           )}
         </div>
 
-        <div className="px-3 py-2 border-t border-divider flex items-center gap-2 text-[10px] text-zinc-500">
+        <div className="px-3 py-2 border-t border-divider flex items-center gap-2 text-[10px] text-muted-foreground">
           <span
             className={`w-1.5 h-1.5 rounded-full shrink-0 ${
               browsing || loadingFolder
-                ? "bg-amber-400"
+                ? "bg-warning"
                 : selectedDrive
-                  ? "bg-emerald-500"
+                  ? "bg-brand"
                   : "bg-zinc-600"
             }`}
             aria-hidden="true"
           />
-          <span className="truncate tabular-nums">
+          <span className="truncate min-w-0 tabular-nums">
             {browsing
               ? t("devices.browsing")
               : loadingFolder
@@ -1389,8 +1389,8 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
           {browsing || loadingFolder ? (
             <div className="flex items-center justify-center h-full">
               <div className="flex flex-col items-center gap-3">
-                <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
-                <p className="text-zinc-500 text-sm">
+                <div className="w-8 h-8 border-2 border-brand border-t-transparent rounded-full animate-spin" />
+                <p className="text-muted-foreground text-sm">
                   {browsing ? t("grid.browsing") : t("grid.loading")}
                 </p>
               </div>
@@ -1398,7 +1398,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
           ) : photos.length === 0 ? (
             <div className="flex items-center justify-center h-full">
               {selectedDrive ? (
-                <p className="text-zinc-600 text-sm">
+                <p className="text-muted-foreground text-sm">
                   {activeFolder ? t("grid.noPhotos") : t("grid.clickFolder")}
                 </p>
               ) : (
@@ -1420,12 +1420,12 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
             >
               {/* 维度③ 的提示: 只看分析结果、还有没分析过的照片时才出现(docs 4.2) */}
               {showPendingHint && (
-                <div className="mb-2 flex items-center gap-2 text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-500/20 rounded-2xl px-3 py-1.5">
+                <div className="mb-2 flex items-center gap-2 text-[11px] text-warning bg-warning/10 border border-warning/20 rounded-2xl px-3 py-1.5">
                   <span>{t("grid.pendingAnalysis", { n: pendingAnalysis.length })}</span>
                   <button
                     onClick={() => runAnalysis(pendingAnalysis)}
                     disabled={analyzing}
-                    className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-50"
+                    className="px-2 py-0.5 rounded-lg bg-warning/20 hover:bg-warning/30 disabled:opacity-50"
                   >{t("grid.analyzePending", { n: pendingAnalysis.length })}</button>
                 </div>
               )}
@@ -1435,7 +1435,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
                   <span>{t("grid.noMatch")}</span>
                   <button
                     onClick={clearFilters}
-                    className="px-2 py-0.5 rounded bg-zinc-700/60 hover:bg-zinc-700"
+                    className="px-2 py-0.5 rounded-lg bg-zinc-700/60 hover:bg-zinc-700"
                   >{t("toolbar.clearFilters")}</button>
                 </div>
               )}
@@ -1517,7 +1517,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
           {selectedPhoto ? (
             <ExifPanel photo={selectedPhoto} previewSrc={previewSrc} />
           ) : (
-            <p className="text-zinc-600 text-xs text-center mt-8">{t("exif.hint")}</p>
+            <p className="text-muted-foreground text-xs text-center mt-8">{t("exif.hint")}</p>
           )}
         </div>
       </FloatingPanel>
@@ -1564,7 +1564,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
         open={xmpAskPending}
         onOpenChange={(o) => { if (!o) resolveXmpAsk(null); }}
       >
-        <DialogContent className="w-[460px]">
+        <DialogContent size="lg" className="w-[460px]">
           <DialogHeader>
             <DialogTitle>{t("xmp.askTitle")}</DialogTitle>
             <DialogDescription>{t("xmp.askBody")}</DialogDescription>
@@ -1596,7 +1596,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
           WM_CLOSE 三种都无效), 所以"强制关闭"会丢掉未保存的调整 ——
           这个决定只能由用户做, 因此这里给两个按钮, 而不是程序擅自杀进程。 */}
       <Dialog open={lrcAlreadyRunning} onOpenChange={(o) => { if (!o) setLrcAlreadyRunning(false); }}>
-        <DialogContent className="w-[460px]">
+        <DialogContent size="lg" className="w-[460px]">
           <DialogHeader>
             <DialogTitle>{t("lrc.runningTitle")}</DialogTitle>
             <DialogDescription>{t("lrc.runningBody")}</DialogDescription>
@@ -1641,7 +1641,8 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
           与配对弹窗同一条理由挂在应用根：请求只活 60 秒，藏在设置面板里等于错过。 */}
       <SyncDialogHost />
 
-      {/* 轻提示 — 短暂出现、自动消失；失败红色 / 成功 emerald / 普通信息 zinc。
+      {/* 轻提示 — 短暂出现、自动消失；失败 danger / 成功 brand / 普通信息
+          foreground 底 + background 字(语义令牌, 深浅主题自动反转)。
           通过 portal 挂到 body 顶层：对话框 / 菜单 / 面板各建各的 stacking context，
           留在应用根节点里时 z-index 再高也可能被盖住或被 overflow 裁掉。 */}
       {createPortal(
@@ -1651,12 +1652,12 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
           aria-live="polite"
           aria-atomic="true"
           aria-hidden={!toast?.visible}
-          className={`fixed top-16 left-1/2 px-4 py-2 rounded-2xl text-white text-sm shadow-2xl z-[9999] pointer-events-none ${
+          className={`fixed top-16 left-1/2 max-w-[calc(100vw-2rem)] break-words px-4 py-2 rounded-2xl text-sm shadow-2xl z-[9999] pointer-events-none ${
             toast?.tone === "error"
-              ? "bg-danger-strong/90"
+              ? "bg-danger-strong/90 text-white"
               : toast?.tone === "success"
-                ? "bg-brand-solid"
-                : "bg-zinc-700/95"
+                ? "bg-brand-solid text-on-brand-solid"
+                : "bg-foreground text-background"
           }`}
           style={{ opacity: 0, visibility: "hidden", transform: "translate(-50%, -12px) scale(1.05, 0.94)" }}
         >

@@ -54,7 +54,7 @@ export function Select<T extends string | number>({
         className={`shrink-0 inline-flex items-center gap-1 h-5 rounded-2xl border cursor-pointer transition-colors focus-ring ${className}`}
       >
         <SelectPrimitive.Value />
-        <SelectPrimitive.Icon className="text-zinc-500 flex items-center"><Down theme="outline" size={12} strokeWidth={4} /></SelectPrimitive.Icon>
+        <SelectPrimitive.Icon className="text-muted-foreground flex items-center"><Down theme="outline" size={12} strokeWidth={4} /></SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>
       <SelectPrimitive.Portal>
         <SelectPrimitive.Positioner

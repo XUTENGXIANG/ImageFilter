@@ -51,7 +51,7 @@ export function ExifPanel({ photo, previewSrc }: { photo: ScannedPhoto; previewS
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
-      <h3 className="text-[10px] font-semibold tracking-[0.08em] text-zinc-500 uppercase mb-1.5">{title}</h3>
+      <h3 className="text-[10px] font-semibold tracking-[0.08em] text-muted-foreground uppercase mb-1.5">{title}</h3>
       <div className="text-[11px] leading-relaxed space-y-1">{children}</div>
     </section>
   );
@@ -61,8 +61,8 @@ function Row({ label, value }: { label: string; value?: string }) {
   if (!value) return null;
   return (
     <div className="flex justify-between gap-2">
-      <span className="text-zinc-500 flex-shrink-0">{label}</span>
-      <span className="text-zinc-300 text-right truncate">{value}</span>
+      <span className="text-muted-foreground flex-shrink-0">{label}</span>
+      <span className="text-zinc-300 text-right truncate min-w-0" title={value}>{value}</span>
     </div>
   );
 }

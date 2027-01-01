@@ -106,7 +106,7 @@ export function SyncDialogHost() {
 
   return (
     <Dialog open onOpenChange={() => {}}>
-      <DialogContent className="w-[420px]" showCloseButton={false}>
+      <DialogContent size="md" className="w-[420px]" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{t("sync.requestTitle")}</DialogTitle>
           <DialogDescription>{t("sync.requestBody")}</DialogDescription>

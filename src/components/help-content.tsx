@@ -38,7 +38,7 @@ export function ShortcutList({ compact = false }: { compact?: boolean }) {
   ];
   if (compact) {
     return (
-      <div className="pt-4 border-t border-divider text-left text-[10px] text-zinc-600 space-y-1">
+      <div className="pt-4 border-t border-divider text-left text-[10px] text-muted-foreground space-y-1">
         <p>
           <kbd className={kbd}>J</kbd> {t("help.keep")}{" "}
           <kbd className={kbd}>X</kbd> {t("help.trash")}{" "}

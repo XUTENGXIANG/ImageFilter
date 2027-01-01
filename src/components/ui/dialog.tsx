@@ -52,16 +52,33 @@ function DialogOverlay({
   )
 }
 
+/** 弹窗宽度档位: 只管 sm 以上的 max-w 上限, 实际宽度仍由调用点的 w-[…] 定。
+ *  此前壳上写死 sm:max-w-sm(384px), 调用点写 w-[460px] 也会被压回 384 ——
+ *  7 个弹窗(帮助/LrC 进度/配对/同步/更新/XMP 询问/LrC 运行中)全中招,
+ *  只有自己补了 sm:max-w-[…] 的才正常。现在统一走 size 档位,
+ *  调用点不再各写一份 sm:max-w。min(…, calc(100%-2rem)) 保证窄窗不溢出。 */
+const DIALOG_SIZES = {
+  sm: "sm:max-w-[min(384px,calc(100%-2rem))]",
+  md: "sm:max-w-[min(448px,calc(100%-2rem))]",
+  lg: "sm:max-w-[min(512px,calc(100%-2rem))]",
+  xl: "sm:max-w-[min(576px,calc(100%-2rem))]",
+  "2xl": "sm:max-w-[min(672px,calc(100%-2rem))]",
+  "3xl": "sm:max-w-[min(768px,calc(100%-2rem))]",
+} as const
+
 function DialogContent({
   className,
   children,
   showCloseButton = true,
   stagger = false,
+  size = "sm",
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
   /** 内容交错浮现: 直接子块按序错峰上浮(设置/使用说明用) */
   stagger?: boolean
+  /** 宽度上限档位(默认 sm=384px); w-[…] 超过 384 的调用点必须选对应档 */
+  size?: keyof typeof DIALOG_SIZES
 }) {
   const { t } = useTranslation();
   const popupRef = React.useRef<HTMLDivElement | null>(null);
@@ -121,7 +138,8 @@ function DialogContent({
         ref={popupRef}
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none sm:max-w-sm data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-closed:duration-200 data-closed:ease-[cubic-bezier(0.34,1.4,0.64,1)]",
+          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl bg-popover p-4 text-sm text-popover-foreground shadow-2xl ring-1 ring-foreground/10 outline-none data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-closed:duration-200 data-closed:ease-[cubic-bezier(0.34,1.4,0.64,1)]",
+          DIALOG_SIZES[size],
           className
         )}
         {...props}

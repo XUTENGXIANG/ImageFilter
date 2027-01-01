@@ -18,7 +18,7 @@ export function HelpDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* 与设置对话框同一套: 88vh + no-scrollbar(保留滚动、隐藏滚动条)。
           全仓库的滚动容器一律这样, 见 docs 「共同的前置约束」第 9 条 */}
-      <DialogContent stagger className="w-[480px] max-h-[88vh] overflow-auto no-scrollbar">
+      <DialogContent stagger size="lg" className="w-[480px] max-h-[88vh] overflow-auto no-scrollbar">
         <DialogHeader data-dialog-stagger>
           <DialogTitle>{t("help.title")}</DialogTitle>
           <DialogDescription>{t("help.subtitle")}</DialogDescription>

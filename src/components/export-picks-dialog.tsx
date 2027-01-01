@@ -65,7 +65,7 @@ export function ExportPicksDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) close(); }}>
-      <DialogContent className="w-[480px] max-w-[480px] sm:max-w-[480px] max-h-[88vh] overflow-auto no-scrollbar">
+      <DialogContent size="lg" className="w-[480px] max-h-[88vh] overflow-auto no-scrollbar">
         <DialogHeader>
           <DialogTitle>{result ? t("exportPicks.doneTitle") : t("exportPicks.title")}</DialogTitle>
           {!result && <DialogDescription>{t("exportPicks.desc")}</DialogDescription>}
@@ -97,23 +97,23 @@ export function ExportPicksDialog({
                   const dir = await onPickDest();
                   if (dir) setDestDir(dir);
                 }}
-                className="text-xs px-3 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 shrink-0"
+                className="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 shrink-0"
               >
                 {t("exportPicks.pickDest")}
               </button>
               {destDir && (
-                <span className="text-xs text-muted-foreground truncate" title={destDir}>
+                <span className="text-xs text-muted-foreground truncate min-w-0" title={destDir}>
                   {t("exportPicks.dest", { dir: destDir })}
                 </span>
               )}
             </div>
-            {error && <div className="text-xs text-red-400">{t("exportPicks.error", { msg: error })}</div>}
+            {error && <div className="text-xs text-danger">{t("exportPicks.error", { msg: error })}</div>}
           </div>
         ) : (
           <div className="space-y-1.5 text-sm py-1">
             <div className="text-brand-hover">{t("exportPicks.done", { n: result.exported })}</div>
             {result.renamed > 0 && (
-              <div className="text-amber-400">{t("exportPicks.renamed", { n: result.renamed })}</div>
+              <div className="text-warning">{t("exportPicks.renamed", { n: result.renamed })}</div>
             )}
             {result.skipped > 0 && (
               <div className="text-muted-foreground">{t("exportPicks.skipped", { n: result.skipped })}</div>
@@ -122,7 +122,7 @@ export function ExportPicksDialog({
               <div className="text-muted-foreground">{t("exportPicks.sidecars", { n: result.sidecars })}</div>
             )}
             {result.failed > 0 && (
-              <div className="text-red-400">{t("exportPicks.failed", { n: result.failed })}</div>
+              <div className="text-danger">{t("exportPicks.failed", { n: result.failed })}</div>
             )}
             <div className="text-muted-foreground text-xs pt-1">
               {t("exportPicks.totalSize", { size: formatBytes(result.totalBytes) })}
@@ -132,8 +132,8 @@ export function ExportPicksDialog({
             {result.failures.length > 0 && (
               <div className="space-y-1 max-h-32 overflow-auto no-scrollbar pt-1">
                 {result.failures.map((f, i) => (
-                  <div key={`${i}-${f.fileName}`} className="text-xs">
-                    <span className="text-red-400">{f.fileName}</span>
+                  <div key={`${i}-${f.fileName}`} className="text-xs truncate" title={`${f.fileName} — ${f.reason}`}>
+                    <span className="text-danger">{f.fileName}</span>
                     <span className="text-muted-foreground"> — {f.reason}</span>
                   </div>
                 ))}
@@ -147,13 +147,13 @@ export function ExportPicksDialog({
             <>
               <button
                 onClick={() => onOpenFolder(result.destDir)}
-                className="text-xs px-3 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
+                className="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
               >
                 {t("exportPicks.openDest")}
               </button>
               <button
                 onClick={close}
-                className="text-xs px-3 py-1.5 rounded bg-brand-solid hover:bg-brand-solid-hover text-on-brand-solid font-medium"
+                className="text-xs px-3 py-1.5 rounded-lg bg-brand-solid hover:bg-brand-solid-hover text-on-brand-solid font-medium"
               >
                 {t("exportPicks.close")}
               </button>
@@ -162,14 +162,14 @@ export function ExportPicksDialog({
             <>
               <button
                 onClick={close}
-                className="text-xs px-3 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
+                className="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
               >
                 {t("exportPicks.close")}
               </button>
               <button
                 disabled={!destDir || matched.length === 0 || exporting}
                 onClick={start}
-                className="text-xs px-3 py-1.5 rounded bg-brand-solid hover:bg-brand-solid-hover disabled:bg-zinc-700 disabled:text-zinc-500 text-on-brand-solid font-medium"
+                className="text-xs px-3 py-1.5 rounded-lg bg-brand-solid hover:bg-brand-solid-hover disabled:bg-zinc-700 disabled:text-muted-foreground text-on-brand-solid font-medium"
               >
                 {exporting ? t("exportPicks.exporting") : t("exportPicks.start", { n: matched.length })}
               </button>

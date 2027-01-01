@@ -120,10 +120,11 @@ export function ImportBar({
 
   return (
     <CollapsibleBar align="bottom" expanded={expanded} onToggle={onToggle}>
-      <div className="flex items-center gap-2 px-4 py-1.5">
+      <div className="flex flex-wrap items-center gap-2 px-4 py-1.5">
         <button
           onClick={onPickDestDir}
-          className="text-[10px] leading-4 px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-400 truncate min-w-6 max-w-[180px]"
+          title={destDir ?? undefined}
+          className="text-[10px] leading-4 px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-400 truncate min-w-0 max-w-[180px]"
         >
           {destDir ? `...${destDir.slice(-25)}` : t("import.pickDest")}
         </button>
@@ -131,7 +132,7 @@ export function ImportBar({
           <Tip label={t("import.openFolder")}>
           <button
             onClick={() => onOpenFolder(destDir)}
-            className="inline-flex items-center justify-center min-w-6 min-h-6 px-1.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-500"
+            className="inline-flex items-center justify-center min-w-6 min-h-6 px-1.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-muted-foreground"
           >
             <FolderOpen theme="outline" size={14} strokeWidth={4} />
           </button>
@@ -158,7 +159,7 @@ export function ImportBar({
           <button
             disabled={lrcSending || selectedCount === 0}
             onClick={onSendToLightroom}
-            className="text-[10px] leading-4 px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-sky-400 disabled:bg-zinc-800/50 disabled:text-zinc-600 shrink-0"
+            className="text-[10px] leading-4 px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-info disabled:bg-zinc-800/50 disabled:text-muted-foreground shrink-0"
           >
             {lrcSending ? t("lrc.sending") : t("lrc.send")}
           </button>
@@ -167,11 +168,11 @@ export function ImportBar({
         {/* 导入历史: 任务态入口, 贴着导入动作(不进设置对话框 —— 见 import-history-dialog.tsx 注释) */}
         <button
           onClick={() => setHistoryOpen(true)}
-          className="text-[10px] leading-4 px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-500 shrink-0"
+          className="text-[10px] leading-4 px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-muted-foreground shrink-0"
         >
           {t("import.history")}
         </button>
-        <span className="text-[10px] text-zinc-600">
+        <span className="text-[10px] text-muted-foreground">
           {!destDir ? t("import.needDest") :
            selectedCount === 0 ? t("import.needSelect") :
            importing ? t("import.importing") : ""}
@@ -181,14 +182,14 @@ export function ImportBar({
             否则用户以为按钮没反应, 会去重复点。用天蓝色与"导入中"的灰字区分开 ——
             这两件事的等待时间差一个数量级, 混成一句会让人以为卡住了。 */}
         {lrcPhase !== "idle" && (
-          <span className="text-[10px] text-sky-400 animate-pulse shrink-0">
+          <span className="text-[10px] text-info animate-pulse shrink-0">
             {lrcPhase === "launching" ? t("lrc.startingLightroom") : t("lrc.importingPhotos")}
           </span>
         )}
         <button
           disabled={!destDir || selectedCount === 0 || importing}
           onClick={onImport}
-          className="text-[10px] leading-4 px-3 py-1 rounded bg-brand-solid hover:bg-brand-solid-hover disabled:bg-zinc-700 disabled:text-zinc-500 text-on-brand-solid font-medium focus-ring"
+          className="text-[10px] leading-4 px-3 py-1 rounded-lg bg-brand-solid hover:bg-brand-solid-hover disabled:bg-zinc-700 disabled:text-muted-foreground text-on-brand-solid font-medium focus-ring"
         >
           {importing
             ? t("import.importingCount", { done: importDone, total: selectedCount })
@@ -204,17 +205,17 @@ export function ImportBar({
         />
       </div>
       {importError && (
-        <div className="px-4 pb-1 text-[10px] text-red-400">{t("import.error", { msg: importError })}</div>
+        <div className="px-4 pb-1 text-[10px] text-danger">{t("import.error", { msg: importError })}</div>
       )}
       {/* Phase 7 · 导入后交给 LrC 的结果。
           说的其实是两件事: ①真的导入了几张(数字来自 Rust 的 ImportSummary);
           ②交给 LrC 的是哪个文件夹 —— 若目标文件夹非空, 那是一个新建的子文件夹,
           用户导完要去那里挪文件, 不说清楚等于活干了一半。 */}
       {lrcSent && (
-        <div className="px-4 pb-1 text-[10px] text-sky-400">
+        <div className="px-4 pb-1 text-[10px] text-info">
           {t("lrc.sent", { n: lrcSent.count, dir: lrcSent.folder })}
           {lrcSent.staged && (
-            <span className="text-amber-400">{t("lrc.sentStaged")}</span>
+            <span className="text-warning">{t("lrc.sentStaged")}</span>
           )}
         </div>
       )}
@@ -225,13 +226,13 @@ export function ImportBar({
               那种算术(它会把"跳过"算成"失败")。为 0 的行不显示, 老路径观感不变。 */}
           <div className="text-brand-hover">{t("import.doneOk", { n: importResult.imported })}</div>
           {importResult.renamed > 0 && (
-            <div className="text-amber-400">{t("import.doneRenamed", { n: importResult.renamed })}</div>
+            <div className="text-warning">{t("import.doneRenamed", { n: importResult.renamed })}</div>
           )}
           {importResult.skipped > 0 && (
-            <div className="text-zinc-500">{t("import.doneSkipped", { n: importResult.skipped })}</div>
+            <div className="text-muted-foreground">{t("import.doneSkipped", { n: importResult.skipped })}</div>
           )}
           {importResult.failed > 0 && (
-            <div className="text-red-400">{t("import.doneFail", { n: importResult.failed })}</div>
+            <div className="text-danger">{t("import.doneFail", { n: importResult.failed })}</div>
           )}
         </div>
       )}
@@ -264,22 +265,22 @@ export function ImportBar({
                   materializeElement(el, 0.96);
                 }
               }}
-              className="text-[9px] text-zinc-500 flex gap-1.5"
+              className="text-[9px] text-muted-foreground flex gap-1.5"
             >
               <span className={
-                p.status === "error" ? "text-red-400" :
+                p.status === "error" ? "text-danger" :
                 p.status === "done" ? "text-brand-hover" :
-                p.status === "renamed" ? "text-amber-400" :
-                p.status === "verifying" ? "text-sky-400" :
-                p.status === "skipped" ? "text-zinc-600" : "text-zinc-500"
+                p.status === "renamed" ? "text-warning" :
+                p.status === "verifying" ? "text-info" :
+                p.status === "skipped" ? "text-muted-foreground" : "text-muted-foreground"
               }>
                 {p.status === "done" ? <Check theme="outline" size={12} strokeWidth={4} /> :
                  p.status === "error" ? <Close theme="outline" size={12} strokeWidth={4} /> :
                  p.status === "skipped" ? <Right theme="outline" size={12} strokeWidth={4} /> :
                  <More theme="outline" size={12} strokeWidth={4} />}
               </span>
-              <span className="truncate flex-1">{p.fileName}</span>
-              <span className="flex-shrink-0">{p.message}</span>
+              <span className="truncate flex-1 min-w-0" title={p.fileName}>{p.fileName}</span>
+              <span className="flex-shrink-0 max-w-[40%] truncate" title={p.message}>{p.message}</span>
             </div>
           ))}
         </div>

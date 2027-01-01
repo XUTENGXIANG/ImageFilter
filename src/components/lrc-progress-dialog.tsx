@@ -42,11 +42,11 @@ export function LrcProgressDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[420px]" showCloseButton={false}>
+      <DialogContent size="md" className="w-[420px]" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {/* 转圈: 与 App 里既有的加载指示同一套 Tailwind 写法 */}
-            <span className="w-4 h-4 border-2 border-sky-400 border-t-transparent rounded-full animate-spin flex-shrink-0" />
+            <span className="w-4 h-4 border-2 border-info border-t-transparent rounded-full animate-spin flex-shrink-0" />
             {isLaunching ? t("lrc.startingLightroom") : t("lrc.importingPhotos")}
           </DialogTitle>
           <DialogDescription>

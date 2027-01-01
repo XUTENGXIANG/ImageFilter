@@ -76,9 +76,9 @@ export function PhotoToolbar({
               换行时右侧那组(AI 分析 + 收起箭头)整体落到下一行右端, 不会出现竖排文字;
             · min-h-9 + py-1: 单行时高度与原来的 h-9 完全一致。 */}
         <div className="flex flex-wrap items-center px-4 min-h-9 py-1 gap-2">
-          <button onClick={onSelectAll} className="relative hit-24 shrink-0 whitespace-nowrap text-[10px] text-zinc-500 hover:text-zinc-300">{t("toolbar.selectAll")}</button>
-          <button onClick={onClearSelection} className="relative hit-24 shrink-0 whitespace-nowrap text-[10px] text-zinc-500 hover:text-zinc-300">{t("toolbar.clear")}</button>
-          <span className="shrink-0 whitespace-nowrap text-[10px] text-zinc-600">{t("toolbar.selected", { n: selectedCount, total: photosCount })}</span>
+          <button onClick={onSelectAll} className="relative hit-24 shrink-0 whitespace-nowrap text-[10px] text-muted-foreground hover:text-zinc-300">{t("toolbar.selectAll")}</button>
+          <button onClick={onClearSelection} className="relative hit-24 shrink-0 whitespace-nowrap text-[10px] text-muted-foreground hover:text-zinc-300">{t("toolbar.clear")}</button>
+          <span className="shrink-0 whitespace-nowrap text-[10px] text-muted-foreground">{t("toolbar.selected", { n: selectedCount, total: photosCount })}</span>
           <Select
             value={sortBy}
             onValueChange={(v) => onSortByChange(v)}
@@ -95,7 +95,7 @@ export function PhotoToolbar({
           <Tip label={t("toolbar.sortDir")} className="flex items-center shrink-0">
           <button
             onClick={onToggleSortDir}
-            className="relative hit-24 shrink-0 w-5 h-5 flex items-center justify-center rounded text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800"
+            className="relative hit-24 shrink-0 w-5 h-5 flex items-center justify-center rounded-lg text-muted-foreground hover:text-zinc-300 hover:bg-zinc-800"
           >
             {sortDir === "asc"
               ? <SortAmountUp theme="outline" size={14} strokeWidth={4} />
@@ -114,15 +114,15 @@ export function PhotoToolbar({
               ...[1, 2, 3, 4, 5].map((s) => ({ value: s, label: t("toolbar.starFilter", { n: s }) })),
             ]}
             className={`bg-zinc-800 text-[10px] leading-none px-1.5 ${
-              starFilter > 0 ? "text-amber-400 border-amber-500/40" : "text-zinc-400 border-zinc-700"
+              starFilter > 0 ? "text-warning border-warning/40" : "text-zinc-400 border-zinc-700"
             }`}
           />
           {/* 分析结果筛选收进这里(那一行本来就满, 硬塞会挤爆) */}
           <button
             ref={filterBtnRef}
             onClick={() => { popElement(filterBtnRef.current, 0.7); setFilterOpen((v) => !v); }}
-            className={`relative hit-24 shrink-0 whitespace-nowrap text-[10px] leading-4 px-2 py-0.5 rounded ${
-              filtersActive || filterOpen ? "bg-zinc-700 text-zinc-200" : "bg-zinc-800 text-zinc-500 hover:text-zinc-300"
+            className={`relative hit-24 shrink-0 whitespace-nowrap text-[10px] leading-4 px-2 py-0.5 rounded-lg ${
+              filtersActive || filterOpen ? "bg-zinc-700 text-zinc-200" : "bg-zinc-800 text-muted-foreground hover:text-zinc-300"
             }`}
           >
             {t("toolbar.filter")}
@@ -134,16 +134,16 @@ export function PhotoToolbar({
           <div className="ml-auto shrink-0 flex items-center gap-2">
           <button
             onClick={onExportPicks}
-            className="relative hit-24 shrink-0 whitespace-nowrap text-[10px] leading-4 px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-400"
+            className="relative hit-24 shrink-0 whitespace-nowrap text-[10px] leading-4 px-2 py-0.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-400"
           >
             {t("exportPicks.button")}
           </button>
           <button
             onClick={() => analyzing ? onStopAnalysis() : onAnalyzeAll()}
             title={!analyzing && analyzeCount > 0 ? t("toolbar.aiSelected", { n: analyzeCount }) : undefined}
-            className={`relative hit-24 shrink-0 whitespace-nowrap text-[10px] leading-4 px-2 py-0.5 rounded text-zinc-400 ${
+            className={`relative hit-24 shrink-0 whitespace-nowrap text-[10px] leading-4 px-2 py-0.5 rounded-lg text-zinc-400 ${
               analyzing
-                ? "bg-red-900/50 hover:bg-red-800/50 text-red-400"
+                ? "bg-danger/15 hover:bg-danger/25 text-danger"
                 : "bg-zinc-800 hover:bg-zinc-700"
             }`}
           >
@@ -158,8 +158,8 @@ export function PhotoToolbar({
               原来是 pb-2 + -mt-1 —— 负外边距把面板往上拽 4px, 实测第一行控件底边
               离面板里的控件顶边只剩 2px。现在改成 pt-1.5 + pb-3(去掉负外边距):
               上下各留 12px, 与内层边框那一圈 12px 内边距对齐, 面板成为独立的一条。 */}
-          <div className="flex items-center flex-wrap gap-2 px-4 pt-1.5 pb-3 text-[10px] text-zinc-600">
-            <span className="shrink-0 whitespace-nowrap text-zinc-500">{t("toolbar.flags")}</span>
+          <div className="flex items-center flex-wrap gap-2 px-4 pt-1.5 pb-3 text-[10px] text-muted-foreground">
+            <span className="shrink-0 whitespace-nowrap text-muted-foreground">{t("toolbar.flags")}</span>
             <Select
               value={flagFilter}
               onValueChange={(v) => onFlagFilterChange(v)}
@@ -176,13 +176,13 @@ export function PhotoToolbar({
             />
             <button
               onClick={onClearFilters}
-              className="ml-auto shrink-0 whitespace-nowrap leading-4 px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
+              className="ml-auto shrink-0 whitespace-nowrap leading-4 px-2 py-0.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
             >{t("toolbar.clearFilters")}</button>
           </div>
         </Collapse>
         </>
       ) : (
-        <div className="flex items-center px-4 h-9 gap-2 text-[10px] text-zinc-600">
+        <div className="flex items-center px-4 h-9 gap-2 text-[10px] text-muted-foreground">
           <span className="flex-1">{t("toolbar.empty")}</span>
         </div>
       )}

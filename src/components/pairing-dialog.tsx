@@ -167,7 +167,7 @@ export function PairingDialogHost() {
       onOpenChange={() => {}}
     >
       {/* showCloseButton={false}: 右上角那个 × 会让人以为"关掉"是一个答案。 */}
-      <DialogContent className="w-[420px]" showCloseButton={false}>
+      <DialogContent size="md" className="w-[420px]" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{t("pairing.requestTitle")}</DialogTitle>
           <DialogDescription>{t("pairing.requestBody")}</DialogDescription>

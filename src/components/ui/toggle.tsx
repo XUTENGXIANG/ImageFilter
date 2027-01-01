@@ -74,7 +74,7 @@ export function Toggle({
       onPointerDown={() => press(true)}
       onPointerUp={() => press(false)}
       onPointerLeave={() => { if (pressedRef.current) press(false); }}
-      className={`mt-0.5 w-10 h-6 rounded-full relative shrink-0 transition-colors focus-ring ${
+      className={`w-10 h-6 rounded-full relative shrink-0 transition-colors focus-ring ${
         checked ? "bg-brand" : "bg-muted"
       } disabled:opacity-50 disabled:cursor-not-allowed`}
     >

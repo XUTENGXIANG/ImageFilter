@@ -17,7 +17,7 @@ import {
 function SkeletonRow({ depth, label }: { depth: number; label: string }) {
   return (
     <div
-      className="tree-row tree-row-skeleton flex items-center gap-1.5 rounded-2xl text-[12px] text-zinc-600"
+      className="tree-row tree-row-skeleton flex items-center gap-1.5 rounded-2xl text-[12px] text-muted-foreground"
       style={{ paddingLeft: `${depth * 12 + 8}px`, paddingRight: "8px" }}
       role="status"
     >
@@ -114,20 +114,20 @@ export function FolderTreeItem({
         data-selected={isActive}
         className={`press-row tree-row relative w-full text-left rounded-2xl text-[12px] flex items-center gap-1.5 focus-ring ${
           isActive
-            ? "bg-emerald-500/10 text-emerald-300"
+            ? "bg-brand/10 text-brand"
             : "text-zinc-400 hover:bg-zinc-800/60"
         }`}
         style={{ paddingLeft: `${depth * 12 + 8}px`, paddingRight: "8px" }}
       >
         {isActive && (
-          <span className="absolute left-0 top-1/2 -translate-y-1/2 h-3.5 w-[2px] rounded-full bg-emerald-400" aria-hidden="true" />
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 h-3.5 w-[2px] rounded-full bg-brand-hover" aria-hidden="true" />
         )}
-        <span className="tree-caret w-4 flex-shrink-0 flex items-center justify-center text-zinc-500" aria-hidden="true">
+        <span className="tree-caret w-4 flex-shrink-0 flex items-center justify-center text-muted-foreground" aria-hidden="true">
           {canExpand
             ? <i className="flex"><Right theme="outline" size={12} strokeWidth={4} /></i>
             : <FolderClose theme="outline" size={14} strokeWidth={4} />}
         </span>
-        <span className="truncate min-w-0">{node.name}</span>
+        <span className="truncate min-w-0" title={node.name}>{node.name}</span>
         {showCounts && <span className="ml-auto flex items-center gap-1.5 flex-shrink-0 whitespace-nowrap">
           {node.videoCount > 0 && (
             <span
@@ -138,14 +138,14 @@ export function FolderTreeItem({
                 theme="outline"
                 size={12}
                 strokeWidth={4}
-                className={isActive ? "text-brand-hover/70" : "text-zinc-600"}
+                className={isActive ? "text-brand-hover/70" : "text-muted-foreground"}
               />
-              <span className={`text-[10px] tabular-nums ${isActive ? "text-brand-hover/70" : "text-zinc-600"}`}>
+              <span className={`text-[10px] tabular-nums ${isActive ? "text-brand-hover/70" : "text-muted-foreground"}`}>
                 {node.videoCount}
               </span>
             </span>
           )}
-          <span className={`text-[10px] tabular-nums ${isActive ? "text-brand-hover/70" : "text-zinc-600"}`}>
+          <span className={`text-[10px] tabular-nums ${isActive ? "text-brand-hover/70" : "text-muted-foreground"}`}>
             {node.hasSubdirs
               ? t("devices.folders", { n: node.subfolderCount })
               : t("devices.photos", { n: node.photoCount })}

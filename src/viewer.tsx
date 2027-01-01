@@ -1487,21 +1487,21 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
         data-viewer-chrome
         onMouseDown={onChromeWindowDrag}
         {...chromePinProps}
-        className={`absolute top-3 left-3 right-3 z-30 rounded-2xl ${CHROME_MATERIAL} px-3 py-1.5 will-change-transform select-none ${showChrome && !leaving ? "pointer-events-auto" : "pointer-events-none"}`}
+        className={`viewer-chrome absolute top-3 left-3 right-3 z-30 rounded-2xl ${CHROME_MATERIAL} px-3 py-1.5 will-change-transform select-none ${showChrome && !leaving ? "pointer-events-auto" : "pointer-events-none"}`}
         style={{ opacity: 0, transformOrigin: "50% 0" }}
       >
-       <div ref={toolbarContentRef} className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-zinc-400">{photo.fileName}</span>
-          <span className="text-[10px] text-zinc-600">
+       <div ref={toolbarContentRef} className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-xs text-zinc-400 truncate min-w-0" title={photo.fileName}>{photo.fileName}</span>
+          <span className="text-[10px] text-zinc-500 shrink-0 whitespace-nowrap">
             {cur + 1} / {photos.length}
-            <span className="ml-2 text-amber-500/80">{photo.fileName.split(".").pop()?.toUpperCase()}</span>
+            <span className="ml-2 text-warning/80">{photo.fileName.split(".").pop()?.toUpperCase()}</span>
             {photo.isRaw && srcKind && (
               <span
                 className={`ml-2 px-1.5 py-px rounded-full text-[9px] font-medium ${
                   srcKind === "embedded"
-                    ? "bg-amber-500/15 text-amber-400"
-                    : "bg-emerald-500/15 text-emerald-400"
+                    ? "bg-warning/15 text-warning"
+                    : "bg-brand/15 text-brand-hover"
                 }`}
               >
                 {srcKind === "embedded" ? t("viewer.embeddedPreview") : t("viewer.fullDecode")}
@@ -1513,12 +1513,12 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
             </span>
           </span>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 shrink-0">
           {/* 勾选框 — 与缩略图多选联动, 空格键切换 */}
           <Tip label={selectedPaths.has(photo.path) ? t("viewer.unselect") : t("viewer.select")}>
           <button ref={checkRef} onClick={() => { popElement(checkRef.current); onToggleSelect(photo.path); }}
-            className={`w-5 h-5 rounded border-2 flex items-center justify-center transition-colors ${
-              selectedPaths.has(photo.path) ? "bg-emerald-500 border-emerald-500" : "border-zinc-500 hover:border-zinc-300"
+            className={`w-5 h-5 rounded-lg border-2 flex items-center justify-center transition-colors ${
+              selectedPaths.has(photo.path) ? "bg-brand border-brand" : "border-zinc-500 hover:border-zinc-300"
             }`}
           >
             {selectedPaths.has(photo.path) && <span className="text-white text-[10px] font-bold leading-none">✓</span>}
@@ -1527,18 +1527,18 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
           {/* 旋转按钮 — 逆时针/顺时针 */}
           <Tip label={t("viewer.rotateCCW")}>
           <button onClick={() => rotateBy(-90)}
-            className="w-8 h-8 flex items-center justify-center rounded hover:bg-zinc-800 text-zinc-400"
+            className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-zinc-800 text-zinc-400"
           ><Rotate theme="outline" size="16" strokeWidth={4} style={{ transform: "scaleX(-1)" }} /></button>
           </Tip>
           <Tip label={t("viewer.rotateCW")}>
           <button onClick={() => rotateBy(90)}
-            className="w-8 h-8 flex items-center justify-center rounded hover:bg-zinc-800 text-zinc-400"
+            className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-zinc-800 text-zinc-400"
           ><RotateOne theme="outline" size="16" strokeWidth={4} /></button>
           </Tip>
           {/* 1:1 验焦切换 — 与 Z 键同义; 点亮 = 正在 1:1, 再点回适应窗口 */}
           <Tip label={pixelView ? t("viewer.fit") : t("viewer.actual")}>
           <button onClick={togglePixelView}
-            className={`h-8 px-2 flex items-center justify-center rounded text-xs font-medium transition-colors ${
+            className={`h-8 px-2 flex items-center justify-center rounded-lg text-xs font-medium transition-colors ${
               pixelView ? "bg-zinc-700 text-white" : "hover:bg-zinc-800 text-zinc-400"
             }`}
           >1:1</button>
@@ -1547,26 +1547,26 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
           <Tip label={t("viewer.peaking")}>
           <button ref={peakingBtnRef}
             onClick={() => { popElement(peakingBtnRef.current); setPeaking(!peaking); }}
-            className={`h-8 px-2 flex items-center justify-center rounded text-[10px] font-medium transition-colors ${
-              peaking ? "bg-rose-500/20 text-rose-300" : "hover:bg-zinc-800 text-zinc-400"
+            className={`h-8 px-2 flex items-center justify-center rounded-lg text-[10px] font-medium transition-colors ${
+              peaking ? "bg-danger/20 text-danger" : "hover:bg-zinc-800 text-zinc-400"
             }`}
           >{t("viewer.peakingShort")}</button>
           </Tip>
           <Tip label={t("viewer.clipping")}>
           <button ref={clippingBtnRef}
             onClick={() => { popElement(clippingBtnRef.current); setClipping(!clipping); }}
-            className={`h-8 px-2 flex items-center justify-center rounded text-[10px] font-medium transition-colors ${
-              clipping ? "bg-red-500/20 text-red-300" : "hover:bg-zinc-800 text-zinc-400"
+            className={`h-8 px-2 flex items-center justify-center rounded-lg text-[10px] font-medium transition-colors ${
+              clipping ? "bg-danger/20 text-danger" : "hover:bg-zinc-800 text-zinc-400"
             }`}
           >{t("viewer.clippingShort")}</button>
           </Tip>
           {/* 星级 */}
           {[1, 2, 3, 4, 5].map((s) => (
             <button key={s} ref={(el) => { starRefs.current[s - 1] = el; }} onClick={() => rateAndAdvance(photo.path, rating === s ? 0 : s)}
-              className={`text-sm px-0.5 ${s === 1 ? "ml-2" : ""} ${rating >= s ? "text-amber-400" : "text-zinc-600 hover:text-amber-500"}`}
+              className={`text-sm px-0.5 ${s === 1 ? "ml-2" : ""} ${rating >= s ? "text-warning" : "text-zinc-500 hover:text-warning"}`}
             >★</button>
           ))}
-          <button onClick={handleClose} className="ml-3 w-8 h-8 flex items-center justify-center rounded hover:bg-zinc-800 text-zinc-400">
+          <button onClick={handleClose} className="ml-3 w-8 h-8 flex items-center justify-center rounded-lg hover:bg-zinc-800 text-zinc-400">
             <Close theme="outline" size="16" strokeWidth={4} />
           </button>
         </div>
@@ -1662,7 +1662,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
           ref={prevBtnRef}
           {...chromePinProps}
           onClick={(e) => { e.stopPropagation(); navigateTo((cur - 1 + photos.length) % photos.length, -1); }}
-          className="w-10 h-10 rounded-full border border-white/10 bg-zinc-900/65 backdrop-blur-sm will-change-transform hover:bg-zinc-900/80 text-white/80 hover:text-white flex items-center justify-center"
+          className="viewer-chrome w-10 h-10 rounded-full border border-white/10 bg-zinc-900/65 backdrop-blur-sm will-change-transform hover:bg-zinc-900/80 text-white/80 hover:text-white flex items-center justify-center"
           style={{ opacity: 0 }}
         ><Left theme="outline" size="18" strokeWidth={4} /></button>
         </Tip>
@@ -1671,7 +1671,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
           ref={nextBtnRef}
           {...chromePinProps}
           onClick={(e) => { e.stopPropagation(); navigateTo((cur + 1) % photos.length, 1); }}
-          className="w-10 h-10 rounded-full border border-white/10 bg-zinc-900/65 backdrop-blur-sm will-change-transform hover:bg-zinc-900/80 text-white/80 hover:text-white flex items-center justify-center"
+          className="viewer-chrome w-10 h-10 rounded-full border border-white/10 bg-zinc-900/65 backdrop-blur-sm will-change-transform hover:bg-zinc-900/80 text-white/80 hover:text-white flex items-center justify-center"
           style={{ opacity: 0 }}
         ><Right theme="outline" size="18" strokeWidth={4} /></button>
         </Tip>
@@ -1684,7 +1684,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
           data-viewer-chrome
           onMouseDown={onChromeWindowDrag}
           {...chromePinProps}
-          className={`rounded-full ${CHROME_MATERIAL} px-4 py-1.5 will-change-transform text-[10px] text-zinc-400 select-none ${showChrome && !leaving ? "pointer-events-auto" : "pointer-events-none"}`}
+          className={`viewer-chrome rounded-full ${CHROME_MATERIAL} px-4 py-1.5 will-change-transform text-[10px] text-zinc-400 select-none ${showChrome && !leaving ? "pointer-events-auto" : "pointer-events-none"}`}
           style={{ opacity: 0, transformOrigin: "50% 100%" }}
         >
           <div ref={footerContentRef} className="flex items-center justify-center gap-3">

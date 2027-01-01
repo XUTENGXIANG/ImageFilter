@@ -22,7 +22,7 @@ export function ImportReportDialog({ report, onClose, onOpenFolder }: Props) {
   const { t } = useTranslation();
   return (
     <Dialog open={report !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="w-[480px] max-w-[480px] sm:max-w-[480px] max-h-[88vh] overflow-auto no-scrollbar">
+      <DialogContent size="lg" className="w-[480px] max-h-[88vh] overflow-auto no-scrollbar">
         <DialogHeader>
           <DialogTitle>
             {report && report.failed > 0 ? t("report.titleWithFailures") : t("report.title")}
@@ -32,13 +32,13 @@ export function ImportReportDialog({ report, onClose, onOpenFolder }: Props) {
           <div className="space-y-1.5 text-sm py-1">
             <div className="text-brand-hover">{t("report.imported", { n: report.imported })}</div>
             {report.renamed > 0 && (
-              <div className="text-amber-400">{t("report.renamed", { n: report.renamed })}</div>
+              <div className="text-warning">{t("report.renamed", { n: report.renamed })}</div>
             )}
             {report.skipped > 0 && (
               <div className="text-muted-foreground">{t("report.skipped", { n: report.skipped })}</div>
             )}
             {report.failed > 0 && (
-              <div className="text-red-400">{t("report.failed", { n: report.failed })}</div>
+              <div className="text-danger">{t("report.failed", { n: report.failed })}</div>
             )}
             <div className="text-muted-foreground text-xs pt-1">
               {t("report.totalSize", { size: formatBytes(report.totalBytes) })}
@@ -54,8 +54,8 @@ export function ImportReportDialog({ report, onClose, onOpenFolder }: Props) {
                 <div className="text-[11px] text-muted-foreground mb-1">{t("report.failuresTitle")}</div>
                 <div className="space-y-1 max-h-40 overflow-auto no-scrollbar">
                   {report.failures.map((f, i) => (
-                    <div key={`${i}-${f.fileName}`} className="text-xs">
-                      <span className="text-red-400">{f.fileName}</span>
+                    <div key={`${i}-${f.fileName}`} className="text-xs truncate" title={`${f.fileName} — ${f.reason}`}>
+                      <span className="text-danger">{f.fileName}</span>
                       <span className="text-muted-foreground"> — {f.reason}</span>
                     </div>
                   ))}
@@ -68,14 +68,14 @@ export function ImportReportDialog({ report, onClose, onOpenFolder }: Props) {
           {report && (
             <button
               onClick={() => onOpenFolder(report.destDir)}
-              className="text-xs px-3 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
+              className="text-xs px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
             >
               {t("report.openDest")}
             </button>
           )}
           <button
             onClick={onClose}
-            className="text-xs px-3 py-1.5 rounded bg-brand-solid hover:bg-brand-solid-hover text-on-brand-solid font-medium"
+            className="text-xs px-3 py-1.5 rounded-lg bg-brand-solid hover:bg-brand-solid-hover text-on-brand-solid font-medium"
           >
             {t("report.close")}
           </button>

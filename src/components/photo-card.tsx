@@ -118,7 +118,7 @@ export const PhotoCard = memo(function PhotoCard({
     ? "opacity-100"
     : selectionActive
       ? "opacity-80"
-      : "opacity-0 group-hover:opacity-100 group-focus:opacity-100";
+      : "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto";
 
   // 选中框由 App 的覆盖层四边弹簧 morph 承担(单个 DOM 在格子间流动),
   // 卡片自己只留发丝线+辉光, 不双框。isSelected 仍决定辉光。
@@ -186,7 +186,7 @@ export const PhotoCard = memo(function PhotoCard({
       >
         <span ref={checkMarkRef} className="inline-flex" style={{ opacity: isChecked ? 1 : 0 }}><Check theme="outline" size={12} strokeWidth={5} /></span>
       </span>
-      <div className="absolute top-1.5 left-1.5 flex gap-1">
+      <div className="absolute top-1.5 left-1.5 flex flex-wrap gap-1 max-w-[calc(100%-2.75rem)]">
         <TypeBadge photo={photo} />
         {analysis?.isBlurry && <Badge pop tone="blurry" label={t("grid.blurry")} />}
         {analysis?.isOverexposed && <Badge pop tone="over" label={t("grid.overexposed")} />}
@@ -195,14 +195,14 @@ export const PhotoCard = memo(function PhotoCard({
         {analysis?.isBestInGroup && <Badge pop tone="best" label={t("grid.best")} />}
       </div>
       {(rating ?? 0) > 0 && (
-        <div ref={starRowRef} className="absolute bottom-1.5 right-1.5 flex gap-px text-amber-400">
+        <div ref={starRowRef} className="absolute bottom-1.5 right-1.5 flex gap-px text-warning">
           {Array.from({ length: rating ?? 0 }, (_, i) => (
             <span key={i} data-star className="inline-flex"><Star theme="filled" size={12} strokeWidth={4} /></span>
           ))}
         </div>
       )}
-      <div className="absolute bottom-0 inset-x-0 hover-overlay px-1.5 pb-1.5 pt-6 opacity-0 group-hover:opacity-100 transition-opacity">
-        <p className="text-[11px] font-medium truncate leading-snug" title={photo.fileName}>{photo.fileName}</p>
+      <div className="absolute bottom-0 inset-x-0 hover-overlay px-1.5 pb-1.5 pt-6 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto transition-opacity">
+        <p className="text-[11px] font-medium truncate min-w-0 leading-snug" title={photo.fileName}>{photo.fileName}</p>
         <p className="hover-meta text-[10px] tabular-nums">{formatBytes(photo.fileSize)}</p>
         {/* 星级是鼠标快捷方式; 键盘用 1-5(全局快捷键), 所以这排按钮不进 Tab 序,
             也不让它们抢走卡片焦点。h-7 把命中高度补到 28px, 宽度按卡片均分。 */}
@@ -215,7 +215,7 @@ export const PhotoCard = memo(function PhotoCard({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={(e) => { e.stopPropagation(); onRate(s); }}
                 onDoubleClick={(e) => e.stopPropagation()}
-                className={`h-7 flex-1 min-w-0 flex items-center justify-center ${(rating ?? 0) >= s ? "text-amber-400" : "text-zinc-600 hover:text-amber-500"}`}
+                className={`h-7 flex-1 min-w-0 flex items-center justify-center ${(rating ?? 0) >= s ? "text-warning" : "text-white/40 hover:text-warning"}`}
               ><Star theme={(rating ?? 0) >= s ? "filled" : "outline"} size={14} strokeWidth={4} /></button>
             ))}
           </div>

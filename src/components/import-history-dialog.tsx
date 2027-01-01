@@ -48,7 +48,7 @@ export function ImportHistoryDialog({ open, onOpenChange, history, onOpenFolder 
           max-w 必须**带 sm: 变体**: ui/dialog.tsx 的基础类里有 `sm:max-w-sm`(384px),
           同一个类组里 unprefixed 的 max-w 压不过它 —— 只写 max-w-[620px] 实测仍是 384px 宽,
           长路径会被截掉半截。 */}
-      <DialogContent className="w-[620px] max-w-[620px] sm:max-w-[620px] max-h-[80vh] overflow-auto no-scrollbar">
+      <DialogContent size="2xl" className="w-[620px] max-h-[80vh] overflow-auto no-scrollbar">
         <DialogHeader>
           <DialogTitle>{t("import.history")}</DialogTitle>
           <DialogDescription>{t("import.historyHint")}</DialogDescription>
@@ -59,7 +59,7 @@ export function ImportHistoryDialog({ open, onOpenChange, history, onOpenFolder 
           {total > 0 && <span>{t("import.historyShown", { shown: items.length, total })}</span>}
         </div>
 
-        {error && <div className="text-[11px] text-red-400">{t("import.historyError", { msg: error })}</div>}
+        {error && <div className="text-[11px] text-danger">{t("import.historyError", { msg: error })}</div>}
 
         {!error && total === 0 && (
           <div className="text-[11px] text-muted-foreground py-6 text-center">{t("import.historyEmpty")}</div>

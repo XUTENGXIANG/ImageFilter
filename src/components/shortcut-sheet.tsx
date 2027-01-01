@@ -21,7 +21,7 @@ export function ShortcutSheet({
   const { t } = useTranslation();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[560px] max-w-[560px] sm:max-w-[560px] max-h-[88vh] overflow-auto no-scrollbar">
+      <DialogContent size="xl" className="w-[560px] max-h-[88vh] overflow-auto no-scrollbar">
         <DialogHeader>
           <DialogTitle>{t("shortcuts.title")}</DialogTitle>
         </DialogHeader>

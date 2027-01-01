@@ -28,7 +28,7 @@ export function ThumbSizeSlider() {
         valueText={String(cols)}
         showValue
         className="w-20"
-        valueClassName="w-3 text-right text-[10px] text-zinc-500"
+        valueClassName="w-3 text-right text-[10px] text-muted-foreground"
       />
     </Tip>
   );

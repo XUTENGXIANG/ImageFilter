@@ -123,7 +123,7 @@ export function CollapsibleBar({ align, expanded, onToggle, children }: Props) {
             onBlur={() => setHandleGrow(false)}
             aria-expanded={expanded}
             aria-label={t(barHandleLabelKey(align, expanded))}
-            className={`flex items-center justify-center rounded-full text-zinc-500 ${CHROME_MATERIAL_HANDLE} transition-colors duration-150 hover:text-zinc-200 hover:bg-zinc-800/80 focus-ring`}
+            className={`flex items-center justify-center rounded-full text-muted-foreground ${CHROME_MATERIAL_HANDLE} transition-colors duration-150 hover:text-zinc-200 hover:bg-zinc-800/80 focus-ring`}
             style={{
               width: MOTION_TUNING.barHandleW,
               height: MOTION_TUNING.barHandleH,

@@ -506,6 +506,41 @@ img {
   button {
     font-weight: 500;
   }
+  /* 全局键盘焦点环: 没挂 .focus-ring 的裸按钮/链接/可聚焦元素也必须有
+     可见焦点(WCAG 2.4.7), 与 .focus-ring 同款实色品牌描边(理由见那段注释)。
+     放在 base 层: 显式写了 outline-none 的组件(button/input/dialog 壳)
+     仍由 utilities 层覆盖, 不会被这条强行套上双环。 */
+  :focus-visible {
+    outline: 1.5px solid var(--brand);
+    outline-offset: 1px;
+  }
+}
+
+/* ── 查看器 chrome: 绝对深色, 不跟主题走 ──
+   查看器底是 bg-black/95(两主题都黑), 上/下胶囊与左右切换钮压在照片上。
+   但 CHROME_MATERIAL 的 bg-zinc-900/80 在浅色主题被重映射成近白,
+   胶囊变白底; 切换钮 text-white/80 压白底直接消失, 1:1 钮 bg-zinc-700
+   (浅色=亮灰)+白字同理。修法不是给每个类写 dark: 变体, 而是在 chrome
+   容器上把 zinc 色板与语义令牌局部锁回深色档 —— 容器内所有
+   zinc 与语义色工具类(text-warning 等)自动按深色解析,
+   深色主题下与原值完全一致(零回退)。色值抄 Tailwind zinc/emerald/
+   amber/red/sky 深色档字面量(浅色主题会改写 --color-*, 不能引用)。 */
+.viewer-chrome {
+  --color-zinc-100: oklch(0.967 0.001 286.375);
+  --color-zinc-200: oklch(0.92 0.004 286.32);
+  --color-zinc-300: oklch(0.871 0.006 286.286);
+  --color-zinc-400: oklch(0.705 0.015 286.067);
+  --color-zinc-500: oklch(0.552 0.016 285.938);
+  --color-zinc-600: oklch(0.442 0.017 285.786);
+  --color-zinc-700: oklch(0.37 0.013 285.805);
+  --color-zinc-800: oklch(0.274 0.006 286.033);
+  --color-zinc-900: oklch(0.21 0.006 285.885);
+  --brand: oklch(0.696 0.17 162.48);        /* emerald-500 */
+  --brand-hover: oklch(0.765 0.177 163.223); /* emerald-400 */
+  --warning: oklch(0.828 0.189 84.429);      /* amber-400 */
+  --danger: oklch(0.704 0.191 22.216);       /* red-400 */
+  --info: oklch(0.746 0.16 232.661);         /* sky-400 */
+  --hairline: rgb(255 255 255 / 0.08);
 }
 
 /* ── 浅色主题：反转 zinc 色板，让硬编码类自动适配 ── */
@@ -634,6 +669,8 @@ html.high-contrast button[aria-pressed] > span {
 /* 禁用态 50% 透明在高对比下等于消失, 抬到 65% 仍可辨禁用 */
 html.high-contrast button:disabled { opacity: 0.65; }
 html.high-contrast .badge-glass { outline: 1px solid currentColor; }
+/* 高对比下焦点环加粗一档, 与边框强化同步(次要文字已由 --muted-foreground 抬升) */
+html.high-contrast :focus-visible { outline-width: 2px; }
 html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after {
   animation-duration: 0.01ms !important;
   transition-duration: 0.01ms !important;
