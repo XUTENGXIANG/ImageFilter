@@ -49,13 +49,44 @@ jobs:
       # GITHUB_TOKEN 即使有 contents: write，createRelease 仍可能返回 403
       # "Resource not accessible by integration"。先自己建 draft，tauri-action
       # 就只会走"找到 release + 上传资产"，不再调 createRelease。
+      # shell: bash 必须显式指定 —— windows-latest 默认用 PowerShell，
+      # 会把下面的 bash 语法当 PowerShell 解析而报 ParserError（v1.3.1 的
+      # Windows 构建就挂在这一步）。
       - name: Ensure draft release exists
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${{ github.ref_name }}"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            NOTES=$(printf 'ImageFilter %s\n新增功能：\n- 请按 docs/ImageFilter-更新说明.md 对应版本段落填写\n' "$TAG")
+            NOTES=$(cat <<'EOF'
+          ImageFilter v1.4.0
+
+          本版聚焦稳定性与体验修正（硬化而非新功能）：静默失败改为明确提示、弹窗宽度统一、网格键盘与查看器渲染优化。
+
+          新增功能：
+          - 本版无新增功能，以修复、界面与性能改进为主
+
+          修复：
+          - 静默失败转显式报错：打开文件夹失败、星级本机落盘失败、备份导入 / 缓存清理 / 缓存上限调整失败，现在都明确提示（toast / 就地状态），不再静默吞掉让用户以为成功
+          - 图库服务批量上限：decisions 读写与 move 单次数组上限 5000，超限整批拒绝，防一条请求拖成无界长任务
+          - open_folder 失败回 Err：文件管理器启动失败不再被静默吞掉，前端统一入口弹 toast
+          - 导入 MD5 读取失败回 Err：目标已存在时的哈希比对，读失败现在照实报错，不再按「空哈希」误走重命名
+
+          界面：
+          - 弹窗宽度档位修复：此前 7 个弹窗（帮助 / LrC 进度 / 配对 / 同步 / 更新 / XMP 询问 / LrC 运行中）被壳上写死的 sm:max-w-sm 压回 384px，现统一走 size 档位
+          - 语义色令牌统一：品牌绿 / 危险 / 警告 / 中性灰收敛到 brand / danger / warning / muted-foreground，深浅色主题一致
+          - 查看器标题超长截断并加 title 提示；焦点环与按钮圆角统一
+
+          性能：
+          - 网格键盘 ↑/↓ 改列数算术导航，替代对全量卡片的 getBoundingClientRect 扫描，大文件夹按键不再主线程尖峰
+          - 查看器缩放百分比改 ref 直写，逐 1% 不再重渲染整个查看器；缩略图模糊层淡出后卸载
+          - 动画低帧降级加墙钟过期，修掉「降级后调度器停转、永远恢复不了」的锁死
+
+          注意：
+          - 依赖升级（@tauri-apps/plugin-dialog ^2.9.0、plugin-fs ^2.8.0）随本版提交
+          EOF
+          )
             gh release create "$TAG" --draft --title "ImageFilter $TAG" --notes "$NOTES" || gh release view "$TAG" >/dev/null
           fi
 
@@ -79,8 +110,30 @@ jobs:
           releaseName: "ImageFilter ${{ github.ref_name }}"
           releaseBody: |
             ImageFilter ${{ github.ref_name }}
+
+            本版聚焦稳定性与体验修正（硬化而非新功能）：静默失败改为明确提示、弹窗宽度统一、网格键盘与查看器渲染优化。
+
             新增功能：
-            - 请按 docs/ImageFilter-更新说明.md 对应版本段落填写
+            - 本版无新增功能，以修复、界面与性能改进为主
+
+            修复：
+            - 静默失败转显式报错：打开文件夹失败、星级本机落盘失败、备份导入 / 缓存清理 / 缓存上限调整失败，现在都明确提示（toast / 就地状态），不再静默吞掉让用户以为成功
+            - 图库服务批量上限：decisions 读写与 move 单次数组上限 5000，超限整批拒绝，防一条请求拖成无界长任务
+            - open_folder 失败回 Err：文件管理器启动失败不再被静默吞掉，前端统一入口弹 toast
+            - 导入 MD5 读取失败回 Err：目标已存在时的哈希比对，读失败现在照实报错，不再按「空哈希」误走重命名
+
+            界面：
+            - 弹窗宽度档位修复：此前 7 个弹窗（帮助 / LrC 进度 / 配对 / 同步 / 更新 / XMP 询问 / LrC 运行中）被壳上写死的 sm:max-w-sm 压回 384px，现统一走 size 档位
+            - 语义色令牌统一：品牌绿 / 危险 / 警告 / 中性灰收敛到 brand / danger / warning / muted-foreground，深浅色主题一致
+            - 查看器标题超长截断并加 title 提示；焦点环与按钮圆角统一
+
+            性能：
+            - 网格键盘 ↑/↓ 改列数算术导航，替代对全量卡片的 getBoundingClientRect 扫描，大文件夹按键不再主线程尖峰
+            - 查看器缩放百分比改 ref 直写，逐 1% 不再重渲染整个查看器；缩略图模糊层淡出后卸载
+            - 动画低帧降级加墙钟过期，修掉「降级后调度器停转、永远恢复不了」的锁死
+
+            注意：
+            - 依赖升级（@tauri-apps/plugin-dialog ^2.9.0、plugin-fs ^2.8.0）随本版提交
           args: ${{ matrix.platform == 'macos-latest' && '--target universal-apple-darwin' || '' }}
           releaseDraft: true
           uploadUpdaterJson: true
