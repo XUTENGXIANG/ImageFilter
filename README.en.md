@@ -226,7 +226,7 @@ Build output goes to `src-tauri/target/release/bundle/`.
 
 The stack is Tauri 2, React 19, TypeScript, and Rust. RAW decoding uses open-source libraries including rawler. Import history is stored in SQLite.
 
-Before contributing, read the [handoff guide](docs/ImageFilter-交接与上手.md). See the [documentation index](docs/README.md) and [release notes](docs/ImageFilter-更新说明.md) for more detail.
+See the [documentation index](docs/README.md) and [release notes](docs/ImageFilter-更新说明.md) for more detail.
 
 ## Feedback
 
@@ -242,12 +242,4 @@ Installers are **currently unsigned**. Windows installers are not code-signed, s
 
 ## License
 
-ImageFilter is licensed under **AGPL-3.0-or-later**. See [LICENSE](LICENSE) for the full text and [NOTICE](NOTICE) for third-party notices.
-
-You may use, modify, and distribute the software. Distributions must include the complete source code, and derivative works must remain under the AGPL. If you modify the software and let users interact with it over a network, you must also provide the source. The software is provided "as is", without warranty.
-
-Copyright holder: **XUTENGXIANG** (2026).
-
-Releases up to and including v1.3.0 were published under the MIT License. That grant remains valid for people who received those releases. The text is archived at [`docs/archive/LICENSE-MIT-1.3.0.txt`](docs/archive/LICENSE-MIT-1.3.0.txt). Later releases are AGPL-3.0-or-later only.
-
-Source code: <https://github.com/XUTENGXIANG/ImageFilter>
+ImageFilter is licensed under AGPL-3.0-or-later. See [LICENSE](LICENSE) for the full text and [NOTICE](NOTICE) for third-party notices.

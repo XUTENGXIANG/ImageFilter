@@ -226,7 +226,7 @@ npx tauri build
 
 技术栈为 Tauri 2、React 19、TypeScript 和 Rust。RAW 解码使用 rawler 等开源库，导入历史保存在 SQLite 中。
 
-参与开发前，请先阅读[交接与上手](docs/ImageFilter-交接与上手.md)。全部文档见[文档索引](docs/README.md)，版本变化见[更新说明](docs/ImageFilter-更新说明.md)。
+全部文档见[文档索引](docs/README.md)，版本变化见[更新说明](docs/ImageFilter-更新说明.md)。
 
 ## 反馈
 
@@ -242,12 +242,4 @@ npx tauri build
 
 ## 许可
 
-ImageFilter 使用 **AGPL-3.0-or-later** 许可。完整文本见 [LICENSE](LICENSE)，第三方声明见 [NOTICE](NOTICE)。
-
-你可以自由使用、修改和分发本软件。分发时必须提供完整源代码，衍生作品也必须使用 AGPL。修改后通过网络向用户提供交互服务时，同样必须提供源代码。软件按「原样」提供，不含担保。
-
-版权所有者：**XUTENGXIANG**（2026）。
-
-截至 v1.3.0（含）的版本曾以 MIT 许可发布，该授权对已经取得这些版本的用户持续有效，文本存档于 [`docs/archive/LICENSE-MIT-1.3.0.txt`](docs/archive/LICENSE-MIT-1.3.0.txt)。后续版本仅使用 AGPL-3.0-or-later。
-
-源代码：<https://github.com/XUTENGXIANG/ImageFilter>
+ImageFilter 使用 AGPL-3.0-or-later 许可。完整文本见 [LICENSE](LICENSE)，第三方声明见 [NOTICE](NOTICE)。
