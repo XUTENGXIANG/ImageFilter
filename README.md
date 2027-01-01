@@ -5,150 +5,249 @@
 <h1 align="center">ImageFilter</h1>
 
 <p align="center">
-  <strong>先选片，再导入。</strong>插卡就能看、键盘快速筛，只把留下的照片进 Lightroom。
+  <strong>先选片，再导入。</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/XUTENGXIANG/ImageFilter/releases/latest"><img src="https://img.shields.io/github/v/release/XUTENGXIANG/ImageFilter?sort=semver&amp;color=1f883d" alt="Release"></a>
-  <a href="https://github.com/XUTENGXIANG/ImageFilter/actions/workflows/build.yml"><img src="https://github.com/XUTENGXIANG/ImageFilter/actions/workflows/build.yml/badge.svg" alt="Build"></a>
-  <a href="#"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey" alt="Platform"></a>
+  面向摄影师的 Windows 选片与导入工具。插卡直接浏览，键盘打星，只把留下的照片复制进 Lightroom。
+</p>
+
+<p align="center">
+  <a href="https://github.com/XUTENGXIANG/ImageFilter/releases/latest"><img src="https://img.shields.io/github/v/release/XUTENGXIANG/ImageFilter?sort=semver&amp;color=1f883d" alt="Latest release"></a>
+  <a href="https://github.com/XUTENGXIANG/ImageFilter/actions/workflows/build.yml"><img src="https://github.com/XUTENGXIANG/ImageFilter/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey" alt="Windows 10 and 11">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/XUTENGXIANG/ImageFilter" alt="License"></a>
-  <a href="https://github.com/XUTENGXIANG/ImageFilter/releases/latest"><img src="https://img.shields.io/badge/download-latest-green" alt="Download"></a>
+  <a href="https://github.com/XUTENGXIANG/ImageFilter/releases"><img src="https://img.shields.io/github/downloads/XUTENGXIANG/ImageFilter/total" alt="Downloads"></a>
 </p>
 
 <p align="center">
-  <a href="https://tensyn.online/#download"><img src="https://img.shields.io/badge/%E5%AE%98%E7%BD%91-tensyn.online-8b5cf6" alt="官网"></a>
-  &nbsp;·&nbsp;
-  <a href="README.en.md"><img src="https://img.shields.io/badge/English-Read%20in%20English-3b82f6" alt="English"></a>
+  <a href="https://github.com/XUTENGXIANG/ImageFilter/releases/latest"><strong>下载最新版</strong></a>
+  ·
+  <a href="https://tensyn.online">官网</a>
+  ·
+  <a href="https://tensyn.online/privacy">隐私协议</a>
+  ·
+  <a href="README.en.md">English</a>
 </p>
-
----
-
-拍完一场回来，卡里几千张 RAW。传统流程是整卡导进 Lightroom，再慢慢筛——废片占硬盘、占目录、占时间。
-
-**ImageFilter 把初筛放在导入之前**：插卡直接预览，用键盘打星，模糊和连拍重复自动帮你标出来，最后只把保留的照片复制到目标文件夹，星级写进 XMP 边车，进 Lightroom 直接接着修。
-
-全程本地处理，照片不上传任何服务器。免费开源。
-
-<!-- 📸 截图占位 1：主界面网格（真实照片、带星级/标记），建议深色主题，宽度 ≥1600px，存为 assets/screenshot-main.jpg 后替换下方图片 -->
 
 <p align="center">
-  <a href="assets/screenshot-light-grid.jpg"><img src="assets/screenshot-light-grid.jpg" alt="ImageFilter 主界面" width="820"></a>
+  <a href="assets/screenshot-show.png"><img src="assets/screenshot-show.png" alt="ImageFilter 主界面" width="860"></a>
 </p>
 
-## 为什么用它
+拍完一场回来，卡里几千张 RAW。整卡导进 Lightroom 再慢慢筛，废片会占硬盘、占目录，也占时间。
 
-- **插卡即看，不用先导入**——插入存储卡立刻识别，点开文件夹就能浏览，缩略图秒级出现
-- **键盘选片，手不离键盘**——`J` 保留、`X` 废弃、`1`–`5` 打星，和 Lightroom 一样的手感，筛几千张不累
-- **1:1 验焦**——大图里按 `Z` 放大到原始像素，拖动看细节，糊没糊一眼确认；工具栏有 1:1 按钮和实时缩放比例
-- **模糊 / 过曝 / 连拍重复自动标记**——拍糊的、曝掉的、连拍里重复的先帮你标出来，你只做最后决定
-- **只导留下的**——按日期/相机/序号自动命名归档，导入完有报告：成功多少、跳过多少、失败哪几张，一目了然
-- **精选一键导出**——按星级把精选照片单独拷一份出来发客户，XMP 边车一起走
-- **Lightroom 无缝衔接**——星级写进 XMP 边车文件，导入 Lightroom 后标记都在，不用重筛一遍
-- **数据安全优先**——没有删除功能、绝不覆盖已有文件、复制后 MD5 校验、只写边车不改原图（见下方常见问题）
-- **自动更新**——有新版软件内一键升级，不用手动下载
+ImageFilter 把初筛放在导入之前。插卡就能看，用键盘打星，模糊、过曝和连拍重复先标出来。最后只复制保留的照片，星级写进 XMP 边车。进 Lightroom 后，标记还在。
 
-<!-- 📸 截图占位 2：查看器 1:1 验焦（放大状态、能看到比例显示），存为 assets/screenshot-viewer-1to1.jpg -->
-<!-- 📸 截图占位 3：导入完成报告弹窗，存为 assets/screenshot-import-report.jpg -->
-<!-- 📸 截图占位 4：快捷键速查面板（按 ? 打开），存为 assets/screenshot-shortcuts.jpg -->
+所有处理都在本机完成。照片不上传，没有账号，也没有云端目录。
 
-## 下载安装
+## 功能
 
-Windows 10 / 11，从 [Releases](https://github.com/XUTENGXIANG/ImageFilter/releases/latest) 下载最新版：
+### 插卡浏览，键盘选片
+
+插入存储卡后，左侧会出现设备。打开文件夹即可浏览，不需要先把照片导入软件自己的目录。
+
+- `J` 保留，`X` 废弃，`1` 到 `5` 打星
+- 方向键移动，`Enter` 打开大图，`Space` 勾选
+- RAW 打开时先显示内嵌预览，完整解码完成后自动替换
+- 缩略图优先使用 Windows 已缓存的结果，没有缓存时读取 RAW 内嵌预览
+- 浅色、深色和跟随系统三种主题
+
+<p align="center">
+  <a href="assets/screenshot-light-main.png"><img src="assets/screenshot-light-main.png" alt="ImageFilter 浅色主界面" width="860"></a>
+</p>
+
+### 1:1 验焦
+
+大图里按 `Z` 放大到原始像素，拖动查看细节。工具栏会显示当前缩放比例。
+
+按 `F` 打开焦点峰值，合焦边缘会以红色标出。按 `H` 打开高光警告，过曝区域会闪烁提示。两个功能也可以在查看器工具栏里开关。
+
+<table>
+  <tr>
+    <td width="50%"><a href="assets/screenshot-F.png"><img src="assets/screenshot-F.png" alt="焦点峰值"></a></td>
+    <td width="50%"><a href="assets/screenshot-H.png"><img src="assets/screenshot-H.png" alt="高光警告"></a></td>
+  </tr>
+  <tr>
+    <td align="center">焦点峰值（<code>F</code>）</td>
+    <td align="center">高光警告（<code>H</code>）</td>
+  </tr>
+</table>
+
+### 自动标记，决定仍由你做
+
+ImageFilter 会标记模糊、过曝、欠曝和连拍近似重复，并从一组近似照片中标出相对清晰的一张。
+
+这套检测是经过校准的启发式规则，不是神经网络。它负责把可疑照片挑出来，不替摄影师删片。已知限制也写在明处：高 ISO 噪声可能让模糊照片漏标，雾天和雪景的清晰照片可能被误标。拿不准时，用 1:1 验焦确认。
+
+### 导入与精选导出
+
+导入时只复制保留的照片。目标文件夹可以按日期、相机和序号自动组织，完成后会给出导入报告，列明成功、跳过和失败的文件。
+
+精选导出按最低星级复制照片，XMP 边车会一起复制。需要给客户发一组初选时，不必再从原文件夹里逐张挑。
+
+文件安全规则固定不变：
+
+- 没有删除功能
+- 导入和导出只复制，不覆盖已有文件
+- 重名时自动改名或跳过
+- 复制完成后做 MD5 校验
+- 星级只写 XMP 边车，不修改原图
+- 存储卡中的原片保持原样
+
+### 手机伴侣
+
+Android 伴侣通过局域网连接桌面端。桌面端在 **设置 → 手机伴侣** 中开启服务后，手机扫码或输入配对码连接。
+
+手机上可以滑动选片、打星、双指缩放和双击放大。结果会同步回桌面端，并写入 XMP 边车。服务默认关闭，只监听局域网。配对令牌保存在本机。
+
+### 设置与维护
+
+设置按通用、外观、浏览与选片、导入与衔接、手机伴侣、使用说明和关于分类。常用项目包括缓存占用与清理、性能档位、导入规则、快捷键修改、设置备份与恢复、减少动态效果和高对比度。
+
+软件会检查 GitHub 上的新版本。日志保存在本机，可在 **设置 → 关于** 中打开日志文件夹。反馈问题时附上日志，定位会快很多。
+
+## 下载
+
+适用于 Windows 10 和 Windows 11。前往 [Releases](https://github.com/XUTENGXIANG/ImageFilter/releases/latest) 下载最新版，也可以使用[官网下载页](https://tensyn.online/#download)。
 
 | 文件 | 说明 |
-|------|------|
-| `ImageFilter_x64-setup.exe` | 安装包，推荐 |
-| `ImageFilter_x64_zh-CN.msi` | MSI 安装包 |
+| --- | --- |
+| `ImageFilter_x64-setup.exe` | Windows 安装包，推荐 |
+| `ImageFilter_x64_zh-CN.msi` | Windows MSI 安装包 |
+| Android APK | 手机伴侣，与桌面端配合使用 |
 
-双击运行，按提示完成安装。下载慢可用[官网](https://tensyn.online/#download)直链。
+> **安装时出现「Windows 已保护你的电脑」？**
+>
+> 当前安装包暂未做代码签名，SmartScreen 会给出提示。点击「更多信息」，再点击「仍要运行」即可安装。项目源代码公开在本仓库中，也可以自行检查或构建。
 
-> **安装时弹出「Windows 已保护你的电脑」？**
-> 这是因为安装包暂时没有代码签名（签名证书在申请中），不代表软件有问题。点「更多信息」→「仍要运行」即可安装。软件开源，代码都在这个仓库里，可以自己检查或自己构建。
-
-macOS 和 Android 有实验性版本在 [Releases](https://github.com/XUTENGXIANG/ImageFilter/releases)，但目前以 **Windows 为主**，macOS 未充分实机验证。Android 客户端通过局域网连接桌面端（桌面端 **设置 → 图库服务** 打开后扫码配对，服务默认关闭、只监听局域网）。
+macOS 构建会随 Release 提供，但目前没有经过充分的实机验证。日常使用请以 Windows 版为准。
 
 ## 快速上手
 
-1. **插卡**——插入 SD 卡或连接相机，左侧自动出现设备（插拔即时响应，不用等）
-2. **选片**——点进照片文件夹，键盘 `J` / `X` / `1`–`5` 快速筛，双击打开大图按 `Z` 验焦
-3. **导入**——底部选好目标文件夹，点「导入」，只有保留的照片会被复制过去，完成后看导入报告
+1. 插入 SD 卡或连接相机，等待左侧出现设备。
+2. 打开照片文件夹，用 `J`、`X` 和 `1` 到 `5` 选片。双击照片打开大图，按 `Z` 验焦。
+3. 在底部选择目标文件夹，点击导入。完成后查看导入报告。
+4. 将导入后的文件夹加入 Lightroom，星级会随 XMP 边车一并读入。
 
-导入时可以按模板自动组织文件：`{date}` 拍摄日期、`{camera}` 相机型号、`{seq}` 序号、`{original}` 原文件名。例如 `{date}/{camera}/{seq}.{ext}` 生成 `2026-08-10/Sony_A7M4/0001.ARW`，星级同时写成 `0001.xmp` 边车。
+导入路径支持模板：
+
+| 变量 | 含义 |
+| --- | --- |
+| `{date}` | 拍摄日期 |
+| `{camera}` | 相机型号 |
+| `{seq}` | 序号 |
+| `{original}` | 原文件名 |
+| `{ext}` | 扩展名 |
+
+例如 `{date}/{camera}/{seq}.{ext}` 会生成 `2026-08-10/Sony_A7M4/0001.ARW`，星级写入同目录的 `0001.xmp`。
+
+## 界面
+
+<table>
+  <tr>
+    <td width="50%"><a href="assets/screenshot-dark.png"><img src="assets/screenshot-dark.png" alt="ImageFilter 深色界面"></a></td>
+    <td width="50%"><a href="assets/screenshot-dark-lists.png"><img src="assets/screenshot-dark-lists.png" alt="ImageFilter 深色列表界面"></a></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="assets/screenshot-ligh-lists.png"><img src="assets/screenshot-ligh-lists.png" alt="ImageFilter 浅色列表界面"></a></td>
+    <td width="50%"><a href="assets/screenshot-dark-lists-mini.png"><img src="assets/screenshot-dark-lists-mini.png" alt="ImageFilter 紧凑界面"></a></td>
+  </tr>
+</table>
 
 ## 支持的格式
 
 | 类型 | 格式 |
-|------|------|
-| RAW | 索尼 ARW、佳能 CR2 / CR3、尼康 NEF、富士 RAF、奥林巴斯 ORF、松下 RW2、宾得 PEF、三星 SRW、DNG |
-| DNG 特别说明 | 包括 Lightroom HDR / 全景合成的 **JPEG XL 压缩 DNG**，可以直接预览 |
-| 常用图片 | JPG、PNG、TIFF、WebP、HEIC / HEIF、GIF、BMP |
-| 视频 | MP4、MOV、AVI、MKV（浏览与导入） |
+| --- | --- |
+| RAW | Sony ARW、Canon CR2 / CR3、Nikon NEF、Fujifilm RAF、Olympus ORF、Panasonic RW2、Pentax PEF、Samsung SRW、DNG |
+| DNG | 包括 Lightroom HDR 和全景合成生成的 JPEG XL 压缩 DNG |
+| 图片 | JPG、PNG、TIFF、WebP、HEIC / HEIF、GIF、BMP |
+| 视频 | MP4、MOV、AVI、MKV，可浏览和导入 |
 
 ## 快捷键
 
-软件里按 `?` 或 `F1` 随时打开速查面板。最常用的：
+在软件中按 `?` 或 `F1`，可以打开 **设置 → 使用说明** 查看完整说明。常用快捷键如下：
 
 | 按键 | 功能 |
-|------|------|
+| --- | --- |
 | `J` / `X` | 保留（3 星）/ 废弃（0 星） |
-| `1`–`5` | 星级评分 |
-| `←` `→` `↑` `↓` | 网格移动；查看器里切换照片 |
+| `1` 到 `5` | 星级评分 |
+| `←` `→` `↑` `↓` | 网格移动；查看器中切换照片 |
 | `Enter` / `Space` | 打开查看器 / 勾选 |
-| `Z` | 查看器 1:1 放大 / 回适应窗口 |
-| `+` / `-` / `0` | 查看器缩放 / 重置视图 |
-| `R` / `Shift+R` | 查看器旋转 |
-| `Ctrl+Z` / `Ctrl+Shift+Z` | 撤销 / 重做 |
-| `?` / `F1` | 快捷键速查 |
+| `Ctrl+A` | 全选当前可见照片 |
+| `Z` | 1:1 放大 / 回到适应窗口 |
+| `F` / `H` | 焦点峰值 / 高光警告 |
+| `+` / `-` / `0` | 放大 / 缩小 / 重置视图 |
+| `R` / `Shift+R` | 旋转 |
+| `Ctrl+Z` / `Ctrl+Y` | 撤销 / 重做 |
+| `Ctrl+,` | 打开设置 |
+| `?` / `F1` | 使用说明 |
+
+部分快捷键可以在设置中修改。修改时如果与现有快捷键冲突，软件会给出提示。
 
 ## 常见问题
 
-**会不会误删或改坏我的照片？**
-不会。ImageFilter 没有删除功能；导入和导出都是复制，绝不覆盖目标位置已有的文件（重名自动改名或跳过）；复制完成后做 MD5 校验确认数据完整；星级只写 XMP 边车文件，不动原图一个字节。卡里的原片始终原样。
+### 会不会误删或改坏照片？
 
-**和 Lightroom 怎么配合？**
-选片时打的星级会写进 XMP 边车。把导入后的文件夹导入 Lightroom，标记直接都在，接着精修就行。Windows 上还有 Lightroom 衔接功能。
+不会。ImageFilter 没有删除功能。导入和导出只复制文件，不覆盖已有文件，复制后做 MD5 校验。星级写入 XMP 边车，原图和卡内文件不做修改。
 
-**模糊/重复检测准吗？**
-它是辅助标记，不是替你做决定：模糊、过曝、欠曝、连拍近似重复会自动标出，方便你快速过一遍。已知两个盲区：高 ISO 噪声大的模糊照片可能漏标，雾天/雪景的清晰照片可能误标——最终以 1:1 验焦为准。
+### 和 Lightroom 怎么配合？
 
-**照片会上传吗？**
-不会。所有处理都在本地完成，没有账号、没有云端。自动更新只检查 GitHub 上的新版本清单。
+选片时打的星级会写入 XMP 边车。把导入后的文件夹加入 Lightroom，星级会直接显示。Windows 版还提供 Lightroom 衔接功能。
 
-**为什么安装有警告？**
-安装包还没代码签名，Windows 对未签名软件都会弹这个提示。签名在申请中（开源项目免费签名方案），在此之前点「仍要运行」即可，介意的话可以看源码自己构建。
+### 模糊和重复检测准吗？
 
-**支持 macOS / 手机吗？**
-目前 Windows 优先。macOS 有构建但未充分实机验证；Android 客户端可通过局域网连桌面端看图选片。遇到问题欢迎提 Issue 并附系统版本。
+它适合做初筛标记，不适合替你做最终决定。高 ISO 噪声、雾天和雪景都可能影响结果。重要照片请用 1:1 验焦确认。
+
+### 照片会上传吗？
+
+不会。浏览、检测、导入和导出都在本机完成。自动更新只读取 GitHub 上的版本信息。手机伴侣只在局域网内与桌面端通信。详细说明见[隐私协议](https://tensyn.online/privacy)。
+
+### 为什么安装时有警告？
+
+当前 Windows 安装包暂未签名。SmartScreen 对未签名安装包都会提示。点击「更多信息」和「仍要运行」即可。介意的话，可以从源代码自行构建。
+
+### 支持 macOS 和手机吗？
+
+Windows 是主要平台。macOS 构建尚未充分实机验证。Android 手机伴侣通过局域网连接桌面端，用于滑动选片和打星。
 
 ## 开发
 
-环境要求：Node.js 20+、Rust stable、MSVC Build Tools。
+环境要求：Node.js 20 或更高版本、Rust stable、MSVC Build Tools。
 
 ```bash
 git clone https://github.com/XUTENGXIANG/ImageFilter.git
 cd ImageFilter
 npm install
-npx tauri dev    # 开发模式（热重载）
-npx tauri build  # 构建安装包，产物在 src-tauri/target/release/bundle/
+npx tauri dev
+npx tauri build
 ```
 
-技术栈：Tauri 2 + React 19 + TypeScript，Rust 后端（rawler 等解码 RAW），SQLite 存导入历史。接手开发先读 [交接与上手](docs/ImageFilter-交接与上手.md)，全部文档见 [文档索引](docs/README.md)，版本变更见 [更新说明](docs/ImageFilter-更新说明.md)。
+构建产物位于 `src-tauri/target/release/bundle/`。
+
+技术栈为 Tauri 2、React 19、TypeScript 和 Rust。RAW 解码使用 rawler 等开源库，导入历史保存在 SQLite 中。
+
+参与开发前，请先阅读[交接与上手](docs/ImageFilter-交接与上手.md)。全部文档见[文档索引](docs/README.md)，版本变化见[更新说明](docs/ImageFilter-更新说明.md)。
 
 ## 反馈
 
-问题、建议、想支持的相机格式，请提到 [Issues](https://github.com/XUTENGXIANG/ImageFilter/issues)，附上版本、系统和复现步骤最有帮助。
+问题、建议和相机格式需求，请提交到 [Issues](https://github.com/XUTENGXIANG/ImageFilter/issues)。附上软件版本、Windows 版本、相机型号和复现步骤，会更容易定位。
 
-项目依赖 Tauri、rawler、jxl 等开源项目，感谢它们的维护者。
+如果 ImageFilter 对你的工作流有帮助，欢迎点一个 Star。实际使用中的问题和建议，也欢迎直接提出来。
+
+项目使用了 Tauri、rawler、jxl 等开源项目，感谢这些项目的维护者。
 
 ## 代码签名
 
-当前安装包**暂未签名**：Windows 安装包未做代码签名，SmartScreen 会提示，点「更多信息 → 仍要运行」即可。
+当前安装包**暂未签名**。Windows 安装包未做代码签名，SmartScreen 会提示，点击「更多信息 → 仍要运行」即可。
 
 ## 许可
 
-**AGPL-3.0-or-later**（GNU Affero 通用公共许可证第 3 版或更新版本），完整文本见 [LICENSE](LICENSE)，第三方声明见 [NOTICE](NOTICE)。
+ImageFilter 使用 **AGPL-3.0-or-later** 许可。完整文本见 [LICENSE](LICENSE)，第三方声明见 [NOTICE](NOTICE)。
 
-简单说：可以自由使用、修改、分发，但分发时必须提供完整源代码，衍生作品同样以 AGPL 授权；修改后让用户通过网络交互时也必须提供源代码（AGPL 第 13 条）。不能闭源分发或嵌入闭源产品。软件按「原样」提供，不含担保。版权所有者：**XUTENGXIANG**（2026）。
+你可以自由使用、修改和分发本软件。分发时必须提供完整源代码，衍生作品也必须使用 AGPL。修改后通过网络向用户提供交互服务时，同样必须提供源代码。软件按「原样」提供，不含担保。
 
-历史授权：截至 v1.3.0（含）的版本曾以 MIT 发布，该授权对已获取者持续有效，文本存档于 [`docs/archive/LICENSE-MIT-1.3.0.txt`](docs/archive/LICENSE-MIT-1.3.0.txt)；之后版本仅 AGPL-3.0-or-later。对应源代码：<https://github.com/XUTENGXIANG/ImageFilter>
+版权所有者：**XUTENGXIANG**（2026）。
+
+截至 v1.3.0（含）的版本曾以 MIT 许可发布，该授权对已经取得这些版本的用户持续有效，文本存档于 [`docs/archive/LICENSE-MIT-1.3.0.txt`](docs/archive/LICENSE-MIT-1.3.0.txt)。后续版本仅使用 AGPL-3.0-or-later。
+
+源代码：<https://github.com/XUTENGXIANG/ImageFilter>

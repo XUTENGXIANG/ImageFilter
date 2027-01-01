@@ -5,150 +5,249 @@
 <h1 align="center">ImageFilter</h1>
 
 <p align="center">
-  <strong>Cull first, import second.</strong> Browse straight from the card, rate with the keyboard, and send only the keepers to Lightroom.
+  <strong>Cull first. Import second.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/XUTENGXIANG/ImageFilter/releases/latest"><img src="https://img.shields.io/github/v/release/XUTENGXIANG/ImageFilter?sort=semver&amp;color=1f883d" alt="Release"></a>
-  <a href="https://github.com/XUTENGXIANG/ImageFilter/actions/workflows/build.yml"><img src="https://github.com/XUTENGXIANG/ImageFilter/actions/workflows/build.yml/badge.svg" alt="Build"></a>
-  <a href="#"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey" alt="Platform"></a>
+  A Windows culling and import tool for photographers. Browse straight from the card, rate with the keyboard, and copy only the keepers into Lightroom.
+</p>
+
+<p align="center">
+  <a href="https://github.com/XUTENGXIANG/ImageFilter/releases/latest"><img src="https://img.shields.io/github/v/release/XUTENGXIANG/ImageFilter?sort=semver&amp;color=1f883d" alt="Latest release"></a>
+  <a href="https://github.com/XUTENGXIANG/ImageFilter/actions/workflows/build.yml"><img src="https://github.com/XUTENGXIANG/ImageFilter/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey" alt="Windows 10 and 11">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/XUTENGXIANG/ImageFilter" alt="License"></a>
-  <a href="https://github.com/XUTENGXIANG/ImageFilter/releases/latest"><img src="https://img.shields.io/badge/download-latest-green" alt="Download"></a>
+  <a href="https://github.com/XUTENGXIANG/ImageFilter/releases"><img src="https://img.shields.io/github/downloads/XUTENGXIANG/ImageFilter/total" alt="Downloads"></a>
 </p>
 
 <p align="center">
-  <a href="https://tensyn.online/#download"><img src="https://img.shields.io/badge/Website-tensyn.online-8b5cf6" alt="Website"></a>
-  &nbsp;·&nbsp;
-  <a href="README.md"><img src="https://img.shields.io/badge/%E4%B8%AD%E6%96%87-%E4%B8%AD%E6%96%87%E7%89%88-3b82f6" alt="中文"></a>
+  <a href="https://github.com/XUTENGXIANG/ImageFilter/releases/latest"><strong>Download</strong></a>
+  ·
+  <a href="https://tensyn.online">Website</a>
+  ·
+  <a href="https://tensyn.online/privacy">Privacy Policy</a>
+  ·
+  <a href="README.md">中文</a>
 </p>
-
----
-
-You come back from a shoot with thousands of RAW files on the card. The usual workflow imports the whole card into Lightroom first, then culls — rejects eating disk space, catalog size, and your time.
-
-**ImageFilter culls before import**: preview straight from the card, rate with the keyboard, let blur and burst-duplicate detection flag the obvious rejects, then copy only the keepers to your destination folder. Ratings are written to XMP sidecars, so they are already there when you import into Lightroom.
-
-Everything runs locally — photos never leave your machine. Free and open source.
-
-<!-- 📸 Screenshot placeholder 1: main grid with real photos and ratings, dark theme, ≥1600px wide, save as assets/screenshot-main.jpg and replace the image below -->
 
 <p align="center">
-  <a href="assets/screenshot-light-grid.jpg"><img src="assets/screenshot-light-grid.jpg" alt="ImageFilter main window" width="820"></a>
+  <a href="assets/screenshot-show.png"><img src="assets/screenshot-show.png" alt="ImageFilter main window" width="860"></a>
 </p>
 
-## Why ImageFilter
+You come back from a shoot with thousands of RAW files on the card. Importing the whole card into Lightroom and culling there means the rejects take disk space, catalog space, and time.
 
-- **Browse from the card, no import first** — cards are detected the moment you insert them, thumbnails appear in seconds
-- **Keyboard-first culling** — `J` keep, `X` reject, `1`–`5` stars; the same muscle memory as Lightroom
-- **1:1 focus check** — press `Z` in the viewer to zoom to actual pixels and drag around; toolbar button and live zoom percentage included
-- **Blur / exposure / duplicate detection** — soft shots, blown highlights, and burst duplicates are flagged for you; you make the final call
-- **Import only the keepers** — auto-organize by date / camera / sequence, with a completion report: imported, skipped, and failed files at a glance
-- **One-click picks export** — copy your starred selects to a folder for the client, XMP sidecars included
-- **Seamless Lightroom handoff** — ratings go into XMP sidecars and show up in Lightroom, no re-culling
-- **Data safety first** — no delete feature, never overwrites existing files, MD5 verification after copying, sidecars only — originals untouched (see FAQ)
-- **Auto-update** — upgrade in-app when a new version ships
+ImageFilter moves the first pass before import. Preview files on the card, rate them with the keyboard, and let the app flag blur, blown highlights, and near-duplicate bursts. Then copy only the keepers. Ratings go into XMP sidecars, so they are already there when the folder reaches Lightroom.
 
-<!-- 📸 Screenshot placeholder 2: viewer at 1:1 zoom, save as assets/screenshot-viewer-1to1.jpg -->
-<!-- 📸 Screenshot placeholder 3: import completion report, save as assets/screenshot-import-report.jpg -->
-<!-- 📸 Screenshot placeholder 4: shortcut cheat sheet (press ?), save as assets/screenshot-shortcuts.jpg -->
+Everything runs on your computer. No uploads, no account, no cloud catalog.
 
-## Download & Install
+## Features
 
-Windows 10 / 11. Get the latest build from [Releases](https://github.com/XUTENGXIANG/ImageFilter/releases/latest):
+### Browse from the card, cull with the keyboard
+
+Insert a memory card and it appears in the sidebar. Open a folder and start rating. There is no need to import photos into a separate catalog first.
+
+- `J` to keep, `X` to reject, `1` to `5` for star ratings
+- Arrow keys to move, `Enter` to open the viewer, `Space` to select
+- RAW files open with the embedded preview first, then switch to the full decode when it is ready
+- Thumbnails use the Windows thumbnail cache when available and fall back to embedded RAW previews
+- Light, dark, and follow-system themes
+
+<p align="center">
+  <a href="assets/screenshot-light-main.png"><img src="assets/screenshot-light-main.png" alt="ImageFilter in the light theme" width="860"></a>
+</p>
+
+### Check focus at 1:1
+
+Press `Z` in the viewer to zoom to actual pixels and drag around the frame. The toolbar shows the current zoom level.
+
+Press `F` for focus peaking. Edges in focus are marked in red. Press `H` for highlight warnings. Overexposed areas blink so they are hard to miss. Both overlays can also be switched from the viewer toolbar.
+
+<table>
+  <tr>
+    <td width="50%"><a href="assets/screenshot-F.png"><img src="assets/screenshot-F.png" alt="Focus peaking"></a></td>
+    <td width="50%"><a href="assets/screenshot-H.png"><img src="assets/screenshot-H.png" alt="Highlight warnings"></a></td>
+  </tr>
+  <tr>
+    <td align="center">Focus peaking (<code>F</code>)</td>
+    <td align="center">Highlight warnings (<code>H</code>)</td>
+  </tr>
+</table>
+
+### Automatic flags, your final call
+
+ImageFilter flags blur, overexposure, underexposure, and near-duplicate bursts. In a group of similar frames, it marks the sharper one.
+
+The detection uses calibrated heuristics. It is not a neural network, and it does not delete anything for you. The limits are plain enough: heavy high-ISO noise can hide blur, and sharp fog or snow scenes can be flagged by mistake. When a frame matters, check it at 1:1.
+
+### Import and picks export
+
+Import copies only the photos you kept. Files can be organized by date, camera, and sequence number. When the job finishes, a report lists what was imported, skipped, and failed.
+
+Picks export copies photos at or above a chosen star rating, with their XMP sidecars. It is a quick way to prepare a first selection for a client without digging through the original folder again.
+
+The file-safety rules do not change:
+
+- There is no delete feature
+- Import and export copy files and never overwrite existing ones
+- Name clashes are renamed or skipped
+- Copies are verified with MD5 checksums
+- Ratings are written to XMP sidecars, not into the originals
+- Files on the memory card are left untouched
+
+### Mobile companion
+
+The Android companion connects to the desktop app over your local network. Enable it under **Settings → Mobile Companion**, then pair by QR code or pairing code.
+
+Swipe to cull, set star ratings, pinch to zoom, and double-tap to magnify. Decisions sync back to the desktop app and are written to XMP sidecars. The service is off by default and listens only on the local network. Pairing tokens stay on your devices.
+
+### Settings and maintenance
+
+Settings are grouped into General, Appearance, Browsing and Culling, Import and Handoff, Mobile Companion, Help, and About. They cover cache usage and cleanup, performance levels, import rules, shortcut remapping, settings backup and restore, reduced motion, and high contrast.
+
+ImageFilter checks GitHub for new versions. Logs stay on your computer and can be opened from **Settings → About**. Attach one to a bug report and the problem is usually much easier to trace.
+
+## Download
+
+ImageFilter runs on Windows 10 and Windows 11. Get the latest build from [Releases](https://github.com/XUTENGXIANG/ImageFilter/releases/latest), or use the [official download page](https://tensyn.online/#download).
 
 | File | Description |
-|------|-------------|
-| `ImageFilter_x64-setup.exe` | Installer (recommended) |
-| `ImageFilter_x64_zh-CN.msi` | MSI installer |
+| --- | --- |
+| `ImageFilter_x64-setup.exe` | Windows installer, recommended |
+| `ImageFilter_x64_zh-CN.msi` | Windows MSI installer |
+| Android APK | Mobile companion for use with the desktop app |
 
-Double-click and follow the prompts. If downloads are slow, use the [official website](https://tensyn.online/#download).
+> **Seeing "Windows protected your PC"?**
+>
+> The installer is currently unsigned, so SmartScreen shows a warning. Click "More info", then "Run anyway". The source code is public in this repository, and you can inspect it or build the app yourself.
 
-> **"Windows protected your PC" on install?**
-> The installer is not code-signed yet (signing is being arranged through a free open-source program), which is what triggers this warning — it does not mean the software is unsafe. Click "More info" → "Run anyway". The project is open source; you can audit the code or build it yourself.
+macOS builds are included with releases, but they have not been fully verified on real hardware. Windows is the supported platform for daily use.
 
-Experimental macOS and Android builds are on [Releases](https://github.com/XUTENGXIANG/ImageFilter/releases), but **Windows is the primary platform** and macOS is not fully verified on real hardware. The Android client connects to the desktop app over your LAN (enable **Settings → Gallery Service** on the desktop and pair by QR code; the service is off by default and LAN-only).
+## Quick start
 
-## Quick Start
+1. Insert an SD card or connect a camera. The device appears in the sidebar.
+2. Open a photo folder and cull with `J`, `X`, and `1` to `5`. Double-click a photo to open it, then press `Z` to check focus.
+3. Choose a destination folder at the bottom and start the import. Review the completion report when it finishes.
+4. Add the imported folder to Lightroom. Star ratings are read from the XMP sidecars.
 
-1. **Insert the card** — SD card or camera; the device appears in the sidebar instantly
-2. **Cull** — open the photo folder and rate with `J` / `X` / `1`–`5`; double-click for the viewer and press `Z` to check focus at 1:1
-3. **Import** — pick a destination folder at the bottom and click Import; only keepers are copied, and you get a completion report
+Import paths support templates:
 
-Organize on import with templates: `{date}` date taken, `{camera}` camera model, `{seq}` sequence number, `{original}` original file name. For example `{date}/{camera}/{seq}.{ext}` produces `2026-08-10/Sony_A7M4/0001.ARW`, with ratings written to `0001.xmp`.
+| Variable | Meaning |
+| --- | --- |
+| `{date}` | Date taken |
+| `{camera}` | Camera model |
+| `{seq}` | Sequence number |
+| `{original}` | Original file name |
+| `{ext}` | File extension |
 
-## Supported Formats
+For example, `{date}/{camera}/{seq}.{ext}` produces `2026-08-10/Sony_A7M4/0001.ARW`, with the rating stored in `0001.xmp` beside it.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><a href="assets/screenshot-dark.png"><img src="assets/screenshot-dark.png" alt="ImageFilter dark theme"></a></td>
+    <td width="50%"><a href="assets/screenshot-dark-lists.png"><img src="assets/screenshot-dark-lists.png" alt="ImageFilter dark list view"></a></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="assets/screenshot-ligh-lists.png"><img src="assets/screenshot-ligh-lists.png" alt="ImageFilter light list view"></a></td>
+    <td width="50%"><a href="assets/screenshot-dark-lists-mini.png"><img src="assets/screenshot-dark-lists-mini.png" alt="ImageFilter compact view"></a></td>
+  </tr>
+</table>
+
+## Supported formats
 
 | Type | Formats |
-|------|---------|
+| --- | --- |
 | RAW | Sony ARW, Canon CR2 / CR3, Nikon NEF, Fujifilm RAF, Olympus ORF, Panasonic RW2, Pentax PEF, Samsung SRW, DNG |
-| DNG note | Includes **JPEG XL-compressed DNG** from Lightroom HDR / panorama merges — previews work |
+| DNG | Including JPEG XL-compressed DNG files from Lightroom HDR and panorama merges |
 | Images | JPG, PNG, TIFF, WebP, HEIC / HEIF, GIF, BMP |
-| Video | MP4, MOV, AVI, MKV (browse & import) |
+| Video | MP4, MOV, AVI, MKV for browsing and import |
 
-## Keyboard Shortcuts
+## Keyboard shortcuts
 
-Press `?` or `F1` in the app for the full cheat sheet. The essentials:
+Press `?` or `F1` in the app to open the full guide under **Settings → Help**. The shortcuts used most often are:
 
 | Key | Action |
-|-----|--------|
-| `J` / `X` | Keep (3 stars) / Reject (0 stars) |
-| `1`–`5` | Star rating |
-| Arrow keys | Move in grid; previous / next in viewer |
+| --- | --- |
+| `J` / `X` | Keep (3 stars) / reject (0 stars) |
+| `1` to `5` | Star rating |
+| Arrow keys | Move in the grid; previous and next photo in the viewer |
 | `Enter` / `Space` | Open viewer / select |
-| `Z` | Viewer 1:1 zoom / back to fit |
-| `+` / `-` / `0` | Viewer zoom / reset view |
-| `R` / `Shift+R` | Rotate in viewer |
-| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo |
-| `?` / `F1` | Shortcut cheat sheet |
+| `Ctrl+A` | Select all visible photos |
+| `Z` | 1:1 zoom / fit to window |
+| `F` / `H` | Focus peaking / highlight warnings |
+| `+` / `-` / `0` | Zoom in / zoom out / reset view |
+| `R` / `Shift+R` | Rotate |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
+| `Ctrl+,` | Open settings |
+| `?` / `F1` | Help |
+
+Some shortcuts can be remapped in Settings. The app warns you if a new binding conflicts with an existing one.
 
 ## FAQ
 
-**Can it delete or damage my photos?**
-No. There is no delete feature. Import and export only copy, never overwrite existing files (name clashes are renamed or skipped), copies are MD5-verified, and ratings go to XMP sidecars — originals are never modified. Files on your card stay exactly as they were.
+### Can ImageFilter delete or damage my photos?
 
-**How does it work with Lightroom?**
-Ratings are written to XMP sidecars. Import the destination folder into Lightroom and your marks are already there. A Lightroom handoff helper is included on Windows.
+No. There is no delete feature. Import and export only copy files, existing files are never overwritten, and copies are MD5-verified. Ratings go into XMP sidecars. Originals and files on the card are not modified.
 
-**How accurate is blur/duplicate detection?**
-It flags, you decide: blur, over/underexposure, and near-duplicate bursts are marked so you can skim fast. Known blind spots: very noisy high-ISO blur may be missed, and sharp low-contrast scenes (fog, snow) may be flagged. The 1:1 focus check is the final word.
+### How does it fit into a Lightroom workflow?
 
-**Are my photos uploaded anywhere?**
-No. Everything is local — no account, no cloud. Auto-update only checks the version manifest on GitHub.
+Ratings are stored in XMP sidecars. Add the imported folder to Lightroom and the stars are already there. The Windows app also includes a Lightroom handoff helper.
 
-**Why the install warning?**
-The installer is not code-signed yet, and Windows warns about all unsigned software. Signing via a free open-source program is in progress; until then, "Run anyway" installs it, or build from source if you prefer.
+### How accurate is blur and duplicate detection?
 
-**macOS / mobile support?**
-Windows first. macOS builds exist but are not fully verified; the Android client can browse and cull over your LAN via the desktop app. Issues with your OS version are welcome.
+It is built for a first pass, not for final decisions. High-ISO noise, fog, and snow can all affect the result. Check important frames at 1:1 before rejecting them.
+
+### Are my photos uploaded anywhere?
+
+No. Browsing, detection, import, and export all run locally. Update checks only read version information from GitHub. The mobile companion talks to the desktop app over your local network. See the [Privacy Policy](https://tensyn.online/privacy) for details.
+
+### Why does Windows warn me during installation?
+
+The Windows installer is currently unsigned, and SmartScreen warns about unsigned installers. Click "More info" and then "Run anyway", or build the app from source.
+
+### What about macOS and mobile?
+
+Windows comes first. macOS builds are not fully verified on real hardware. The Android companion connects to the desktop app over the local network for swipe culling and star ratings.
 
 ## Development
 
-Requirements: Node.js 20+, stable Rust, MSVC Build Tools.
+Requirements: Node.js 20 or later, stable Rust, and MSVC Build Tools.
 
 ```bash
 git clone https://github.com/XUTENGXIANG/ImageFilter.git
 cd ImageFilter
 npm install
-npx tauri dev    # dev mode (hot reload)
-npx tauri build  # build installers into src-tauri/target/release/bundle/
+npx tauri dev
+npx tauri build
 ```
 
-Stack: Tauri 2 + React 19 + TypeScript, Rust backend (rawler and friends for RAW decoding), SQLite for import history. Read the [handoff doc](docs/ImageFilter-交接与上手.md) before contributing; see the [docs index](docs/README.md) and [release notes](docs/ImageFilter-更新说明.md).
+Build output goes to `src-tauri/target/release/bundle/`.
+
+The stack is Tauri 2, React 19, TypeScript, and Rust. RAW decoding uses open-source libraries including rawler. Import history is stored in SQLite.
+
+Before contributing, read the [handoff guide](docs/ImageFilter-交接与上手.md). See the [documentation index](docs/README.md) and [release notes](docs/ImageFilter-更新说明.md) for more detail.
 
 ## Feedback
 
-Bugs, ideas, and camera-format requests: [GitHub Issues](https://github.com/XUTENGXIANG/ImageFilter/issues). Version, OS, and reproduction steps help a lot.
+Report bugs, suggest features, or request camera-format support in [Issues](https://github.com/XUTENGXIANG/ImageFilter/issues). The app version, Windows version, camera model, and steps to reproduce the problem help a great deal.
 
-Built on Tauri, rawler, jxl, and other open-source projects — thanks to their maintainers.
+If ImageFilter fits your workflow, a Star helps other photographers find it. Notes from real shoots are welcome too.
+
+ImageFilter builds on Tauri, rawler, jxl, and other open-source projects. Thanks to their maintainers.
 
 ## Code signing
 
-Installers are **currently unsigned**: Windows installers are not code-signed, so SmartScreen will warn — click "More info → Run anyway".
+Installers are **currently unsigned**. Windows installers are not code-signed, so SmartScreen will warn during installation. Click "More info → Run anyway" to continue.
 
 ## License
 
-**AGPL-3.0-or-later** (GNU Affero General Public License v3.0 or later). Full text in [LICENSE](LICENSE), third-party notices in [NOTICE](NOTICE).
+ImageFilter is licensed under **AGPL-3.0-or-later**. See [LICENSE](LICENSE) for the full text and [NOTICE](NOTICE) for third-party notices.
 
-In short: use, modify, and distribute freely, but distributions must include the complete source and derivatives must stay AGPL; offering a modified version over a network also requires providing source (AGPL section 13). Closed-source distribution is not permitted. Provided "as is", without warranty. Copyright holder: **XUTENGXIANG** (2026).
+You may use, modify, and distribute the software. Distributions must include the complete source code, and derivative works must remain under the AGPL. If you modify the software and let users interact with it over a network, you must also provide the source. The software is provided "as is", without warranty.
 
-Historical licensing: releases up to and including v1.3.0 were MIT-licensed; that grant remains valid for those who received them (archived at [`docs/archive/LICENSE-MIT-1.3.0.txt`](docs/archive/LICENSE-MIT-1.3.0.txt)). Later releases are AGPL-3.0-or-later only. Corresponding source: <https://github.com/XUTENGXIANG/ImageFilter>
+Copyright holder: **XUTENGXIANG** (2026).
+
+Releases up to and including v1.3.0 were published under the MIT License. That grant remains valid for people who received those releases. The text is archived at [`docs/archive/LICENSE-MIT-1.3.0.txt`](docs/archive/LICENSE-MIT-1.3.0.txt). Later releases are AGPL-3.0-or-later only.
+
+Source code: <https://github.com/XUTENGXIANG/ImageFilter>
