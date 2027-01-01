@@ -35,6 +35,8 @@ import {
 import { computeOverlayMasks, overlayKey, overlaySize, OverlayGate } from "./viewer-overlay";
 import { isWindowDragControl, windowDragAction } from "./viewer-window-drag";
 import { useLocalStorageBoolean } from "./hooks/use-local-storage-setting";
+import { ViewerSrcCache } from "./viewer-cache";
+import { frontendLog } from "./frontend-log";
 import { prefersReducedMotion } from "./motion/spring";
 
 export interface ViewerOriginRect { x: number; y: number; w: number; h: number; aspect?: number }
@@ -66,6 +68,10 @@ function preloadImage(src: string): Promise<string> {
     const img = new Image();
     img.decoding = "async";
     const ready = () => {
+      // 超大图(>50MP)不强制预解码: decode() 会把整幅位图钉在内存里,
+      // 连翻时与缓存叠加是 WebView2 OOM(0xe0000008)的推手; 直接上屏
+      // 让浏览器按显示尺寸渐进解码。
+      if (img.naturalWidth * img.naturalHeight > 50_000_000) { resolve(src); return; }
       if (typeof img.decode === "function") {
         img.decode().then(() => resolve(src)).catch(() => reject(new Error("decode failed")));
       } else {
@@ -141,7 +147,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
   const lastResetPathRef = useRef<string | null>(null);    // 只有真换图才重置缩放/旋转/偏移
   const dragRef = useRef<{ startX: number; startY: number; ox: number; oy: number; dragging: boolean }>({ startX: 0, startY: 0, ox: 0, oy: 0, dragging: false });
   const trackerRef = useRef(new VelocityTracker());
-  const loadedSrcRef = useRef<Record<string, { src: string; kind: "embedded" | "full" | "original" }>>({});
+  const loadedSrcRef = useRef(new ViewerSrcCache());
   const currentPathRef = useRef<string | null>(null);
   // 用户"正在看的那张"的路径 — 只由打开/切换写入(加载流程不写),
   // 列表被星级筛选收缩时据此重锚, 避免悄悄换成另一张
@@ -521,10 +527,8 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
   const commitLoaded = useCallback(
     (path: string, ready: string, kind: "embedded" | "full" | "original") => {
       // 全解码不被后到的内嵌预览覆盖(预加载竞态)
-      const prev = loadedSrcRef.current[path];
-      if (!(prev?.kind === "full" && kind === "embedded")) {
-        loadedSrcRef.current[path] = { src: ready, kind };
-      }
+      const prev = loadedSrcRef.current.peek(path);
+      loadedSrcRef.current.set(path, { src: ready, kind });
       if (currentPathRef.current === path) {
         if (kind === "embedded" && prev?.kind === "full") return;
         setSrc(ready);
@@ -540,7 +544,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     const radius = perfProfile().prefetchRadius;
     for (const ni of Array.from({length: radius*2},(_,i)=> idx + (i%2===0? -(i/2+1) : (i+1)/2))) {
       const neighbor = list[ni];
-      if (!neighbor || loadedSrcRef.current[neighbor.path] || prefetchingRef.current.has(neighbor.path)) continue;
+      if (!neighbor || loadedSrcRef.current.peek(neighbor.path) || prefetchingRef.current.has(neighbor.path)) continue;
       prefetchingRef.current.add(neighbor.path);
       pending.push(neighbor.path);
     }
@@ -548,9 +552,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
       invoke<string>("get_preview_image", { filePath: path })
         .then((p) => preloadImage(convertFileSrc(p)))
         .then((ready) => {
-          if (loadedSrcRef.current[path]?.kind !== "full") {
-            loadedSrcRef.current[path] = { src: ready, kind: "embedded" };
-          }
+          loadedSrcRef.current.set(path, { src: ready, kind: "embedded" });
         })
         .catch(() => {})
         .finally(() => { prefetchingRef.current.delete(path); });
@@ -592,7 +594,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     }
     currentPathRef.current = target.path;
     anchorPathRef.current = target.path;
-    const cached = loadedSrcRef.current[target.path];
+    const cached = loadedSrcRef.current.get(target.path);
     if (cached) {
       setSrc(cached.src);
       setSrcKind(cached.kind);
@@ -675,12 +677,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
       if (aspect && thumb) {
         const a = area.getBoundingClientRect();
         morphRef.current.from = sourceRect(originRect, aspect, gridFit);
-        morphRef.current.to = containRect(
-          { x: a.x, y: a.y, w: a.width, h: a.height },
-          aspect,
-          first.exif.imageWidth ?? Infinity,
-          first.exif.imageHeight ?? Infinity,
-        );
+        morphRef.current.to = containRect({ x: a.x, y: a.y, w: a.width, h: a.height }, aspect);
         morphRef.current.clone = true;
         setCloneSrc(thumb);
         setCloneVisible(true);
@@ -717,12 +714,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
       if (aspect && thumb && r && onScreen) {
         const a = area.getBoundingClientRect();
         morphRef.current.from = sourceRect({ x: r.x, y: r.y, w: r.width, h: r.height }, aspect, gridFit);
-        morphRef.current.to = containRect(
-          { x: a.x, y: a.y, w: a.width, h: a.height },
-          aspect,
-          photo.exif.imageWidth ?? Infinity,
-          photo.exif.imageHeight ?? Infinity,
-        );
+        morphRef.current.to = containRect({ x: a.x, y: a.y, w: a.width, h: a.height }, aspect);
         morphRef.current.clone = true;
         setCloneSrc(thumb);
         setCloneVisible(true);
@@ -776,12 +768,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     if (area && aspect && thumb) {
       const a = area.getBoundingClientRect();
       morphRef.current.from = sourceRect({ x: r.x, y: r.y, w: r.width, h: r.height }, aspect, gridFit);
-      morphRef.current.to = containRect(
-        { x: a.x, y: a.y, w: a.width, h: a.height },
-        aspect,
-        target.exif.imageWidth ?? Infinity,
-        target.exif.imageHeight ?? Infinity,
-      );
+      morphRef.current.to = containRect({ x: a.x, y: a.y, w: a.width, h: a.height }, aspect);
       morphRef.current.clone = true;
       setCloneSrc(thumb);
       setCloneVisible(true);
@@ -880,7 +867,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     if (!src || !showSrc) return;
     // src 还停在上一张(新图未就绪时保留旧图防黑帧): 不许拿旧 src
     // 给新图算掩膜, 等 src 真换成当前图时本 effect 会再跑
-    if (loadedSrcRef.current[photoPath]?.src !== src) return;
+    if (loadedSrcRef.current.peek(photoPath)?.src !== src) return;
     // 延迟计算: 切图滑入动画先落定, 掩码计算不抢动画帧;
     // 快速连翻时旧任务被 gen 令牌作废, 不堆积。
     const timer = window.setTimeout(() => computeOverlay(gen, key), 160);
@@ -1048,7 +1035,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     if (!photo) return;
     const path = photo.path;
     currentPathRef.current = path;
-    const cached = loadedSrcRef.current[path];
+    const cached = loadedSrcRef.current.get(path);
     // 只在"真的换图"时重置缩放/旋转/偏移: 评分会让 sortedPhotos 换新数组引用, 本 effect
     // 随之重跑 —— 不守卫的话"在 1:1 下打分"(自动前进关闭时)会被弹回适应窗口。
     if (lastResetPathRef.current !== path) {
@@ -1095,9 +1082,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     const handleReady = (kind: "embedded" | "full" | "original") => (ready: string) => {
       if (cancelled) {
         // 已切走也记缓存(下次回来秒显), 但不抢当前画面
-        if (loadedSrcRef.current[path]?.kind !== "full") {
-          loadedSrcRef.current[path] = { src: ready, kind };
-        }
+        loadedSrcRef.current.set(path, { src: ready, kind });
         return;
       }
       commitLoaded(path, ready, kind);
@@ -1108,7 +1093,9 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
     if (!photo.isRaw) {
       const src = convertFileSrc(photo.path);
       if (!cached) {
-        preloadImage(src).then(handleReady("original"));
+        preloadImage(src).then(handleReady("original")).catch((e) => {
+          frontendLog("warn", `查看器原图加载失败, 保留缩略图占位: ${photo.path} ${e instanceof Error ? e.message : e}`);
+        });
       } else {
         schedulePrefetch(photos, cur);
       }
@@ -1621,7 +1608,7 @@ export function PhotoViewer({ photos, index, ratings, onRate, onClose, originRec
                   src={thumb}
                   alt=""
                   draggable={false}
-                  className="absolute inset-0 w-full h-full object-contain transition-opacity duration-300"
+                  className="absolute inset-0 w-full h-full object-contain transition-opacity duration-300 [filter:blur(10px)_saturate(1.1)] scale-[1.03]"
                   style={{ opacity: src && showSrc ? 0 : 1 }}
                 />
               ) : null;

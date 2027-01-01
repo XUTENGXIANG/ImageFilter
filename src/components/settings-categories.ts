@@ -5,7 +5,7 @@
 // 里实际渲染的行一一对应 —— 测试钉住全集, 新增设置项必须先归类。
 
 export const SETTINGS_CATEGORIES = [
-  { id: "general", items: ["language", "theme", "uiScale", "reduceMotion", "highContrast", "backup"] },
+  { id: "general", items: ["language", "theme", "reduceMotion", "highContrast", "backup"] },
   { id: "appearance", items: ["transparentBg", "transparentBgOpacity", "backgroundOpacity"] },
   { id: "browse", items: ["preload", "autoAdvance", "showCounts", "gridFit", "perfTier", "cacheUsage", "cacheLimit"] },
   { id: "import", items: ["xmpMode", "lrcMode", "importTemplate", "renameStrategy", "openLrAfterImport"] },

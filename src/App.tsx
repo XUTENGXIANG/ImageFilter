@@ -839,6 +839,7 @@ function App({ osCapabilities }: { osCapabilities: OsCapabilities }) {
             const img = new Image();
             img.decoding = "async";
             const ready = () => {
+              if (img.naturalWidth * img.naturalHeight > 50_000_000) { resolve(); return; }
               if (typeof img.decode === "function") {
                 img.decode().then(() => resolve()).catch(() => reject(new Error("decode failed")));
               } else {

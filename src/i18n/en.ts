@@ -71,7 +71,6 @@ export default {
     cacheClear: "Clear cache",
     cacheLimit: "Cache limit",
     cacheUnlimited: "Unlimited",
-    uiScale: "UI scale",
     reduceMotion: "Reduce motion",
     highContrast: "High contrast",
     backup: "Backup",

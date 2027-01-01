@@ -43,9 +43,9 @@ import { readPerfTier, writePerfTier, type PerfTier } from "../perf-settings";
 import {
   applyAccessibility, exportBackup, importBackup, keyConflict, readHighContrast,
   readImportTemplate, readKeymap, readOpenLrAfterImport, readReduceMotion,
-  readRenameStrategy, readUiScale, writeHighContrast, writeImportTemplate,
+  readRenameStrategy, writeHighContrast, writeImportTemplate,
   writeKeymap, writeOpenLrAfterImport, writeReduceMotion, writeRenameStrategy,
-  writeUiScale, type KeyAction, type RenameStrategy,
+  type KeyAction, type RenameStrategy,
 } from "../app-settings";
 import { checkForUpdate, type UpdateDetail, type UpdateState } from "../updater";
 import { checkAutoUpdate, installUpdate, type Update } from "../auto-update";
@@ -1239,7 +1239,6 @@ export function SettingsDialog({
   // ── 设置分类(2026-12-31 重构): 长方形左导航 + 右内容 ──
   const [cat, setCat] = useState<SettingsCategoryId>("general");
   const [perfTier, setPerfTier] = useState<PerfTier>(readPerfTier);
-  const [uiScale, setUiScale] = useState(readUiScale);
   const [reduceMotion, setReduceMotion] = useState(readReduceMotion);
   const [highContrast, setHighContrast] = useState(readHighContrast);
   const [importTemplate, setImportTemplate] = useState(readImportTemplate);
@@ -1459,12 +1458,6 @@ export function SettingsDialog({
                 { value: "system", label: t("settings.system") },
               ] as const}
             />
-          </SettingRow>
-          <SettingSeparator />
-          <SettingRow title={t("settings.uiScale")}>
-            <SegmentedControl value={String(uiScale)} onChange={(v: string) => {
-              const n = Number(v); setUiScale(n); writeUiScale(n); applyAccessibility();
-            }} options={["90","100","110","125"].map((v) => ({ value: v, label: `${v}%` }))} />
           </SettingRow>
           <SettingSeparator />
           <SettingRow title={t("settings.reduceMotion")}>

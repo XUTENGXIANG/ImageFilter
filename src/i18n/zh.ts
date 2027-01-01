@@ -74,7 +74,6 @@ export default {
     cacheClear: "清理缓存",
     cacheLimit: "缓存上限",
     cacheUnlimited: "不限",
-    uiScale: "界面缩放",
     reduceMotion: "减少动效",
     highContrast: "高对比",
     backup: "备份恢复",

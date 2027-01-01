@@ -45,7 +45,7 @@ export function exportBackup(): string {
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k?.startsWith("imagefilter-")) data[k] = localStorage.getItem(k) ?? "";
+      if (k?.startsWith("imagefilter-") && k !== "imagefilter-ui-scale") data[k] = localStorage.getItem(k) ?? "";
     }
   } catch {}
   return JSON.stringify({ app: "ImageFilter", version: 1, data }, null, 2);
@@ -57,23 +57,22 @@ export function importBackup(json: string): number {
   }
   let n = 0;
   for (const [k, v] of Object.entries(parsed.data as Record<string, unknown>)) {
-    if (k.startsWith("imagefilter-") && typeof v === "string") { set(k, v); n++; }
+    if (k.startsWith("imagefilter-") && k !== "imagefilter-ui-scale" && typeof v === "string") { set(k, v); n++; }
   }
   return n;
 }
 
 // ── 7 无障碍 ──
-export const readUiScale = () => Number(get("imagefilter-ui-scale") ?? 100) || 100;
-export const writeUiScale = (v: number) => set("imagefilter-ui-scale", String(v));
 export const readReduceMotion = () => get("imagefilter-reduce-motion") === "1";
 export const writeReduceMotion = (v: boolean) => set("imagefilter-reduce-motion", v ? "1" : "0");
 export const readHighContrast = () => get("imagefilter-high-contrast") === "1";
 export const writeHighContrast = (v: boolean) => set("imagefilter-high-contrast", v ? "1" : "0");
 export function applyAccessibility() {
   if (typeof document === "undefined") return;
-  const scale = readUiScale();
-  (document.body.style as CSSStyleDeclaration & { zoom?: string }).zoom =
-    scale === 100 ? "" : String(scale / 100);
+  // 界面缩放已于 2027-01-01 按用户要求整项去掉: 旧存值忽略并清掉,
+  // body zoom 强制恢复 100%(旧备份导入带回该键也会在这里被清)。
+  try { localStorage.removeItem("imagefilter-ui-scale"); } catch {}
+  (document.body.style as CSSStyleDeclaration & { zoom?: string }).zoom = "";
   document.documentElement.classList.toggle("high-contrast", readHighContrast());
   document.documentElement.classList.toggle("reduce-motion", readReduceMotion());
 }
